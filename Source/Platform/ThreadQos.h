@@ -24,7 +24,7 @@ namespace platform
 		THREAD_ROLE_COUNT,
 	};
 
-	// Same order and meaning as HarmonyOS QoS_Level (QOS_BACKGROUND .. QOS_USER_INTERACTIVE); other platforms map it.
+	// Order and meaning as OpenHarmony/HarmonyOS QoS_Level (QOS_BACKGROUND .. QOS_USER_INTERACTIVE); other platforms map it.
 	enum class ThreadPriority : u8
 	{
 		BACKGROUND,
@@ -78,14 +78,14 @@ namespace platform
 	// followed by optional white space.
 	bool ParseCoreScore(const char* text, u32& score);
 
-	// Reads the real topology: sysfs on Linux, Android and HarmonyOS, CPU sets on Windows.
+	// Reads the real topology: sysfs on Linux, Android and OpenHarmony/HarmonyOS, CPU sets on Windows.
 	// NOT_SUPPORTED when the system does not tell (recent Android versions often hide sysfs from apps).
 	[[nodiscard]] PlatformStatus QueryCPUTopology(CPUTopology& topology);
 
 	// Applies priority, power-throttling opt-in and core placement of `role` to the CALLING thread.
 	// Windows: SetThreadPriority, SetThreadInformation(ThreadPowerThrottling), SetThreadSelectedCpuSets.
 	// Android: setpriority on the thread, sched_setaffinity; use the hint session for the frame threads.
-	// HarmonyOS: OH_QoS_SetThreadQoS (core placement is the system's job there).
+	// OpenHarmony/HarmonyOS: OH_QoS_SetThreadQoS (core placement is the system's job there).
 	// Linux: setpriority, sched_setaffinity. PERMISSION_DENIED when the system refuses a raised priority; the other parts
 	// of the call were still applied in that case.
 	// A role is meant to be applied once per thread: a later call does not undo the first one.
@@ -102,8 +102,8 @@ namespace platform
 	u32 GetCurrentThreadNativeID();
 
 	// Names the calling thread for debuggers and system profilers: SetThreadDescription on Windows (looked up at run
-	// time, it exists from Windows 10 1607), PR_SET_NAME on the Linux kernel (Linux, Android, HarmonyOS), which keeps
-	// the first 15 bytes. NOT_SUPPORTED elsewhere or on an older Windows.
+	// time, it exists from Windows 10 1607), PR_SET_NAME on the Linux kernel (Linux, Android, OpenHarmony/HarmonyOS), which
+	// keeps the first 15 bytes. NOT_SUPPORTED elsewhere or on an older Windows.
 	[[nodiscard]] PlatformStatus SetCurrentThreadName(const char* name);
 
 	// ---- Frame hint session (Android ADPF `APerformanceHint`; NOT_SUPPORTED elsewhere) ----------------------------------

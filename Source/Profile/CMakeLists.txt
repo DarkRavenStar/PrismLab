@@ -9,7 +9,7 @@ target_link_libraries(engine_profile PUBLIC engine::trace)
 target_link_libraries(engine_profile PRIVATE engine::platform)  # WriteZoneSummary writes through platform::WriteFileAtomically
 engine_target_warnings(engine_profile)
 
-# Tracy 0.14.1 does not compile against HarmonyOS's C library (musl has no pthread_setcancelstate or
+# Tracy 0.14.1 does not compile against OpenHarmony/HarmonyOS's C library (musl has no pthread_setcancelstate or
 # program_invocation_name), so there "tracy" means "native". Set here rather than as a cache default.
 set(ENGINE_PROFILER_EFFECTIVE "${ENGINE_PROFILER}")
 if(OHOS AND ENGINE_PROFILER STREQUAL "tracy")

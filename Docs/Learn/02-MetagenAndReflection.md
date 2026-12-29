@@ -13,7 +13,7 @@ Many parts of the editor need to know the shape of a struct:
 - the GPU needs the same struct in HLSL, with the same offsets.
 
 Writing each of those by hand per struct means every new field is edited in all of these places, and one of them is forgotten.
-Run-time parsing of the C++ is not an option, and C++26 reflection is not in the compilers the project builds with (MSVC, clang, GCC, zig, the Android and OpenHarmony toolchains).
+Run-time parsing of the C++ is not an option, and C++26 reflection is not in the compilers the project builds with (MSVC, clang, GCC, zig, the Android and OpenHarmony/HarmonyOS toolchains).
 
 ## The idea
 

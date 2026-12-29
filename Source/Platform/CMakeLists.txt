@@ -46,7 +46,7 @@ if(ANDROID)
     target_link_libraries(engine_trace PUBLIC android)
     target_link_libraries(engine_platform PRIVATE android)  # thermal and performance hint
 elseif(OHOS)
-    # OpenHarmony native libraries for QoS and HiTrace (names as in the SDK sysroot).
+    # OpenHarmony/HarmonyOS native libraries for QoS and HiTrace (names as in the SDK sysroot).
     target_link_libraries(engine_platform PRIVATE qos)
     target_link_libraries(engine_trace PUBLIC hitrace_ndk.z)
 endif()

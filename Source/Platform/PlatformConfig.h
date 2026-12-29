@@ -6,7 +6,7 @@
 
 #include "Core/BasicTypes.h"
 
-// Exactly one of these is 1. HarmonyOS and Android are tested first because both also define __linux__.
+// Exactly one of these is 1. OpenHarmony/HarmonyOS and Android are tested first because both also define __linux__.
 #if defined(__OHOS__)
 #define PLATFORM_IS_HARMONY 1
 #else
@@ -33,7 +33,7 @@
 
 #define PLATFORM_IS_MOBILE (PLATFORM_IS_ANDROID || PLATFORM_IS_HARMONY)
 
-// Any platform with the Linux kernel interfaces (sysfs, sched_setaffinity, mmap): Linux, Android, HarmonyOS.
+// Any platform with the Linux kernel interfaces (sysfs, sched_setaffinity, mmap): Linux, Android, OpenHarmony/HarmonyOS.
 #define PLATFORM_HAS_LINUX_KERNEL (PLATFORM_IS_LINUX || PLATFORM_IS_ANDROID || PLATFORM_IS_HARMONY)
 
 namespace platform

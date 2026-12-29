@@ -18,7 +18,7 @@ namespace
 	constexpr i32 ANDROID_THERMAL_STATUS_NONE = 0;
 	constexpr i32 ANDROID_THERMAL_STATUS_SHUTDOWN = 6;
 
-	// HarmonyOS ThermalLevel (COOL .. EMERGENCY) to ThermalLevel. COOL and NORMAL are both "no limit".
+	// OpenHarmony/HarmonyOS ThermalLevel (COOL .. EMERGENCY) to ThermalLevel. COOL and NORMAL are both "no limit".
 	constexpr platform::ThermalLevel HARMONY_LEVELS[] =
 	{
 		platform::ThermalLevel::NONE, // 0 COOL
@@ -221,7 +221,7 @@ namespace platform
 
 		if (!ReadSystemState(context, polled))
 		{
-			// HarmonyOS: no event received yet. Others: nothing readable (old Android, unknown desktop).
+			// OpenHarmony/HarmonyOS: no event received yet. Others: nothing readable (old Android, unknown desktop).
 			state = context.m_LastThermalState;
 
 			return context.m_Type == PlatformType::HARMONY_OS ? PlatformStatus::UNAVAILABLE

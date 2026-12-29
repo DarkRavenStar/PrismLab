@@ -149,7 +149,7 @@ namespace jobs
 #if JOBS_ENABLE_VARIANTS
 		// A wait inside a job parks that job's fiber and the thread continues on another fiber from a per-thread pool;
 		// the parked fiber resumes, on the same thread, once its counter is done. Stacks stay as deep as one job.
-		// Windows fibers, or a hand-written switch on x86-64 / AArch64 Linux, Android and HarmonyOS (Fiber.h); without a
+		// Windows fibers, or our own switch on x86-64 / AArch64 Linux, Android and OpenHarmony/HarmonyOS (Fiber.h); without a
 		// backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP.
 		// Not the default; measurements in Docs/Benchmarks/Jobs.md ("Fiber wait").
 		SUSPEND_FIBER = 1,

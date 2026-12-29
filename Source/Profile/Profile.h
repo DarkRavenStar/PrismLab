@@ -9,8 +9,8 @@
 //     (count, total, min, median, p99, max) that a test or a benchmark reads back with SummarizeZones, with no viewer,
 //     no second process and no network socket. Off until BeginZoneStatistics().
 // Zones and plots are also forwarded to the system tracer through platform::Trace* (ATrace on Android, HiTrace on
-// HarmonyOS, PIX on Windows when enabled); on desktop without PIX those calls are empty inline functions.
-// ENGINE_PROFILER=native builds no Tracy (the system tracer and the statistics remain; default on HarmonyOS).
+// OpenHarmony/HarmonyOS, PIX on Windows when enabled); on desktop without PIX those calls are empty inline functions.
+// ENGINE_PROFILER=native builds no Tracy (the system tracer and the statistics remain; default on OpenHarmony/HarmonyOS).
 // ENGINE_PROFILER=off defines PROFILE_DISABLE: every macro compiles to nothing and Tracy is not built.
 
 #pragma once

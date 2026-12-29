@@ -1,5 +1,5 @@
 // Source/Editor/BundledModel.h
-// Imports a .glb or .gltf that may be a file or a part of an Android or HarmonyOS package (Models/...).
+// Imports a .glb or .gltf that may be a file or a part of an Android or OpenHarmony/HarmonyOS package (Models/...).
 // USAGE: if (!editor::ImportBundledGLTF(path, model, report)) { show report.m_Error; }
 // A path the file system does not know is read with SDL_LoadFile, which looks into the package; a bundled .glb holds its
 // textures and buffers itself. (SDL_GetPathInfo cannot tell the two apart: it also answers for package files.)

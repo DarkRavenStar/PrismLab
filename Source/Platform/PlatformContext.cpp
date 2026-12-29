@@ -38,7 +38,7 @@ namespace platform
 			case PlatformType::WINDOWS: return "Windows";
 			case PlatformType::LINUX: return "Linux";
 			case PlatformType::ANDROID_OS: return "Android";
-			case PlatformType::HARMONY_OS: return "HarmonyOS";
+			case PlatformType::HARMONY_OS: return "OpenHarmony/HarmonyOS";
 			case PlatformType::OTHER: return "Other";
 		}
 

@@ -15,7 +15,7 @@ function(prismlab_dep_dir name outVar)
     set(${outVar} "${dir}" PARENT_SCOPE)
 endfunction()
 
-# SDL3, no tests, no install rules. Static, except in app packages (Android, OpenHarmony) whose host loads libSDL3.so.
+# SDL3, no tests, no install rules. Static, except in app packages (Android, OpenHarmony/HarmonyOS) whose host loads libSDL3.so.
 # PRISMLAB_SDL_TARGET names the target to link.
 macro(prismlab_add_sdl)
     prismlab_dep_dir(sdl SDL_DIR)

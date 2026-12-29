@@ -1,5 +1,5 @@
 # Tools/TestOHOS.py
-# Focused tests for OpenHarmony ABI selection and app packing.
+# Focused tests for OpenHarmony/HarmonyOS ABI selection and app packing.
 import contextlib
 import io
 import os

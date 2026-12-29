@@ -256,7 +256,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [Deps.py](../Tools/Deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in [Deps.tsv](../Deps.tsv) |
 | [CompileShaders.py](../Tools/CompileShaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
 | [Android.py](../Tools/Android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
-| [OHOS.py](../Tools/OHOS.py) | `run` and `app` on an OpenHarmony x86_64 emulator (`--abi x86_64`; `arm64-v8a` is accepted for a build folder of that ABI, but no arm64 build has run) |
+| [OHOS.py](../Tools/OHOS.py) | `run` and `app` on an OpenHarmony/HarmonyOS x86_64 emulator (`--abi x86_64`; `arm64-v8a` is accepted for a build folder of that ABI, but no arm64 build has run) |
 | [GenCompileCommands.py](../Tools/GenCompileCommands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
 | [RunEditor.py](../Tools/RunEditor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
 | [IncludeOrder.py](../Tools/IncludeOrder.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
@@ -338,7 +338,7 @@ Ten of the rules also run in CTest, as `prismlab_check_<name>` with the names `l
   Files from before the step and files of other programs are kept.
   `--selftest` checks this on synthetic files, without WSL.
 - `SymbolizeCrash.py`: turns a crash report from `engine::platform` into function names.
-  It reads the crash reports of Linux and Android (the OpenHarmony and HarmonyOS reports have the same format, but none has been produced on a device), and uses kept unstripped files matched by build id (`--symbols`, `--symbolizer`).
+  It reads the crash reports of Linux and Android (the OpenHarmony/HarmonyOS reports have the same format, but none has been produced on a device), and uses kept unstripped files matched by build id (`--symbols`, `--symbolizer`).
   `--selftest` checks the parser.
 
 ## Writing your own tool

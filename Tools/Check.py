@@ -12,7 +12,7 @@ What is not installed is listed under "Not tested" and is no failure (--skip-mis
 Run --compilers all once before committing. "all" is every preset except zig (rarely used; run it by name: --compilers zig).
 
 Compilers (CMake presets, see Tools/Toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
-linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries; their configure
+linux-gcc linux-clang (the Android and OpenHarmony/HarmonyOS presets only configure and build the native libraries; their configure
 builds Tools/Metagen for this machine first (Tools/Toolchains.py host-metagen), and their smoke step checks that the built
 material library holds the generated node catalogue).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree Build/Window), linux-gcc elsewhere

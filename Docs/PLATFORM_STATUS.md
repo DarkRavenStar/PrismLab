@@ -1,6 +1,6 @@
 # Platform status
 
-PrismLab runs on Windows, on Linux under WSL, on Android, and on an OpenHarmony emulator.
+PrismLab runs on Windows, on Linux under WSL, on Android, and on an OpenHarmony/HarmonyOS emulator.
 How far each one has been tested differs a lot.
 
 ## Support at a glance
@@ -14,8 +14,8 @@ How far each one has been tested differs a lot.
 | Linux (WSL Ubuntu), GCC 13 | editor, command line, tests | tests and headless run, no GPU |
 | Android x86_64 emulator | editor, renderer | emulator run |
 | Android arm64, Pixel 6 Pro | editor and renderer on native Vulkan | started from `adb`, every panel, simulated touch only |
-| OpenHarmony x86_64 emulator | editor, renderer | emulator run, software graphics |
-| OpenHarmony arm64 | libraries and renderer compile | never run |
+| OpenHarmony/HarmonyOS x86_64 emulator | editor, renderer | emulator run, software graphics |
+| OpenHarmony/HarmonyOS arm64 | libraries and renderer compile | never run |
 | macOS, iOS | nothing | no preset, never built |
 
 ## Verified configurations
@@ -70,7 +70,7 @@ The minimum version is API 29.
 - Touch was tried only with simulated input.
   Screen lock and the mirrored landscape side were not tried.
 - The only compressed texture format used on mobile GPUs is ASTC 4x4; a device that cannot sample it keeps RGBA8 textures ([Modules/Render.md](Modules/Render.md#texture-compression)).
-- No Adreno or HarmonyOS phone has been tried.
+- No Adreno or OpenHarmony/HarmonyOS phone has been tried.
   The one Adreno workaround in the code is unit-tested and has never run on a device.
 
 ## OpenHarmony/HarmonyOS

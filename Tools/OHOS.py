@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Tools/OHOS.py
-# Runs PrismLabRender's capability report and golden checks on an OpenHarmony emulator and pulls the images it rendered.
+# Runs PrismLabRender's capability report and golden checks on an OpenHarmony/HarmonyOS emulator and pulls the images it rendered.
 #
 #   python -I Tools/OHOS.py run --build <build folder> --shaders <folder> [--out <folder>] [--abi ABI] [--keep-running]
 #
@@ -11,7 +11,7 @@
 # ABI is arm64-v8a or x86_64. Without --abi it is the build folder's OHOS_ARCH, or x86_64 when the folder records none.
 # --abi must agree with OHOS_ARCH. The emulator this tool starts is qemu-system-x86_64: it does not choose one by ABI.
 #
-# `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony project template), signs it,
+# `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony/HarmonyOS project template), signs it,
 # installs and starts it, and saves the guest's screen. --panel NAME opens that panel at the start. With --instance N it uses
 # its own emulator (port 55555+N) and leaves any other one alone. It also needs:
 #   PRISMLAB_DEVECO            DevEco Studio's folder (hvigor, node, Java); its first run fetches pnpm from the npm registry
@@ -22,10 +22,10 @@
 #
 # Settings (environment variables, or the "prismlab-local" preset of CMakeUserPresets.json):
 #   PRISMLAB_OHOS_EMULATOR     the emulator's launcher script (Oniro's run.sh); edit a copy so it listens on loopback only
-#   PRISMLAB_OHOS_SWIFTSHADER  libvk_swiftshader.so built with the OpenHarmony NDK: `run` needs it, `app` packs it when set
+#   PRISMLAB_OHOS_SWIFTSHADER  libvk_swiftshader.so built with the OpenHarmony/HarmonyOS NDK: `run` needs it, `app` packs it when set
 #   PRISMLAB_QEMU_DIR          folder of qemu-system-x86_64, when it is not on PATH
 #   PRISMLAB_BASH              the bash that runs the launcher, when it is not the one found
-#   OHOS_SDK_NATIVE            the OpenHarmony SDK's native folder, when Toolchains.py does not find it
+#   OHOS_SDK_NATIVE            the OpenHarmony/HarmonyOS SDK's native folder, when Toolchains.py does not find it
 import argparse
 import importlib.util
 import os
@@ -110,7 +110,7 @@ def sdk_api_version(text):
     """The apiVersion of the SDK's oh-uni-package.json text; stops with a message when the key is missing."""
     found = re.search(r'"apiVersion"\s*:\s*"(\d+)"', text)
     if not found:
-        fail('oh-uni-package.json of the OpenHarmony SDK has no "apiVersion"')
+        fail('oh-uni-package.json of the OpenHarmony/HarmonyOS SDK has no "apiVersion"')
     return found[1]
 
 
@@ -235,7 +235,7 @@ def run_render(device, arguments):
 def run(options):
     sdk = toolchains.find_ohos()
     if not sdk:
-        fail("OpenHarmony SDK not found (set OHOS_SDK_NATIVE)")
+        fail("OpenHarmony/HarmonyOS SDK not found (set OHOS_SDK_NATIVE)")
     hdc = sdk.parent / "toolchains" / ("hdc.exe" if os.name == "nt" else "hdc")
     swiftshader = required_path("PRISMLAB_OHOS_SWIFTSHADER")
     build = Path(options.build).resolve()
@@ -273,7 +273,7 @@ def run(options):
         print(f"caps: exit {code}")
         failures += code != 0
         for name, option in GOLDEN_CHECKS:
-            # Absolute paths: SDL on OpenHarmony opens a relative path as an application resource and asserts.
+            # Absolute paths: SDL on OpenHarmony/HarmonyOS opens a relative path as an application resource and asserts.
             code, output = run_render(
                 device, f"{option} {GUEST_ROOT}/Golden/{name}.png --shaders {GUEST_ROOT}/Shaders --actual-dir {GUEST_ROOT}/out"
             )
@@ -457,7 +457,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
 def app(options):
     sdk = toolchains.find_ohos()
     if not sdk:
-        fail("OpenHarmony SDK not found (set OHOS_SDK_NATIVE)")
+        fail("OpenHarmony/HarmonyOS SDK not found (set OHOS_SDK_NATIVE)")
     signer = required_path("PRISMLAB_OHOS_SIGNER")
     build = Path(options.build).resolve()
     out = Path(options.out).resolve() if options.out else build / "OHOSApp"
@@ -512,7 +512,7 @@ def app(options):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PrismLabRender and the editor app on OpenHarmony (arm64-v8a, x86_64)")
+    parser = argparse.ArgumentParser(description="PrismLabRender and the editor app on OpenHarmony/HarmonyOS (arm64-v8a, x86_64)")
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="push, check capabilities and golden images, pull the rendered images")
     run_parser.add_argument("--build", required=True, help="ohos-arm64 or ohos-x86_64 build folder with apps")

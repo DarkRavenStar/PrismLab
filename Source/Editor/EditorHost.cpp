@@ -18,7 +18,7 @@
 #endif
 #include "SDL3/SDL.h"
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
-// On OpenHarmony a plain executable keeps its own main: SDL must not replace it.
+// On OpenHarmony/HarmonyOS a plain executable keeps its own main: SDL must not replace it.
 #define SDL_MAIN_HANDLED
 #include "SDL3/SDL_main.h"
 #endif
@@ -634,7 +634,7 @@ namespace
 		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "Tours/";
 		options.m_Workspace.m_TourFolder = tourFolder.c_str();
 		// The bundled examples are copied beside the executable too. Android (BundledFile maps the path to the APK assets) and
-		// OpenHarmony read the relative path "Examples/" directly.
+		// OpenHarmony/HarmonyOS read the relative path "Examples/" directly.
 #if defined(__ANDROID__) || defined(__OHOS__)
 		const std::string exampleFolder = "Examples/";
 #else

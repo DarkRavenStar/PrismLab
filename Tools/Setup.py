@@ -7,7 +7,7 @@ Usage: python -I Tools/Setup.py [--check] [--yes] [--no-build]
 --no-build  stop after installing
 
 Windows packages come from winget, which checks the hash of every download; Linux packages come from apt (tested on Ubuntu 24.04).
-Not installed: the Android and OpenHarmony SDKs, which only the phone builds need, and on Linux the Vulkan SDK (Docs/BUILDING.md)."""
+Not installed: the Android and OpenHarmony/HarmonyOS SDKs, only for phone builds, and on Linux the Vulkan SDK (Docs/BUILDING.md)."""
 
 import argparse
 import importlib.util

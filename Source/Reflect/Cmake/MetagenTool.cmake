@@ -2,7 +2,7 @@
 # Provides the `metagen` executable target that metagen_target() (Metagen.cmake) runs, or stops the configure with a message
 # that says how to get one. Three cases:
 # - METAGEN_EXECUTABLE is set: that file (a metagen built for the build host) is imported as the target.
-# - A cross build to another OS (Android, OpenHarmony) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
+# - A cross build to another OS (Android, OpenHarmony/HarmonyOS) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
 #   the target could not run on this machine.
 # - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else, except when a
 #   build without tests finds a copy in Tools/Bin that was built from the same sources (see below).
@@ -18,7 +18,7 @@ if(NOT metagenDir)
     endif()
 endif()
 # Every build generates code, so a configure without metagen is an error.
-# A cross build to another OS (Android, OpenHarmony) cannot run a metagen built for its target, so it gets one built for
+# A cross build to another OS (Android, OpenHarmony/HarmonyOS) cannot run a metagen built for its target, so it gets one built for
 # the build host, the way LLVM cross builds take a host llvm-tblgen through LLVM_TABLEGEN or LLVM_NATIVE_TOOL_DIR
 # (https://llvm.org/docs/CMake.html). Tools/Toolchains.py builds it and passes it in; Docs/Modules/Reflect.md explains.
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/Toolchains.py host-metagen)")

@@ -17,14 +17,14 @@
                 "ANDROID_HOME": "<path to Android SDK>",
                 "ANDROID_NDK_HOME": "<path to Android SDK>/ndk/<version>",
                 "JAVA_HOME": "<path to JDK>",
-                "OHOS_SDK_NATIVE": "<path to OpenHarmony SDK>/native",
+                "OHOS_SDK_NATIVE": "<path to the OHOS SDK>/native",
                 "PRISMLAB_WSL_DISTRO": "Ubuntu"
             }
         },
         {
             "name": "ohos-arm64-local",
             "inherits": ["ohos-arm64", "prismlab-local"],
-            "displayName": "OpenHarmony arm64 with the SDK folder from prismlab-local (for a plain `cmake --preset`, without Tools/Check.py)"
+            "displayName": "OpenHarmony/HarmonyOS arm64 with the SDK folder from prismlab-local (for a plain `cmake --preset`, without Tools/Check.py)"
         }
     ]
 }

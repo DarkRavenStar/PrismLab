@@ -32,9 +32,9 @@ clang-format (find_clang_format, used by Tools/Check.py and Tools/Style/TestGold
 the folder of the clang++ found as above, so every formatting step runs the same one.
 
 Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
-android-arm64 and android-x86_64 (NDK, native build only; the APK is Tools/Android.py), ohos-arm64 and ohos-x86_64 (OpenHarmony NDK, native build
+android-arm64 and android-x86_64 (NDK, native build only; the APK is Tools/Android.py), ohos-arm64 and ohos-x86_64 (OpenHarmony/HarmonyOS, native build
 only), linux-gcc, linux-clang (WSL).
-  OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony SDK (holds build/cmake/ohos.toolchain.cmake)
+  OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony/HarmonyOS SDK (holds build/cmake/ohos.toolchain.cmake)
 """
 
 import functools
@@ -296,7 +296,7 @@ def version_order(path):
 
 
 def find_ohos():
-    """The `native` folder of the OpenHarmony SDK, or None."""
+    """The `native` folder of the OpenHarmony/HarmonyOS SDK, or None."""
     workspace = ROOT.parent
     tooling = workspace / ".tooling"  # optional folder with SDKs beside the checkout
     # A new SDK or command-line-tools version is found by its folder pattern, newest name first, without an edit here.
@@ -432,12 +432,12 @@ def find_toolchain(preset, pin):
         sdk = find_ohos()
         ninja = find_ninja()
         if not sdk:
-            info["detail"] = "OpenHarmony SDK not found (set OHOS_SDK_NATIVE to its native folder)"
+            info["detail"] = "OpenHarmony/HarmonyOS SDK not found (set OHOS_SDK_NATIVE to its native folder)"
         elif not ninja:
             info["detail"] = "ninja not found"
         else:
             info.update(
-                found=True, detail=f"OpenHarmony native SDK {sdk.parent.name}/{sdk.name}", env={"OHOS_SDK_NATIVE": str(sdk)}, path=[ninja]
+                found=True, detail=f"OpenHarmony/HarmonyOS {sdk.parent.name}/{sdk.name}", env={"OHOS_SDK_NATIVE": str(sdk)}, path=[ninja]
             )
     elif preset in ("linux-gcc", "linux-clang") + SANITIZER_PRESETS[1:]:
         compiler = "g++" if preset == "linux-gcc" else "clang++"

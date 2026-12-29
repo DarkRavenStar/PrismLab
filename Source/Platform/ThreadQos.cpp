@@ -1,6 +1,6 @@
 // Source/Platform/ThreadQos.cpp
 // Role policy table, core classification (pure), per-platform thread priority and core placement, Android hint session.
-// Sections: pure logic, Windows, Linux kernel family (Linux, Android, HarmonyOS), Android hint session, public entry points.
+// Sections: pure logic, Windows, Linux kernel (Linux, Android, OpenHarmony/HarmonyOS), Android hint session, entry points.
 
 #include "Platform/ThreadQos.h"
 
@@ -781,7 +781,7 @@ namespace platform
 		return PlatformStatus::NOT_SUPPORTED;
 	}
 #else
-	// Windows, Linux and HarmonyOS have no frame hint session: HarmonyOS places threads by QoS level, Windows by priority.
+	// Only Android has a frame hint session: OpenHarmony/HarmonyOS places threads by QoS level, Windows by priority.
 	PlatformStatus CreateFrameHintSession(PlatformContext&, i64)
 	{
 		return PlatformStatus::NOT_SUPPORTED;

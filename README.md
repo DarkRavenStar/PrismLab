@@ -106,7 +106,7 @@ Without DXC at build time the project still builds, but the editor draws a CPU p
 - There is no frame task graph, and the frame graph creates no transient buffers.
 - The model viewer draws without bindless textures or multi-draw-indirect.
 - The editor does not yet use the binary files or the field-level undo of the reflection module.
-- Nothing has run on an OpenHarmony or HarmonyOS device, and macOS and iOS have never been built.
+- Nothing has run on an OpenHarmony/HarmonyOS device, and macOS and iOS have never been built.
 
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md#status) has the full list, and [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md) what has run where.
 
@@ -204,7 +204,7 @@ Versions:
 
 - CMake 3.22 or newer to build; 3.25 or newer to use [CMakePresets.json](CMakePresets.json) (`CMakeLists.txt`, `CMakePresets.json`).
 - Compilers:
-  MSVC 2022, clang-cl, Clang, GCC, MinGW GCC and `zig c++` on Windows; GCC and Clang on Linux; the Android NDK; the OpenHarmony SDK.
+  MSVC 2022, clang-cl, Clang, GCC, MinGW GCC and `zig c++` on Windows; GCC and Clang on Linux; the Android NDK; the OpenHarmony/HarmonyOS SDK.
 
 Presets in `CMakePresets.json`:
 
@@ -218,7 +218,7 @@ Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md]
 - Android: the editor runs on emulators.
   It also runs on a Pixel 6 Pro, where touch is tested only with simulated input.
 - OpenHarmony/HarmonyOS:
-  `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
+  `PrismLabRender` and the editor ran on an emulator; nothing has run on a device.
 - macOS and iOS: never built or run.
 
 Build time, memory and frame times, with the hardware used, are in [Docs/PERFORMANCE.md](Docs/PERFORMANCE.md).

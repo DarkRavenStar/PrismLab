@@ -5,7 +5,7 @@
 //   Windows: a minidump (<prefix>-<unix time>-<pid>.dmp) through dbghelp's MiniDumpWriteDump, written by a short-lived
 //            thread started only during the crash, which also makes it work after a stack overflow. Open it with the
 //            program's .pdb in Visual Studio or WinDbg.
-//   Linux, Android, HarmonyOS: a text report (.txt) from a signal handler that allocates nothing and takes no C library
+//   Linux, Android, OpenHarmony/HarmonyOS: a text report (.txt) from a signal handler that never allocates or takes a C library
 //            lock: signal, registers, a frame-pointer walk, likely return addresses found on the stack, and every loaded
 //            module with its base, load bias and build id. Tools/SymbolizeCrash.py resolves it against kept symbol files.
 // After the file is written the process ends as it would have: previous signal handlers run and the exit reason is kept.

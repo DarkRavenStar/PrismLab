@@ -54,7 +54,7 @@ When disabled the condition is not evaluated.
 ```cpp
 CORE_LOG_INFO("loaded %u nodes from %s", count, path);   // TRACE DEBUG INFO WARNING ERROR
 core::SetMinimumLogLevel(core::LogLevel::DEBUG);                  // default INFO
-core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = the default sink (stderr; logcat on Android; stderr and hilog on HarmonyOS)
+core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = the default sink (stderr; logcat on Android; stderr and hilog on OpenHarmony/HarmonyOS)
 core::LogContext mine{ .m_MinimumLevel = core::LogLevel::TRACE, .m_Sink = MySink, .m_SinkUserData = &userData };
 core::LogTo(mine, core::LogLevel::INFO, "own log %d", 1);  // a log with its own level and sink; the macros use core::DefaultLogContext()
 ```

@@ -583,6 +583,6 @@ Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, f
 
 ## What is not testable yet
 
-- HarmonyOS, and OpenHarmony on a device (OpenHarmony x86_64 runs in an emulator, arm64 only compiles).
+- OpenHarmony/HarmonyOS on a device (x86_64 runs in an emulator, arm64 only compiles).
 - A real touch screen; iOS and macOS (no preset).
 - What has been run on each platform is in [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

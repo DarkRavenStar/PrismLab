@@ -1,8 +1,8 @@
 // Source/Render/TextureCompression.h
 // GPU texture compression for model images (host-free: no SDL, so it tests with every compiler).
 //
-//   BC7 (colour, data), BC5 (normal maps), BC4 (one channel) on desktop; ASTC 4x4 on Android and HarmonyOS; RGBA8 when the
-//   device supports none of them or the image is not a whole number of 4 x 4 blocks.
+//   BC7 (colour, data), BC5 (normal maps), BC4 (one channel) on desktop; ASTC 4x4 on Android and OpenHarmony/HarmonyOS;
+//   RGBA8 when the device supports none of them or the image is not a whole number of 4 x 4 blocks.
 //
 //   const render::TextureCodecSupport support = render::QueryTextureCodecSupport(device.m_Capabilities);  // Device.h
 //   const render::TextureFormat format = render::ChooseTextureFormat(support, render::TextureRole::NORMAL, false, w, h);

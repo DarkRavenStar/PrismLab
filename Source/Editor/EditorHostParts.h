@@ -216,7 +216,7 @@ namespace editor_host
 		u32 m_CpuCulledFrameCount = 0;
 		f32 m_SmoothedFramesPerSecond = 60.0f;
 		editor::TouchState m_Touch;
-		editor_host::BackKeyState m_BackKey; // Android and OpenHarmony
+		editor_host::BackKeyState m_BackKey; // Android and OpenHarmony/HarmonyOS
 		jobs::JobSystem* m_LoadJobs = nullptr;
 		platform::FrameLimiterConfig m_FrameLimiterConfig;
 		platform::FrameLimiterState m_FrameLimiterState;

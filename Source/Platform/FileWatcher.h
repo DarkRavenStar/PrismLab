@@ -6,7 +6,7 @@
 // No thread is started here. PollFileWatcher never blocks and is meant to be called from the frame loop or a job; one
 // caller at a time. The operating system queues changes between polls.
 //   Windows: ReadDirectoryChangesW with OVERLAPPED I/O on one directory handle; the poll checks the completed read.
-//   Linux, Android, HarmonyOS: a non-blocking inotify descriptor with one watch per directory.
+//   Linux, Android, OpenHarmony/HarmonyOS: a non-blocking inotify descriptor with one watch per directory.
 //
 // USAGE:
 //   platform::FileWatcher watcher;

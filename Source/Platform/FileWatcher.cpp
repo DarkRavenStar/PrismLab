@@ -2,8 +2,8 @@
 // File change notification without a thread of its own.
 // Windows: one overlapped ReadDirectoryChangesW is always outstanding; a poll checks it with GetOverlappedResult
 // (no wait), converts the finished buffer and issues the next read. The kernel keeps queueing changes in between.
-// Linux, Android, HarmonyOS: a non-blocking inotify descriptor; a poll reads until EAGAIN. inotify is not recursive, so
-// every directory has its own watch and new directories are added as their creation is reported.
+// Linux, Android, OpenHarmony/HarmonyOS: a non-blocking inotify descriptor; a poll reads until EAGAIN. inotify is not
+// recursive, so every directory has its own watch and new directories are added as their creation is reported.
 
 #include "Platform/FileWatcher.h"
 

@@ -119,7 +119,7 @@
         {
             "name": "ohos-arm64",
             "binaryDir": "${sourceDir}/Build/OHOSARM64",
-            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port)",
+            "displayName": "OpenHarmony/HarmonyOS arm64-v8a native build (OpenHarmony/HarmonyOS NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony/HarmonyOS port)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
             "cacheVariables": {
@@ -136,7 +136,7 @@
         {
             "name": "ohos-x86_64",
             "binaryDir": "${sourceDir}/Build/OHOSX86_64",
-            "displayName": "OpenHarmony x86_64 native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port)",
+            "displayName": "OpenHarmony/HarmonyOS x86_64 native build (OpenHarmony/HarmonyOS NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony/HarmonyOS port)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
             "cacheVariables": {

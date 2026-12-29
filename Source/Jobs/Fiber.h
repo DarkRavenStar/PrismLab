@@ -5,7 +5,7 @@
 // Backends, picked at compile time (JOBS_FIBER_BACKEND; JOBS_HAS_FIBERS says whether there is one):
 //   WINDOWS: the OS fibers (ConvertThreadToFiber, CreateFiberEx, SwitchToFiber).
 //   ASSEMBLY: a hand-written switch in Fiber.cpp for x86-64 (System V ABI) and AArch64 on Linux, Android and
-//     HarmonyOS (OHOS). Android's bionic and the musl of HarmonyOS have no makecontext, so this is their only backend;
+//     OpenHarmony/HarmonyOS. The C libraries of Android and OpenHarmony/HarmonyOS have no makecontext: their only backend;
 //     on Linux it also replaces ucontext, whose swapcontext makes a system call (the signal mask) on every switch.
 //     It saves only what the ABI says a call preserves (callee-saved registers, the x87/SSE control words on x86-64,
 //     the low halves of v8-v15 on AArch64), which is all a switch inside a function call has to keep.

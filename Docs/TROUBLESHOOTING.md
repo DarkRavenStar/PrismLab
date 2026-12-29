@@ -31,7 +31,7 @@ The log of every step of a check run is in `Build/CheckLogs/<preset>-<step>.log`
 
 - Cause: the shell has no Visual Studio environment.
 - Fix:
-  use a Visual Studio developer prompt, or put [`Tools\VSDev.cmd`](../Tools/VSDev.cmd) before the command (`Tools\VSDev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
+  use a Visual Studio developer prompt, or put [Tools/VSDev.cmd](../Tools/VSDev.cmd) before the command (`Tools\VSDev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
 
 **`ninja not found` from `Toolchains.py`.**
 

@@ -41,7 +41,7 @@ namespace platform
 		ThermalState m_LastThermalState;
 		ThermalChangedCallback m_ThermalChangedCallback = nullptr;
 		void* m_ThermalChangedUserData = nullptr;
-		// HarmonyOS level from the event, -1 = none received yet. Written by the event thread, read by PollThermalState.
+		// OpenHarmony/HarmonyOS level from the event, -1 = none yet. Written by the event thread, read by PollThermalState.
 		std::atomic<i32> m_HarmonyThermalLevel{ -1 };
 		// Thread ids for the hint session, filled by RegisterHintThread / ApplyJobWorkerRoleCallback.
 		std::atomic<u32> m_HintThreadCount{ 0 };

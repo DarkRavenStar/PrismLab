@@ -4,7 +4,7 @@
 // functions; EndFrame is the only call that sleeps, and it reaches the system only through the FrameClock table, so a test
 // can drive it with a fake clock. No threads: the calling thread rests.
 // Windows: high-resolution waitable timer (Windows 10 1803 and later; older systems fall back to Sleep) and QueryPerformanceCounter.
-// Android, HarmonyOS, Linux: clock_gettime(CLOCK_MONOTONIC) and clock_nanosleep.
+// Android, OpenHarmony/HarmonyOS, Linux: clock_gettime(CLOCK_MONOTONIC) and clock_nanosleep.
 // The last part of every rest is a spin on the clock, because a sleep can wake late by up to a millisecond or more.
 
 #pragma once

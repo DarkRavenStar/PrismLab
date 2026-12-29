@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(reflect_no_metagen LANGUAGES NONE)
 if(FIXTURE_CROSS)
-    # What the Android and OpenHarmony toolchain files set; set by hand here so the case needs no SDK.
+    # What the Android and OpenHarmony/HarmonyOS toolchain files set; set by hand here so the case needs no SDK.
     set(CMAKE_CROSSCOMPILING ON)
     set(CMAKE_SYSTEM_NAME Android)
 endif()

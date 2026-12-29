@@ -209,8 +209,8 @@ namespace render
 	GPUCullingProbe RecommendGPUCullingForDevice(const Capabilities& capabilities, const char* platform);
 
 	// The probe's verdict once the compute pipelines exist: supported and recommended with indirect draw, on desktop and on
-	// mobile (Android, OpenHarmony, iOS; measured on one Android phone only, a Pixel 6 Pro with an Arm Mali GPU, at 10,000
-	// instances, where it took less CPU time than the CPU path); without indirect draw the GPU path cannot draw.
+	// mobile (Android, OpenHarmony/HarmonyOS, iOS; measured on one Android phone only, a Pixel 6 Pro with an Arm Mali GPU, at
+	// 10,000 instances, where it took less CPU time than the CPU path); without indirect draw the GPU path cannot draw.
 	// `platform` is SDL_GetPlatform()'s name (may be null).
 	GPUCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform);
 

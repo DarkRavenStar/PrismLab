@@ -2,7 +2,7 @@
 // Thermal status, thermal headroom and power state, polled by the app; plus a pure render-scale and level-of-detail policy.
 // ThermalState and ThermalPolicy are plain records; PollThermalState is the only call that talks to the system.
 // Android: AThermal_getCurrentThermalStatus (API 30) and AThermal_getThermalHeadroom (API 31).
-// HarmonyOS: the SDK 5.1.1 headers have no native thermal call; the level arrives as the common event
+// OpenHarmony/HarmonyOS: the SDK 5.1.1 headers have no native thermal call; the level arrives as the common event
 //   usual.event.THERMAL_LEVEL_CHANGED, which the app's ArkTS or NAPI glue forwards with SubmitHarmonyThermalLevel.
 // Windows: GetSystemPowerStatus (battery, battery saver); the thermal level stays UNKNOWN.
 
@@ -66,7 +66,7 @@ namespace platform
 	// Pure mapping of the system numbers to ThermalLevel. Out-of-range values give UNKNOWN.
 	ThermalLevel GetThermalLevelFromAndroidStatus(i32 androidThermalStatus);
 
-	// HarmonyOS ThermalLevel: 0 COOL, 1 NORMAL, 2 WARM, 3 HOT, 4 OVERHEATED, 5 WARNING, 6 EMERGENCY.
+	// OpenHarmony/HarmonyOS ThermalLevel: 0 COOL, 1 NORMAL, 2 WARM, 3 HOT, 4 OVERHEATED, 5 WARNING, 6 EMERGENCY.
 	ThermalLevel GetThermalLevelFromHarmonyLevel(i32 harmonyThermalLevel);
 
 	// The render scale to use now: the smallest of the level entry, the headroom ramp and the power-saver cap, never below
@@ -87,10 +87,10 @@ namespace platform
 	bool HasThermalStateChanged(const ThermalState& before, const ThermalState& after);
 
 	// Reads the system now (cheap enough once per second) and, when the state changed, calls the context's callback.
-	// On HarmonyOS the level comes from the last SubmitHarmonyThermalLevel, and the result is UNAVAILABLE before the first
-	// one. NOT_SUPPORTED where nothing can be read.
+	// On OpenHarmony/HarmonyOS the level comes from the last SubmitHarmonyThermalLevel, and the result is UNAVAILABLE before
+	// the first one. NOT_SUPPORTED where nothing can be read.
 	[[nodiscard]] PlatformStatus PollThermalState(PlatformContext& context, ThermalState& state);
 
-	// HarmonyOS only: store the level carried by the THERMAL_LEVEL_CHANGED event. Thread safe; the next poll sees it.
+	// OpenHarmony/HarmonyOS only: store the level of the THERMAL_LEVEL_CHANGED event. Thread safe; the next poll sees it.
 	void SubmitHarmonyThermalLevel(PlatformContext& context, i32 harmonyThermalLevel);
 } // namespace platform

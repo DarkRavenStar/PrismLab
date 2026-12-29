@@ -43,8 +43,8 @@ The values are `OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUM
 Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
-> **Status:** the Android and OpenHarmony/HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
-> The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+> **Status:** the Android and OpenHarmony/HarmonyOS back ends are written against the Android NDK and OpenHarmony/HarmonyOS SDK 5.1.1 headers.
+> The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony/HarmonyOS x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 > The hint session, thermal polling, file watching and crash files have not been tried on a device.
 > The desktop paths and all pure logic have unit tests ([Source/Platform/Tests/](../../Source/Platform/Tests)).
 > The file watcher and crash files work on Windows and Linux.
@@ -84,10 +84,10 @@ The policy table ([ThreadQos.cpp](../../Source/Platform/ThreadQos.cpp#L39-L66)) 
 
 How a row becomes an operating-system call:
 
-- **Priority** is one of six levels, in the order of the HarmonyOS QoS levels.
+- **Priority** is one of six levels, in the order of the OpenHarmony/HarmonyOS QoS levels.
   Windows maps them to `THREAD_PRIORITY_LOWEST`, `BELOW_NORMAL`, `NORMAL`, `ABOVE_NORMAL`, and `HIGHEST` for both of the top two levels.
   Linux and Android map them to nice values 19, 10, 0, -2, -5 and -8; a negative value needs privilege, is refused for an ordinary app, and comes back as `PERMISSION_DENIED` while the rest of the call is still applied.
-  HarmonyOS passes the level straight to `OH_QoS_SetThreadQoS`.
+  OpenHarmony/HarmonyOS passes the level straight to `OH_QoS_SetThreadQoS`.
 - **Which cores are fast** comes from `QueryCPUTopology`, which gives every logical core a "higher is faster" score and hands the list to the pure function `ClassifyCores` ([ThreadQos.h](../../Source/Platform/ThreadQos.h#L71-L75)).
   The score is `cpu_capacity` or `cpuinfo_max_freq` from sysfs on Linux and Android, and `(EfficiencyClass + 1) * 100` from the CPU-set information on Windows.
   A core is an efficiency core when its score is below 75 percent of the best score; when all scores are equal (or there is one core) the efficiency mask is empty, and the machine is treated as uniform.
@@ -108,7 +108,7 @@ The Android hint session is the one exception: it needs one `ReportFrameDuration
 - **Linux**: `setpriority` on the thread id and `sched_setaffinity`.
 - **Android**: the same two calls.
   sysfs may be hidden from apps; then there is no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`), and the hint session below is the main tool.
-- **HarmonyOS**: `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`); the system places the thread by QoS level.
+- **OpenHarmony/HarmonyOS**: `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`); the system places the thread by QoS level.
   The `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`).
 
 **Job workers.** `jobs::JobSystemDesc` has an optional `m_WorkerStartCallback`.
@@ -146,7 +146,7 @@ Other platforms return `NOT_SUPPORTED` for the session calls (`RegisterHintThrea
 [Source/Profile](../../Source/Profile) calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
 
 - **Android**: `ATrace_beginSection` / `ATrace_endSection` (API 23), `ATrace_beginAsyncSection` / `endAsyncSection` / `ATrace_setCounter` (API 29); view in Perfetto.
-- **HarmonyOS**: `OH_HiTrace_StartTrace` / `FinishTrace`, `StartAsyncTrace` / `FinishAsyncTrace`, `CountTrace`.
+- **OpenHarmony/HarmonyOS**: `OH_HiTrace_StartTrace` / `FinishTrace`, `StartAsyncTrace` / `FinishAsyncTrace`, `CountTrace`.
 - **Windows**:
   `PIXBeginEvent` / `PIXEndEvent` / `PIXSetMarker` when configured with `-DENGINE_PLATFORM_PIX_INCLUDE_DIR=<folder with pix3.h>`; otherwise empty inline functions.
 - **Linux**: empty inline functions.

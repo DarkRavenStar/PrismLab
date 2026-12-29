@@ -14,7 +14,7 @@ engine_target_natvis(prismlab_editor_lib "${CMAKE_CURRENT_SOURCE_DIR}/Editor.nat
 
 # --selftest and the --demo scripts (SelfTest*.cpp, scripted input) are test code: a release build leaves them out
 # (ENGINE_EDITOR_SELFTEST=OFF) and links SelfTestDisabled.cpp, whose stubs make the editor refuse --selftest and every demo.
-# The default stays ON because every configure preset (and the Android and OpenHarmony device builds that run the scripted
+# The default stays ON because every configure preset (and the Android and OpenHarmony/HarmonyOS device builds that run the scripted
 # demos) needs it; the desktop release package turns it OFF itself (EDITOR_OPTIONS in Tools/PackageRelease.py).
 option(ENGINE_EDITOR_SELFTEST "Build --selftest and --demo into PrismLabEditor" ON)
 if(ENGINE_EDITOR_SELFTEST)

@@ -1,15 +1,15 @@
 # CMakeLists.txt
 # PrismLab: node-graph material workbench. Builds the engine modules (Source/), SDL3 and Dear ImGui (docking, from the ThirdParty/ submodules).
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
-# The version is set only here: PrismLabCLI --version, the package texts and the Android and OpenHarmony apps read it.
+# The version is set only here: PrismLabCLI --version, the package texts and the Android and OpenHarmony/HarmonyOS apps read it.
 project(prismlab VERSION 1.0.0 LANGUAGES C CXX)
 
-# The OpenHarmony SDK's libc++ (15) hides std::ranges algorithms unless experimental parts are enabled.
+# The OpenHarmony/HarmonyOS SDK's libc++ (15) hides std::ranges algorithms unless experimental parts are enabled.
 if(OHOS)
     add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
 endif()
-# The editor as the native library of an OpenHarmony app package (Tools/OHOS.py app) instead of a plain executable.
-option(PRISMLAB_OHOS_APP "Build the editor as libmain.so for an OpenHarmony app package" OFF)
+# The editor as the native library of an OpenHarmony/HarmonyOS app package (Tools/OHOS.py app) instead of a plain executable.
+option(PRISMLAB_OHOS_APP "Build the editor as libmain.so for an OpenHarmony/HarmonyOS app package" OFF)
 if(PRISMLAB_OHOS_APP)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
     # An app package carries libSDL3.so only: no versioned names, or the loader asks for libSDL3.so.0.
@@ -52,7 +52,7 @@ set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.t
 # Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Docs/Modules/Profile.md):
 #   tracy   the Tracy client is compiled in and idle until profile::StartProfiler() (default);
 #   native  no Tracy: zones and plots reach only the system tracer (ATrace, HiTrace, PIX) and the zone statistics.
-#           HarmonyOS always builds this way when tracy is asked for (Source/Profile/CMakeLists.txt says why);
+#           OpenHarmony/HarmonyOS always builds this way when tracy is asked for (Source/Profile/CMakeLists.txt says why);
 #   off     every profiler macro compiles to nothing and Tracy is not built (PROFILE_DISABLE).
 set(ENGINE_PROFILER "tracy" CACHE STRING "Profiler behind the PROFILE_* macros: tracy, native or off")
 set_property(CACHE ENGINE_PROFILER PROPERTY STRINGS tracy native off)

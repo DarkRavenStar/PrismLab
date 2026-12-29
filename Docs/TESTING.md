@@ -325,7 +325,7 @@ The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 ## Benchmarks
 
 Benchmarks are programs that you start yourself; `Check.py --everything` runs three of them, and CTest holds only short smoke or self-test runs of some, such as `prismlab_render_stress_bench`.
-Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or [`Tools\VSDev.cmd`](../Tools/VSDev.cmd) before each command):
+Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or [Tools/VSDev.cmd](../Tools/VSDev.cmd) before each command):
 
 ```powershell
 cmake --preset msvc

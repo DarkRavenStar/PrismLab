@@ -657,7 +657,7 @@ Source files: [TextureCompression.h](../../Source/Render/TextureCompression.h), 
 Model images are compressed when they are uploaded, so they take a quarter to an eighth of the GPU memory and bandwidth of RGBA8.
 `ChooseTextureFormat` chooses by the image's role and what the device samples:
 
-| Image role | Desktop (Direct3D 12, Vulkan on Windows) | Devices that sample ASTC 4x4 (the Android and OpenHarmony/HarmonyOS targets; OpenHarmony has only run in an emulator) | Neither |
+| Image role | Desktop (Direct3D 12, Vulkan on Windows) | Devices that sample ASTC 4x4 (the Android and OpenHarmony/HarmonyOS targets; OpenHarmony/HarmonyOS has only run in an emulator) | Neither |
 |---|---|---|---|
 | base colour, emissive, specular colour, sheen (`COLOR`, sRGB) | BC7 sRGB | ASTC 4x4 sRGB | RGBA8 sRGB |
 | metallic-roughness, other data (`DATA`) | BC7 | ASTC 4x4 | RGBA8 |

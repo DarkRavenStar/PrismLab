@@ -1,4 +1,4 @@
-# The Model Viewer lists these where it cannot list a folder (the Android and HarmonyOS packages).
+# The Model Viewer lists these where it cannot list a folder (the Android and OpenHarmony/HarmonyOS packages).
 # ModelViewerPanelTests keeps this list equal to the models and environments of this folder.
 ClearCoatCarPaint.glb
 FlightHelmet_1k.glb

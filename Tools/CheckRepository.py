@@ -1037,7 +1037,7 @@ GENERATED_ROOTS = {
     "out": "Out",
     "dist": "Dist",
 }  # folders our tools write; lower case at the start of a written path is wrong
-NATIVE_PATH_TAILS = ("build/cmake/",)  # a folder of an SDK (the Android NDK and the OpenHarmony SDK keep build/cmake)
+NATIVE_PATH_TAILS = ("build/cmake/",)  # a folder of an SDK (the Android NDK and the OpenHarmony/HarmonyOS SDK keep build/cmake)
 # What our tools write below those folders: the first part after build/ is a preset (Tools/Toolchains.py), after out/ the compiled
 # TypeScript. Anything else (build/install, build/outputs of Gradle, `out/inout` in prose) is not ours.
 GENERATED_CHILDREN = {

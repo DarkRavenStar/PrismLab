@@ -1,7 +1,7 @@
 // Source/Platform/Trace.cpp
 // Native tracer back ends. Compiles to nothing where PLATFORM_TRACE_NATIVE is 0 (the header has inline no-ops).
 // Android: ATrace_beginSection / endSection (API 23), async sections and counters (API 29), behind __builtin_available.
-// HarmonyOS: OH_HiTrace_StartTrace / FinishTrace, StartAsyncTrace / FinishAsyncTrace, CountTrace (hitrace/trace.h).
+// OpenHarmony/HarmonyOS: OH_HiTrace_StartTrace / FinishTrace, StartAsyncTrace / FinishAsyncTrace, CountTrace (hitrace/trace.h).
 // Windows with PLATFORM_USE_PIX: PIXBeginEvent / PIXEndEvent / PIXSetMarker from the WinPixEventRuntime header pix3.h.
 
 #include "Platform/Trace.h"

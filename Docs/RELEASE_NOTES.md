@@ -50,13 +50,13 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
 
 ### Known limits
 
-- The packaged editor is for Windows x64, Android and OpenHarmony x86_64; on Linux, build it from source.
-  The Android and OpenHarmony/HarmonyOS packages carry a development signature. The OpenHarmony package has run only in the emulator, and there is none for OpenHarmony on Arm.
+- The packaged editor is for Windows x64, Android and OpenHarmony/HarmonyOS x86_64; on Linux, build it from source.
+  The Android and OpenHarmony/HarmonyOS packages carry a development signature. The OpenHarmony/HarmonyOS package has run only in the emulator, and there is none for OpenHarmony/HarmonyOS on Arm.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
 - On Linux, scrolling with two fingers on a touchpad zooms the graph instead of moving it, and a touchpad pinch does nothing. The mouse and the mini-map work.
 - On the PC, rendered pictures are checked on one graphics card only, an NVIDIA GeForce RTX 4070.
 - On the phone, touch is tested only with simulated input.
-- HarmonyOS phones and Adreno graphics processors are not tested; macOS and iOS have never been built.
+- OpenHarmony/HarmonyOS phones and Adreno graphics processors are not tested; macOS and iOS have never been built.
 - The material output has seven of the OpenPBR inputs: base colour, metalness, roughness, index of refraction, emission colour, normal and opacity.
   In the 3D previews a see-through material casts no shadow, and some back layers inside one see-through mesh are not shown.
 - The renderer shows no skins and no animation, does not show glass behind glass, and sorts blended surfaces per object.

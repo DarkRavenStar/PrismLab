@@ -4,7 +4,7 @@ PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmo
 The short way is one script: get the source ([section 2](#2-get-the-source), or **Code > Download ZIP** on the GitHub page), then double-click [Setup.bat](../Setup.bat) on Windows, or run [./Setup.sh](../Setup.sh) on Ubuntu 24.04.
 It shows which programs are missing, asks before it installs them (with `winget` or `apt-get`), then builds the editor and starts it.
 `Setup.bat --check` or `./Setup.sh --check` only looks.
-It does not install the Android and OpenHarmony SDKs, and on Linux not the Vulkan SDK.
+It does not install the Android and OpenHarmony/HarmonyOS SDKs, and on Linux not the Vulkan SDK.
 Ubuntu 22.04 needs a newer Python and CMake first; other systems with `apt-get` are untested.
 
 By hand, install the prerequisites, get the source, then build with VS Code or from the command line.
@@ -66,7 +66,7 @@ Optional:
 - ruff (`python -m pip install ruff`), for the Python checks: the task `prismlab: ruff (check and format --check)` and `Tools/Check.py`.
 - WSL with a Linux distribution that has `g++` or `clang++`, `cmake` and `ninja`, to build the Linux presets from Windows.
 - The Android SDK, NDK and JDK 17 or 21, for Android.
-- The OpenHarmony SDK (its `native` folder), for OpenHarmony/HarmonyOS.
+- The OpenHarmony/HarmonyOS SDK (its `native` folder), for OpenHarmony/HarmonyOS.
 - Node.js and npm, for the VS Code extension and its unit tests; `Tools/Check.py --compilers all` needs them.
 - The Tracy profiler, to look at a `--profile` run (the client is built in by default).
 
@@ -319,7 +319,7 @@ A plain `cmake --preset android-arm64` without that variable stops at configure 
 
 ## 8. OpenHarmony/HarmonyOS
 
-Set `OHOS_SDK_NATIVE` to the `native` folder of the OpenHarmony SDK (the folder that holds `build/cmake/ohos.toolchain.cmake`), then:
+Set `OHOS_SDK_NATIVE` to the `native` folder of the OpenHarmony/HarmonyOS SDK (the folder that holds `build/cmake/ohos.toolchain.cmake`), then:
 
 ```powershell
 python -I Tools/Check.py --compilers ohos
@@ -339,7 +339,7 @@ python -I Tools/Toolchains.py run ohos-arm64 -- cmake --build Build/OHOSApps --t
 ### Running on the x86_64 emulator
 
 The `ohos-x86_64` preset builds `PrismLabRender` for an x86_64 OpenHarmony/HarmonyOS system (configure with `-DPRISMLAB_BUILD_APPS=ON`).
-It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so SwiftShader built with the OpenHarmony NDK is loaded directly.
+It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so SwiftShader built with the OpenHarmony/HarmonyOS NDK is loaded directly.
 One command starts the emulator without a window (or uses a running one), copies the files, runs the capability report and three golden checks, and pulls the rendered images into `<build folder>/ohos-images`:
 
 ```powershell
@@ -363,7 +363,7 @@ python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --build Build/OHOSX86_64A
 python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folder of a desktop build> --instance 1 --keep-running
 ```
 
-- It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor` (`PRISMLAB_DEVECO` names the DevEco Studio folder), and saves the guest's screen beside the package.
+- It uses SDL's OpenHarmony/HarmonyOS project template with DevEco Studio's `hvigor` (`PRISMLAB_DEVECO` names the DevEco Studio folder), and saves the guest's screen beside the package.
 - `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` keeps the emulator's own size.
   The two cannot be combined, and an emulator that is already running keeps its display.
 - The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of [Tools/OHOS.py](../Tools/OHOS.py)).
@@ -387,7 +387,7 @@ python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folde
 | `linux-gcc` | GCC | Ninja | Linux, or WSL from Windows | no |
 | `linux-clang` | clang | Ninja | Linux, or WSL from Windows | no |
 | `android-arm64`, `android-x86_64` | Android NDK clang, native targets only ([Tools/Android.py](../Tools/Android.py) builds the APK) | Ninja | any | no |
-| `ohos-arm64`, `ohos-x86_64` | OpenHarmony NDK clang, cross builds | Ninja | any | no |
+| `ohos-arm64`, `ohos-x86_64` | OpenHarmony/HarmonyOS NDK clang, cross builds | Ninja | any | no |
 | `msvc-asan` | MSVC with AddressSanitizer, driven by [Tools/Sanitize.py](../Tools/Sanitize.py) | Ninja Multi-Config | Windows | yes |
 | `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan, driven by `Tools/Sanitize.py` | Ninja | Linux or WSL | no |
 
@@ -445,7 +445,7 @@ These names belong to the platform SDKs and tools and are shared with other proj
 | `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in a `.tooling/android-sdk` folder next to the checkout, if there is one, else `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
 | `JAVA_HOME` | a JDK 17 or 21 | `Android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
 | `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` next to the checkout, if there are any, else `~/.android/avd` and `~/.gradle` |
-| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under a `.tooling` folder next to the checkout, if there is one; else the preset is reported missing |
+| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony/HarmonyOS SDK | `ohos-*` presets | the newest `ohos*` folder under a `.tooling` folder next to the checkout, if there is one; else the preset is reported missing |
 
 #### `PRISMLAB_*` project variables
 
@@ -457,12 +457,12 @@ These names belong to the platform SDKs and tools and are shared with other proj
 | `PRISMLAB_HOST_METAGEN` | a host `Metagen` for cross builds | Android and OpenHarmony/HarmonyOS presets | without engine tests a `Tools/Bin/Metagen` that fits the checkout is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
 | `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `Deps.py init` | the network (or the untracked file `Deps.local.tsv`, lines `name<TAB>folder`) |
-| `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony emulator's launcher script (Oniro's `run.sh`) | [Tools/OHOS.py](../Tools/OHOS.py) | the command stops and names the variable |
+| `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony/HarmonyOS emulator's launcher script (Oniro's `run.sh`) | [Tools/OHOS.py](../Tools/OHOS.py) | the command stops and names the variable |
 | `PRISMLAB_QEMU_DIR` | the folder with `qemu-system-x86_64` | `Tools/OHOS.py` | `PATH` |
 | `PRISMLAB_BASH` | the `bash` that runs the launcher | `Tools/OHOS.py` | the `bash` the tool finds |
 | `PRISMLAB_DEVECO` | the DevEco Studio folder (`hvigor`, node, Java) | `Tools/OHOS.py app` | the command stops and names the variable |
 | `PRISMLAB_OHOS_SIGNER` | a Python script that signs the OpenHarmony/HarmonyOS package, run as `<script> sign --hap <unsigned> --bundle <name> --out <signed>` | `Tools/OHOS.py app` | the command stops and names the variable |
-| `PRISMLAB_OHOS_SWIFTSHADER` | a SwiftShader Vulkan library built with the OpenHarmony NDK, packaged or copied as `libvk_swiftshader.so` | `Tools/OHOS.py` | `run` stops and names the variable; `app` leaves the library out |
+| `PRISMLAB_OHOS_SWIFTSHADER` | a SwiftShader Vulkan library built with the OpenHarmony/HarmonyOS NDK, packaged or copied as `libvk_swiftshader.so` | `Tools/OHOS.py` | `run` stops and names the variable; `app` leaves the library out |
 
 #### Values for `CMakeUserPresets.json`
 

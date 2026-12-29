@@ -35,7 +35,7 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_BYTES = 26  # signature (8) + IHDR length and type (8) + width, height, bit depth, colour type (10)
 SUBMODULE_LOCK_NAME = "prismlab-submodules.lock"  # in the git folder of this checkout or worktree
 LOCK_RETRY_SECONDS = 1
-# Where this machine keeps the programs the repository does not ship (Vulkan SDK, compilers, Android and OpenHarmony SDKs).
+# Where this machine keeps the programs the repository does not ship (Vulkan SDK, compilers, Android and OpenHarmony/HarmonyOS SDKs).
 # Lookup order everywhere: the environment variable, then this per-user file (CMake's own untracked file, listed in .gitignore),
 # then PATH. No drive letter or install folder is written into the repository. Variables and an example: CMakeUserPresets.example.json.
 USER_PRESETS_FILE = ROOT / "CMakeUserPresets.json"
@@ -173,7 +173,7 @@ def project_version(root=ROOT):
 
 
 def version_code(version):
-    """The whole number by which Android and OpenHarmony tell a newer app from an older one: 1.2.3 is 1002003."""
+    """The whole number by which Android and OpenHarmony/HarmonyOS tell a newer app from an older one: 1.2.3 is 1002003."""
     major, minor, patch = map(int, version.split("."))
     return major * 1_000_000 + minor * 1_000 + patch
 

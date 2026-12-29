@@ -1,7 +1,7 @@
 // Source/Render/Vulkan/VulkanLoader.h
 // Vulkan entry points through volk (ThirdParty/volk): global pointers loaded at run time, so nothing
 // links against a Vulkan library. The first pointer comes from SDL (SDL_Vulkan_GetVkGetInstanceProcAddr), which opens the
-// platform's loader (vulkan-1.dll, libvulkan.so, the Android and OpenHarmony system loaders).
+// platform's loader (vulkan-1.dll, libvulkan.so, the Android and OpenHarmony/HarmonyOS system loaders).
 // Device-level functions go through the loader's dispatch (volkLoadInstance), not volkLoadDevice: several native devices may
 // live in one process (the editor preview opens its own), and a pointer loaded from one device is only valid for that device.
 

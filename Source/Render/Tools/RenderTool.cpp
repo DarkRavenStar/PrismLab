@@ -73,7 +73,7 @@
 // Java host calls (Tools/Android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
 #include "SDL3/SDL_main.h"
 #elif defined(__OHOS__)
-// A plain OpenHarmony executable (run through hdc shell) has no app entry point; SDL is told that main() is ready.
+// A plain OpenHarmony/HarmonyOS executable (run through hdc shell) has no app entry point; SDL is told that main() is ready.
 #define SDL_MAIN_HANDLED
 #include "SDL3/SDL_main.h"
 #endif

@@ -2,7 +2,7 @@
 // Reserve / commit / decommit address space for allocators, and read-only memory-mapped files.
 // A region is a plain record; the calls are free functions. Offsets and sizes must be multiples of the page size.
 // The anonymous memory calls forward to Core/VirtualMemory.h and add status values and range checks.
-// Mapped files: CreateFileMapping on Windows, mmap(PROT_READ) on Linux, Android and HarmonyOS.
+// Mapped files: CreateFileMapping on Windows, mmap(PROT_READ) on Linux, Android and OpenHarmony/HarmonyOS.
 // Not used by the application yet; only tests use it. It builds as engine::platform_study.
 
 #pragma once
