@@ -110,7 +110,8 @@ jobs:
             - name: Build
               run: cmake --build --preset linux-clang-asan-ubsan
             - name: Test (CPU and headless; GPU tests excluded)
-              run: ctest --preset linux-clang-asan-ubsan -E "gpu" --output-on-failure
+              # four at a time, one for each core of GitHub's machine: one after the other they take over an hour
+              run: ctest --preset linux-clang-asan-ubsan -E "gpu" --output-on-failure -j 4
 
     android-arm64:
         # Compile only: the native arm64-v8a build with the NDK in ANDROID_NDK_HOME and a host metagen that

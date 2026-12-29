@@ -391,7 +391,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
                  COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/EditorChecks.py --rule stopped-tour
                          $<TARGET_FILE:PrismLabEditor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/StoppedTour.tour.json
                          ${CMAKE_BINARY_DIR}/StoppedTour)
-        set_tests_properties(prismlab_editor_stopped_tour PROPERTIES TIMEOUT 180 RESOURCE_LOCK gpu)
+        set_tests_properties(prismlab_editor_stopped_tour PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
     endif()
     # Started by a double-click the editor has a console to itself, and closing that window ends the process without a question.
     if(WIN32 AND Python3_Interpreter_FOUND)

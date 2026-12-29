@@ -269,7 +269,7 @@ def run_frame_sequence(arguments):
 # A tour recording ends, and fails, when a step of the tour ends the tour. The tour's first step opens a new document, which stops
 # the tour. The recording must then stop.
 
-STOPPED_RUN_TIMEOUT_SECONDS = 60
+STOPPED_RUN_TIMEOUT_SECONDS = 240  # 7 s in a normal build; over 60 s under AddressSanitizer on GitHub's machines
 STOPPED_TOUR_MESSAGE = "tour recording failed: the tour was stopped"
 
 
