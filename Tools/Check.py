@@ -1117,12 +1117,24 @@ def lint_tests_step(found, invoke=TOOLCHAINS.invoke):
 
 
 def tools_step(require=(), skip_missing=False):
-    """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
-    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, LintTests (Tools/Lint), Tools/Style/TestGolden.py,
-    the toolchains selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
-    present (with "extension" in `require` their absence fails the step). (MetagenTests run in the test step.) A host that cannot
-    build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
-    which were skipped, with the reason (partial_status reads that line)."""
+    """Runs the tests of the tools in this repository that the test step does not reach.
+
+    What runs:
+      - the golden tests of codeformat and TestCLI.py, with the codeformat that ensure_codeformat built
+      - LintTests (Tools/Lint)
+      - Tools/Style/TestGolden.py
+      - the selftest of Tools/Toolchains.py, and the one of this script
+      - the unit tests of the VS Code extension, when Node and the extension's packages are installed
+
+    MetagenTests are not here: they run in the test step.
+
+    What is missing:
+      - Without codeformat, the parts that do not need it still run.
+      - With "extension" in `require`, the step fails when the extension's tests cannot run.
+
+    Returns (code, output).
+    The first line of the output says which parts ran, and which were skipped and why. partial_status reads that line.
+    """
 
     state, detail, preset = ensure_codeformat(is_for_tests=True)
 
@@ -1233,12 +1245,23 @@ def tools_step(require=(), skip_missing=False):
 
 
 def lint_step(skip_missing=False):
-    """The self-tests of LINT_SELFTESTS (the rules of Tools/CheckSource.py, CheckRepository.py and CheckBinaries.py among them,
-    each then run on the tree), the include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links
-    (CheckRepository.py --rule links), the PascalCase rule for paths (--rule names), the
-    rules of Tools/LintRules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
-    acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output): the first line says which
-    parts ran and which were skipped. Without a compiler for the engine and without git data only skip_missing skips their parts."""
+    """Runs every lint rule of the repository.
+
+    What runs:
+      - the self-tests in LINT_SELFTESTS, and then each of their rules on the sources
+        (Tools/CheckSource.py, CheckRepository.py and CheckBinaries.py are among them)
+      - the include rule: Tools/IncludeOrder.py --selftest and --check
+      - the links of the learning guide: CheckRepository.py --rule links
+      - PascalCase for paths: CheckRepository.py --rule names
+      - Tools/Lint.py with Tools/LintRules.toml:
+        containers in the hot modules, function length, local types, control nesting, acronyms, patterns
+      - the count of anonymous namespaces
+
+    Without a compiler for the lint program, or without Git data, those parts are skipped only with skip_missing.
+
+    Returns (number of failed parts, output).
+    The first line of the output says which parts ran and which were skipped.
+    """
 
     output, code, ran, skipped = "", 0, ["the Python rules"], []
     no_engine = LINT.missing_compiler() if skip_missing else ""
