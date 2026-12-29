@@ -1,8 +1,14 @@
 // Source/Material/Tests/MaterialXTests.cpp
-// MaterialX interchange tests: the library boundary (MaterialXDocument.h), the exporter (golden text), the importer against
-// hand-written files in Tests/Mtlx (open_pbr_surface, standard_surface, gltf_pbr, unsupported nodes), malformed and
-// truncated input, and the round trip description -> .mtlx -> description with the interpreter result compared before and
-// after. The round trip of the graph fixtures is in MaterialTests.cpp (MaterialXRoundTrip... cases).
+// MaterialX interchange tests.
+//
+// Covered:
+//   - The library boundary (MaterialXDocument.h).
+//   - The exporter (golden text).
+//   - The importer against hand-written files in Tests/Mtlx (open_pbr_surface, standard_surface, gltf_pbr, unsupported nodes).
+//   - Malformed and truncated input.
+//   - The round trip description -> .mtlx -> description, with the interpreter result compared before and after.
+//
+// The round trip of the graph fixtures is in MaterialTests.cpp (MaterialXRoundTrip... cases).
 
 #include <algorithm>
 #include <cmath>

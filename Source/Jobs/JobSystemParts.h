@@ -11,11 +11,17 @@
 
 namespace jobs
 {
-	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
-	// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
-	// has already replaced any other value by the production method (see ProductionMethodOrRequested).
-	// True when idle workers wait on the wake epoch (futex) with no timeout: the default. A wake backstop above 0 puts them on
-	// the mutex and condition variable with a timeout instead, so no job nobody waits for stays queued past it.
+	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system.
+	//
+	// Without the switch:
+	//   - Their enumerators do not exist, so each answers false.
+	//   - The branches that serve them are constant-false code the compiler drops.
+	//   - CreateJobSystem has already replaced any other value by the production method (see ProductionMethodOrRequested).
+	//
+	// SleepsOnFutex:
+	//   - True when idle workers wait on the wake epoch (futex) with no timeout: the default.
+	//   - A wake backstop above 0 puts them on the mutex and condition variable with a timeout instead.
+	//     So no job nobody waits for stays queued past it.
 	inline bool SleepsOnFutex(const jobs::JobSystem& system)
 	{
 		return system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS && system.m_WakeBackstopMilliseconds == 0;

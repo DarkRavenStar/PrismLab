@@ -1,8 +1,15 @@
 // Source/Render/MaterialCompile.h
-// The compile step of everything that turns material HLSL into GPU objects (MaterialProgram, the graph material of
-// ModelViewer): submit the shaders ("parts") to material::ShaderService, poll them without copying anything until there is
-// news, hand out the compiled blobs, remember a build that failed so it is not repeated every frame, and keep the parameter
-// block of the shaders in use apart from the block of the newest submit. The caller creates the GPU objects.
+// The compile step of everything that turns material HLSL into GPU objects.
+//
+// Users:
+//   - MaterialProgram and the graph material of ModelViewer.
+//
+// What it does:
+//   - Submits the shaders ("parts") to material::ShaderService.
+//   - Polls them without copying anything until there is news, then hands out the compiled blobs.
+//   - Remembers a build that failed so it is not repeated every frame.
+//   - Keeps the parameter block of the shaders in use apart from the block of the newest submit.
+//   - The caller creates the GPU objects.
 //
 // USAGE:
 //   render::MaterialCompile compile;

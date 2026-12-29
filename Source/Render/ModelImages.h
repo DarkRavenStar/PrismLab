@@ -22,11 +22,18 @@ namespace render
 		const PreparedModelImage* ready = nullptr
 	);
 
-	// Uploads every image of the showcase models (one texture per image, role from ClassifyModelImages: colour images sRGB, the
-	// others linear) and replaces the image numbers in the scene's material records by bindless heap indices, so the bindless
-	// forward shader samples them. `textures` receives the uploaded textures (NO handle for an image that did not decode).
-	// Returns false, and changes nothing, when the device has no bindless tier or an upload fails; the caller then does not
-	// draw the showcase. Opens and submits a frame of its own for the copies: call it outside a frame.
+	// Uploads every image of the showcase models, so the bindless forward shader samples them.
+	//
+	// How it works:
+	//   - One texture per image, role from ClassifyModelImages: colour images sRGB, the others linear.
+	//   - It replaces the image numbers in the scene's material records by bindless heap indices.
+	//   - `textures` receives the uploaded textures (NO handle for an image that did not decode).
+	//
+	// Errors:
+	//   - Returns false, and changes nothing, when the device has no bindless tier or an upload fails.
+	//   - The caller then does not draw the showcase.
+	//
+	// Who calls it: it opens and submits a frame of its own for the copies, so call it outside a frame.
 	bool UploadShowcaseTextures
 	(
 		Device& device,

@@ -1,14 +1,22 @@
 // Source/Render/MipFilter.h
-// The one texel filter of both mip chains (BuildImageMipChain in ModelAsset.h and BuildMipChain in TextureCompression.h), so
-// the RGBA8 fallback and the compressor's input give the same bytes. It reads the footprint of one texel of the next level
-// (MipFootprint.h) and writes that texel:
-//   - COLOR: sRGB colour is averaged in linear light; where the alpha of the footprint differs, colour is weighted by alpha so
-//     the (usually black) colour of transparent texels does not bleed into the level; alpha is the plain weighted mean.
+// The one texel filter of both mip chains, so the RGBA8 fallback and the compressor's input give the same bytes.
+//
+// How it works:
+//   - The chains are BuildImageMipChain in ModelAsset.h and BuildMipChain in TextureCompression.h.
+//   - It reads the footprint of one texel of the next level (MipFootprint.h) and writes that texel.
+//
+// Roles:
+//   - COLOR: sRGB colour is averaged in linear light. Alpha is the plain weighted mean.
+//     Where the alpha of the footprint differs, colour is weighted by alpha.
+//     So the (usually black) colour of transparent texels does not bleed into the level.
 //   - NORMAL: the mean of the stored vectors is renormalised to unit length (a near-zero mean leaves the stored bytes).
 //   - DATA and SINGLE_CHANNEL: every channel is the plain weighted mean of the stored values.
-// FilterMipTexel (one texel) and FilterMipLevelRow (one row of a level) run the same body, built once per role in
-// MipFilter.cpp: the role is chosen once per call, so a row costs no per-texel role test and the alpha weighting is only
-// accumulated for COLOR.
+//
+// Calls:
+//   - FilterMipTexel (one texel) and FilterMipLevelRow (one row of a level) run the same body.
+//   - The body is built once per role in MipFilter.cpp.
+//   - The role is chosen once per call, so a row costs no per-texel role test.
+//   - The alpha weighting is only accumulated for COLOR.
 
 #pragma once
 

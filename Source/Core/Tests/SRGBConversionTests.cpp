@@ -22,11 +22,15 @@ namespace
 	constexpr f64 CURVE_OFFSET = 0.055;
 	constexpr f64 CURVE_EXPONENT = 2.4;
 
-	// The encode table of LinearToSRGB8 has 4096 steps, looked up at the nearest entry, so the input is off by at most half
-	// a step (1 / 8192). The encode is steepest on the linear segment: 12.92 * 255 = 3294.6 codes per unit, so that half step
-	// moves the exact value by at most 3294.6 / 8192 = 0.402 codes. The table entry itself is the exact value rounded to a
-	// whole code, which adds at most 0.5. Together the table is within 0.902 codes of the exact real-valued encode; 0.91
-	// leaves room for the float arithmetic that built the table.
+	// The encode table of LinearToSRGB8 has 4096 steps, looked up at the nearest entry.
+	//
+	// Error bound:
+	//   - The input is off by at most half a step (1 / 8192).
+	//   - The encode is steepest on the linear segment: 12.92 * 255 = 3294.6 codes per unit.
+	//   - So that half step moves the exact value by at most 3294.6 / 8192 = 0.402 codes.
+	//   - The table entry itself is the exact value rounded to a whole code, which adds at most 0.5.
+	//   - Together the table is within 0.902 codes of the exact real-valued encode.
+	//   - 0.91 leaves room for the float arithmetic that built the table.
 	constexpr f64 MAX_ERROR_CODES = 0.91;
 	// Rounding the exact value to a whole code costs up to another 0.5, and codes are whole numbers: at most one code apart.
 	constexpr i32 MAX_CODE_DIFFERENCE = 1;

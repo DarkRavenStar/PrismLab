@@ -523,11 +523,18 @@ namespace editor
 	// False once the document changed under the open canvas context menu; the menu then closes.
 	bool IsContextMenuCurrent(const Workspace& workspace);
 
-	// Every quit, new scene, open and import goes through here. When nothing is lost or the run is scripted, it runs
-	// the request (sets m_IsQuitRequested, m_PendingScene, m_PendingOpenPath or m_FileRequest) and returns true; else it
-	// keeps the request pending, changes nothing and returns false. `target` is the scene name of NEW_SCENE and the file
-	// of OPEN_RECENT_DOCUMENT; the other requests do not read it. A quit first ends the text field that has the keyboard,
-	// returns false and is decided after the next frame, when the typed text has arrived.
+	// Every quit, new scene, open and import goes through here.
+	//
+	// Result:
+	//   - When nothing is lost or the run is scripted, it runs the request and returns true.
+	//     It sets m_IsQuitRequested, m_PendingScene, m_PendingOpenPath or m_FileRequest.
+	//   - Else it keeps the request pending, changes nothing and returns false.
+	//   - A quit first ends the text field that has the keyboard and returns false.
+	//     It is decided after the next frame, when the typed text has arrived.
+	//
+	// `target`:
+	//   - The scene name of NEW_SCENE and the file of OPEN_RECENT_DOCUMENT.
+	//   - The other requests do not read it.
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
 
 	// The run ends with the next frame, or a text field still hands over its text before that is decided.

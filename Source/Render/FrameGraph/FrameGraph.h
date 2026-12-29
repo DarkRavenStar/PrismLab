@@ -1,26 +1,46 @@
 // Source/Render/FrameGraph/FrameGraph.h
 // Guide: Docs/Learn/04-FrameGraphAndBackends.md
-// A typed frame graph with declare, compile and execute steps (declaration order is the timeline), built to suit tile GPUs:
-//   * typed texture handles, formats and sizes (no CPU buffers);
-//   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,
-//     a readback; transient textures are created by the pass that writes them first;
-//   * compile culls passes that do not contribute to an output, validates read-before-write, merges adjacent passes that use
-//     the same attachments into one render pass, derives each attachment's load / store op (a transient that nobody reads
-//     later is never stored: on a tile GPU it never leaves tile memory), and assigns transient textures to pool slots by
-//     lifetime (equal format and size, disjoint lifetimes share one slot; memory aliasing across slots: PlanAliasing below);
-//   * compute and transfer passes: buffers are graph resources (imported, with a size), a compute pass reads and writes buffers and
-//     storage textures and samples textures; the plan derives the barriers between passes (read after write, write after
-//     read, write after write) and refuses a read of something nobody wrote;
-//   * every use of a resource maps to one (stages, access, layout) state through one table (FrameGraphUsage, GetUsageState);
-//     compile walks the passes in order and emits, per compiled pass, the transitions its resources need (FrameGraphTransition
-//     rows: before state -> after state), plus the transitions that return imported textures to their outside state at the end;
-//   * the result is plain data (FrameGraphCompiledPass rows, FrameGraphDebugView) that the executor (FrameGraphExecutor.h) and the
-//     editor read. Every row is plain data: a pass's lists are ranges (FrameGraphRange) of flat per-graph arrays, names are copies
-//     in the graph's storage, callbacks are a function pointer plus a user-data pointer. ResetFrameGraph clears the arrays and
-//     keeps their capacity, so a steady frame declares and compiles without allocating.
+// A typed frame graph with declare, compile and execute steps, built to suit tile GPUs.
+//
+// Declare:
+//   - Declaration order is the timeline.
+//   - Texture handles are typed, with formats and sizes. There are no CPU buffers.
+//   - Passes declare what they touch: colour / depth attachments, sampled reads and a readback.
+//   - An attachment has a clear value or "load what is there".
+//   - Transient textures are created by the pass that writes them first.
+//
+// Compile:
+//   - Culls passes that do not contribute to an output.
+//   - Validates read-before-write.
+//   - Merges adjacent passes that use the same attachments into one render pass.
+//   - Derives each attachment's load / store op.
+//   - A transient that nobody reads later is never stored: on a tile GPU it never leaves tile memory.
+//   - Assigns transient textures to pool slots by lifetime.
+//     Equal format and size with disjoint lifetimes share one slot. Memory aliasing across slots: PlanAliasing below.
+//
+// Compute and transfer passes:
+//   - Buffers are graph resources. They are imported, with a size.
+//   - A compute pass reads and writes buffers and storage textures, and samples textures.
+//   - The plan derives the barriers between passes: read after write, write after read, write after write.
+//   - It refuses a read of something nobody wrote.
+//
+// Transitions:
+//   - Every use of a resource maps to one (stages, access, layout) state through one table.
+//     That is FrameGraphUsage and GetUsageState.
+//   - Compile walks the passes in order and emits, per compiled pass, the transitions its resources need.
+//     They are FrameGraphTransition rows: before state -> after state.
+//   - It also emits the transitions that return imported textures to their outside state at the end.
+//
+// Result:
+//   - Plain data that the executor (FrameGraphExecutor.h) and the editor read.
+//     It is FrameGraphCompiledPass rows and FrameGraphDebugView.
+//   - A pass's lists are ranges (FrameGraphRange) of flat per-graph arrays.
+//   - Names are copies in the graph's storage. Callbacks are a function pointer plus a user-data pointer.
+//   - ResetFrameGraph clears the arrays and keeps their capacity, so a steady frame declares and compiles without allocating.
+//
 // This file has no GPU dependency: the planning is tested host-free (Tests/FrameGraphTests.cpp).
 //
-// USAGE (once per frame; the graph is rebuilt from declarations, the pool persists):
+// USAGE, once per frame. The graph is rebuilt from declarations and the pool persists:
 //   render::FrameGraph graph;  render::FrameGraphPool pool;                            // pool outlives frames
 //   render::ResetFrameGraph(graph);
 //   const render::FrameGraphTexture target = render::ImportTexture(graph, { .m_DebugName = "Preview", .m_Width = 256, .m_Height = 256 }, ...);
@@ -35,15 +55,25 @@
 //       [&](const render::FrameGraphPassContext& c) { /* record draws */ });
 //   render::CompileFrameGraph(graph, pool);                       // cull, validate, merge, ops, lifetimes, slots
 //   render::DescribeFrameGraph(graph)                              // text of the plan; BuildDebugView(graph) for a UI
-// A pass with CPU work to do before recording (a cull, a draw stream) passes a prepare callback between setup and execute:
+//
+// A pass with CPU work to do before recording (a cull, a draw stream):
+//   - It passes a prepare callback between setup and execute:
 //   render::AddPass(graph, "Forward", setup, [&] { /* build the draw stream */ }, [&](const render::FrameGraphPassContext& c) { ... });
-// AddPass copies the lambdas into the graph's storage. Without lambdas: a plain function and a struct of the pass's inputs:
+//
+// Lambdas:
+//   - AddPass copies them into the graph's storage.
+//   - Without lambdas, use a plain function and a struct of the pass's inputs:
 //   render::FrameGraphPassBuilder b = render::BeginPass(graph, "Forward");
 //   render::WriteColorAttachment(b, target, { .m_HasClear = true });
 //   render::SetPassExecute(b, &RecordForward, &forwardInputs);   // void RecordForward(const FrameGraphPassContext&, void* userData)
-// After compile, RunFrameGraphPrepares runs the prepare of every surviving pass as one job each (the executor calls it before
-// it records). A culled pass costs nothing: its prepare is never submitted. Prepares of one frame may overlap, so a prepare
-// reads only what its pass declared or what no prepare writes, writes only what its own execute reads, and makes no GPU call.
+//
+// Prepare:
+//   - After compile, RunFrameGraphPrepares runs the prepare of every surviving pass as one job each.
+//     The executor calls it before it records.
+//   - A culled pass costs nothing: its prepare is never submitted.
+//   - Prepares of one frame may overlap.
+//   - So a prepare reads only what its pass declared or what no prepare writes.
+//   - It writes only what its own execute reads, and makes no GPU call.
 
 #pragma once
 
@@ -303,11 +333,18 @@ namespace render
 		u32 m_Height = 0;
 	};
 
-	// Why two passes that use the same resource must keep their order: the later pass reads what the earlier one wrote (read
-	// after write), overwrites what the earlier one reads (write after read) or overwrites what it wrote (write after write).
-	// SDL GPU inserts the native transitions itself; native Vulkan places a full barrier at every pass boundary unless it
-	// records the planned transitions (FrameGraphTransition below). The plan lists its hazards for validation and the debug
-	// view.
+	// Why two passes that use the same resource must keep their order.
+	//
+	// Hazards:
+	//   - Read after write: the later pass reads what the earlier one wrote.
+	//   - Write after read: the later pass overwrites what the earlier one reads.
+	//   - Write after write: the later pass overwrites what it wrote.
+	//
+	// Barriers:
+	//   - SDL GPU inserts the native transitions itself.
+	//   - Native Vulkan places a full barrier at every pass boundary unless it records the planned transitions.
+	//     Those are FrameGraphTransition below.
+	//   - The plan lists its hazards for validation and the debug view.
 	enum class FrameGraphHazard : u8
 	{
 		READ_AFTER_WRITE,
@@ -432,10 +469,17 @@ namespace render
 		std::vector<FrameGraphPoolSlot> m_Slots;
 	};
 
-	// What the graph keeps besides its rows: copies of the names it was given and of the callables AddPass stored, in one virtual
-	// arena (core::Arena, reserved on first use, committed as it fills, so addresses never move). ResetFrameGraph rewinds it and
-	// keeps its pages, so a steady frame allocates nothing. Callables that need a destructor (a lambda that captured a
-	// std::vector by value) are listed and destroyed on reset; most capture references or pointers and need none.
+	// What the graph keeps besides its rows: copies of the names it was given and of the callables AddPass stored.
+	//
+	// Memory:
+	//   - All of it is in one virtual arena, core::Arena.
+	//   - The arena is reserved on first use and committed as it fills, so addresses never move.
+	//   - ResetFrameGraph rewinds it and keeps its pages, so a steady frame allocates nothing.
+	//
+	// Destructors:
+	//   - Callables that need one (a lambda that captured a std::vector by value) are listed and destroyed on reset.
+	//   - Most capture references or pointers and need none.
+	//
 	// address space only; a frame uses a few KiB
 	inline constexpr u64 FRAME_GRAPH_STORAGE_RESERVE_BYTES = 64ull * 1024 * 1024;
 
@@ -859,11 +903,17 @@ namespace render
 	// Copies the graph data into a view that can outlive the graph.
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 
-	// A number that changes when something BuildDebugView would show changes, so a UI can tell whether the view it holds is
-	// current without building another: it reads the graph's rows in place and allocates nothing. External handles,
-	// callbacks and the planned transitions are not in the view and not in the number. m_CompileOperationCount measures
-	// compile, not the plan (it differs with what the pool held before), so it is left out too. Any other field added to the
-	// view is added here.
+	// A number that changes when something BuildDebugView would show changes.
+	//
+	// How it works:
+	//   - A UI can tell whether the view it holds is current without building another.
+	//   - It reads the graph's rows in place and allocates nothing.
+	//
+	// Left out of the view and of the number:
+	//   - External handles, callbacks and the planned transitions.
+	//   - m_CompileOperationCount. It measures compile, not the plan, because it differs with what the pool held before.
+	//
+	// Any other field added to the view is added here.
 	u64 HashFrameGraphPlan(const FrameGraph& graph);
 
 	// The same as readable text (logs, tests).

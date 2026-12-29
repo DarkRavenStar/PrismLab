@@ -1,11 +1,16 @@
 // Source/Editor/FrameCapturePixels.h
-// The pixels of a native Vulkan frame capture on their way to a picture file: the copy of the swapchain image holds
-// four-byte pixels in the swapchain's byte order and, on a turned display (Android), the picture sideways. This turns them
-// into the upright RGBA8 picture the frame sequence writer takes (FrameSequence.h). Pure functions, no Vulkan and no SDL,
-// so the tests run without a window.
+// The pixels of a native Vulkan frame capture on their way to a picture file.
 //
-// Colour needs no conversion: an _SRGB swapchain format stores the encoded values (the hardware encodes on write) and a
-// _UNORM one gets them encoded by the shaders, so the bytes of the copy are what the display shows, as in the SDL path.
+// What it does:
+//   - The copy of the swapchain image holds four-byte pixels in the swapchain's byte order.
+//   - On a turned display (Android) it holds the picture sideways.
+//   - This turns them into the upright RGBA8 picture the frame sequence writer takes (FrameSequence.h).
+//   - Pure functions, no Vulkan and no SDL, so the tests run without a window.
+//
+// Colour needs no conversion:
+//   - An _SRGB swapchain format stores the encoded values (the hardware encodes on write).
+//   - A _UNORM one gets them encoded by the shaders.
+//   - So the bytes of the copy are what the display shows, as in the SDL path.
 
 #pragma once
 

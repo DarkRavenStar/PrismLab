@@ -1,8 +1,13 @@
 // Source/Render/Tests/FrameGraphPrepareTests.cpp
-// Host-free tests of the frame graph's CPU preparation: a culled pass's prepare never runs, every surviving prepare is one job
-// on the job system passed down (the overlap and job-count tests fail if the work runs on the caller's own loop instead), and
-// recording sees what the prepare wrote. Tests/FrameGraphPrepareGPUTest.cpp checks the same through ExecuteFrameGraph and
-// RenderScene.
+// Host-free tests of the frame graph's CPU preparation.
+//
+// What they check:
+//   - A culled pass's prepare never runs.
+//   - Every surviving prepare is one job on the job system passed down.
+//     The overlap and job-count tests fail if the work runs on the caller's own loop instead.
+//   - Recording sees what the prepare wrote.
+//
+// Tests/FrameGraphPrepareGPUTest.cpp checks the same through ExecuteFrameGraph and RenderScene.
 
 #include <atomic>
 #include <chrono>

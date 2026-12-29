@@ -1,8 +1,15 @@
 // Source/Editor/DocumentSave.h
-// Saves and opens the document files of DocumentFile.h: the backup of the file a save replaces, the undo file beside the
-// document, and the File menu's Save, Open and Open recent.
-// The undo history is not part of the document file. SaveDocumentToPath and OpenDocumentFromPath write and read it beside the
-// document (Source/Undo/UndoFile.h) for the material graph, whose history names graph slots and generations (see SaveUndoFile).
+// Saves and opens the document files of DocumentFile.h.
+//
+// Covers:
+//   - The backup of the file a save replaces.
+//   - The undo file beside the document.
+//   - The File menu's Save, Open and Open recent.
+//
+// Undo history:
+//   - It is not part of the document file.
+//   - SaveDocumentToPath and OpenDocumentFromPath write and read it beside the document (Source/Undo/UndoFile.h).
+//   - They do so for the material graph, whose history names graph slots and generations (see SaveUndoFile).
 //
 // USAGE:
 //   std::string error;

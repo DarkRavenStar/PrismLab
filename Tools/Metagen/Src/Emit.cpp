@@ -513,11 +513,16 @@ namespace metagen
 				writer << "#include <cstddef>\n";
 				writer << "#include <type_traits>\n";
 				writer << "\n";
-				// offsetof on a type that is not standard-layout (a std::string member can make it so) is "conditionally
-				// supported". Every compiler we build with supports it for types without virtual base classes, and tagged
-				// structs have no base classes at all (the parser rejects them), so the layout is fixed. Only the generated
-				// tables silence the warning, between push and pop; user code keeps it. clang targeting MSVC does not define
-				// __GNUC__, hence the separate clang branch.
+				// offsetof on a type that is not standard-layout is "conditionally supported".
+				// A std::string member can make a type so.
+				//
+				// Why it is safe:
+				//   - Every compiler we build with supports it for types without virtual base classes.
+				//   - Tagged structs have no base classes at all (the parser rejects them), so the layout is fixed.
+				//
+				// The warning:
+				//   - Only the generated tables silence it, between push and pop. User code keeps it.
+				//   - clang targeting MSVC does not define __GNUC__, hence the separate clang branch.
 				writer << "#if defined(__clang__)\n";
 				writer << "#pragma clang diagnostic push\n";
 				writer << "#pragma clang diagnostic ignored \"-Winvalid-offsetof\"\n";

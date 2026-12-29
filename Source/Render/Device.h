@@ -234,11 +234,13 @@ namespace render
 		// An attachment that is never stored, sampled or read back (it lives inside one render pass): on native Vulkan with the
 		// `transient` tier it gets lazily allocated memory, so a tile GPU may keep it in tile memory only.
 		bool m_IsTransient = false;
-		// Samples per pixel (SampleCount.h; one of Capabilities::m_AttachmentSampleCounts). Above SINGLE_SAMPLE the texture
-		// is a multisampled colour or depth attachment: 2D, one mip, never sampled, read back or uploaded to. Its pixels reach
-		// a single-sample texture through a resolve at the end of a render pass (ColorAttachment::m_ResolveTexture,
-		// DepthAttachment::m_ResolveTexture). If m_IsTransient is set as well (the samples never leave the pass), a tile GPU
-		// keeps them in tile memory only.
+		// Samples per pixel (SampleCount.h; one of Capabilities::m_AttachmentSampleCounts).
+		//
+		// Above SINGLE_SAMPLE:
+		//   - The texture is a multisampled colour or depth attachment: 2D, one mip, never sampled, read back or uploaded to.
+		//   - Its pixels reach a single-sample texture through a resolve at the end of a render pass.
+		//     See ColorAttachment::m_ResolveTexture and DepthAttachment::m_ResolveTexture.
+		//   - If m_IsTransient is set as well (the samples never leave the pass), a tile GPU keeps them in tile memory only.
 		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
@@ -615,11 +617,15 @@ namespace render
 	// Returns false (and logs) when no GPU device could be created.
 	bool CreateDevice(Device& device, const DeviceDesc& desc);
 
-	// Lowers the probed limit on draws per indirect call to `maxDrawCount` (0 keeps it; a higher value changes nothing). At a
-	// limit of 1, the device's own or a lowered one, the indirect-count tier goes too: a device that takes one draw per call
-	// cannot let the GPU write the count (Mali-G78 reports no multiDrawIndirect, maxDrawIndirectCount 1 and no
-	// drawIndirectCount). CreateDevice applies DeviceDesc::m_MaxDrawIndirectCount; the native Vulkan backend applies 1 when
-	// multiDrawIndirect is not enabled.
+	// Lowers the probed limit on draws per indirect call to `maxDrawCount`. 0 keeps it, and a higher value changes nothing.
+	//
+	// Limit of 1, the device's own or a lowered one:
+	//   - The indirect-count tier goes too: a device that takes one draw per call cannot let the GPU write the count.
+	//   - Mali-G78 reports no multiDrawIndirect, maxDrawIndirectCount 1 and no drawIndirectCount.
+	//
+	// Who calls it:
+	//   - CreateDevice applies DeviceDesc::m_MaxDrawIndirectCount.
+	//   - The native Vulkan backend applies 1 when multiDrawIndirect is not enabled.
 	void LimitDrawIndirectCount(Capabilities& capabilities, u32 maxDrawCount);
 
 	void DestroyDevice(Device& device);
@@ -999,11 +1005,16 @@ namespace render
 	// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (the default; PRISMLAB_PLANNED_BARRIERS=0 turns it off).
 	bool IsUsingPlannedBarriers(const Device& device);
 
-	// Between these two calls (the frame graph executor brackets its passes), render and compute passes leave the synchronization
-	// at pass boundaries to RecordTransitions: BeginRenderPass and the first BeginComputePass after a RecordTransitions record no
-	// full barrier, attachments stay in their attachment layout after EndRenderPass, and EndComputePass records none. A second
-	// compute pass inside one graph pass still gets a full barrier (its dispatches may read what the first one wrote). Outside
-	// the bracket, and on SDL GPU, nothing changes.
+	// Between these two calls, render and compute passes leave the synchronization at pass boundaries to RecordTransitions.
+	// The frame graph executor brackets its passes.
+	//
+	// Inside the bracket:
+	//   - BeginRenderPass records no full barrier, nor does the first BeginComputePass after a RecordTransitions.
+	//   - Attachments stay in their attachment layout after EndRenderPass, and EndComputePass records none.
+	//   - A second compute pass inside one graph pass still gets a full barrier.
+	//     Its dispatches may read what the first one wrote.
+	//
+	// Outside the bracket, and on SDL GPU, nothing changes.
 	void BeginPlannedBarriers(Device& device);
 
 	void EndPlannedBarriers(Device& device);

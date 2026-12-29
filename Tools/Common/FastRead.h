@@ -1,8 +1,12 @@
 // Tools/Common/FastRead.h
-// Reads a whole file into a caller-owned (reusable) buffer with one size query and one read: no stdio buffer, no per-chunk
-// append, so a worker that keeps its buffer between files allocates once. Windows: CreateFile / ReadFile with the sequential
-// hint; elsewhere: open / fstat / read. The path is UTF-8 (on Windows converted to UTF-16 for CreateFileW, so a name outside the
-// ANSI code page opens as it is written). Header-only.
+// Reads a whole file into a caller-owned (reusable) buffer with one size query and one read.
+//
+// How it works:
+//   - No stdio buffer and no per-chunk append, so a worker that keeps its buffer between files allocates once.
+//   - Windows: CreateFile / ReadFile with the sequential hint. Elsewhere: open / fstat / read.
+//   - The path is UTF-8.
+//     On Windows it is converted to UTF-16 for CreateFileW, so a name outside the ANSI code page opens as it is written.
+//   - Header-only.
 
 #pragma once
 

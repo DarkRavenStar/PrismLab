@@ -1,9 +1,15 @@
 // Tools/Lint/Src/AnonymousNamespaces.h
-// The nested_anonymous_namespaces rule: which .cpp files hold an anonymous namespace inside a named one ([namespace.anonymous] of
-// Docs/Style). codeformat's own move-anonymous-namespace pass decides it: the pass is linked in (codeformat_core) and run in
-// check mode on each file's bytes, so PrismLabLint lists the same files as `codeformat --check
-// --passes=move-anonymous-namespace`. A block that the pass leaves in place (a preprocessor line between it and the outer
-// namespace, or a name it looks up that the named namespace declared before it) is not counted.
+// The nested_anonymous_namespaces rule: which .cpp files hold an anonymous namespace inside a named one.
+//
+// How it works:
+//   - The rule is [namespace.anonymous] of Docs/Style.
+//   - codeformat's own move-anonymous-namespace pass decides it.
+//   - The pass is linked in (codeformat_core) and run in check mode on each file's bytes.
+//   - So PrismLabLint lists the same files as `codeformat --check --passes=move-anonymous-namespace`.
+//
+// Not counted: a block that the pass leaves in place.
+//   - A preprocessor line is between it and the outer namespace.
+//   - Or it looks up a name that the named namespace declared before it.
 
 #pragma once
 

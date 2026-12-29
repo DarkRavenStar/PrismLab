@@ -1,18 +1,29 @@
 // Source/Render/Tests/RendererGPUTest.cpp
 // The renderer's uploads, barriers and pictures, per backend:
-//   - the frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier;
-//   - it knows the GPU culler's buffers too, the draw count included;
-//   - a renderer handed the tables of another scene uploads them, although their versions equal the old ones;
-//   - a normal map's scale stretches x and y of the direction the map stores, and leaves its z alone (model viewer);
-//   - a resized model viewer and material preview draw pictures of the new, non-square size;
-//   - the model viewer draws repeated meshes as instanced batches, with no per-draw uniform push, and the same picture as
-//     one draw per instance; a camera-only frame uploads no transforms;
-//   - zero readback: on a device that adopted the SDL "gpu" renderer's SDL_GPUDevice, the model viewer's colour target is
-//     shown by that renderer with no readback (WrapSDLGPUTexture), also after a resize, and the device leaves the renderer's
-//     GPU device alive; then a benchmark of readback + upload against zero readback ("zero-readback benchmark:" lines).
-//     Skipped (not failed) where SDL has no "gpu" renderer.
-// With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
-// also have to run without a validation message.
+//
+// Barriers:
+//   - The frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier.
+//   - It knows the GPU culler's buffers too, the draw count included.
+//
+// Uploads and pictures:
+//   - A renderer handed the tables of another scene uploads them, although their versions equal the old ones.
+//   - A normal map's scale stretches x and y of the direction the map stores, and leaves its z alone (model viewer).
+//   - A resized model viewer and material preview draw pictures of the new, non-square size.
+//   - The model viewer draws repeated meshes as instanced batches, with no per-draw uniform push.
+//     The picture is the same as with one draw per instance.
+//   - A camera-only frame uploads no transforms.
+//
+// Zero readback:
+//   - A device adopts the SDL "gpu" renderer's SDL_GPUDevice.
+//   - That renderer shows the model viewer's colour target with no readback (WrapSDLGPUTexture), also after a resize.
+//   - The device leaves the renderer's GPU device alive.
+//   - Then a benchmark of readback + upload against zero readback ("zero-readback benchmark:" lines).
+//   - Skipped (not failed) where SDL has no "gpu" renderer.
+//
+// Synchronisation validation:
+//   - A CTest entry on native Vulkan runs with it and PRISMLAB_PLANNED_BARRIERS=1.
+//   - There the renderer's two parts also have to run without a validation message.
+//
 //   PrismLabRenderRendererGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cmath>

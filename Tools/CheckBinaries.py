@@ -120,21 +120,34 @@ def run_paths(arguments):
 
 # ---- rule alignment -------------------------------------------------------------------------------------------
 # The 64-bit native libraries of an Android build are aligned for 16 KB memory pages.
-# WHY
-#     Android 15 devices can run with 16 KB pages, and an app that targets Android 15 or later is refused or crashes on one when a
-#     library's PT_LOAD segments are aligned to 4 KB. The native build must link with a segment alignment of at least 16384 bytes
-#     (NDK r28 does it by default; older NDKs need -Wl,-z,max-page-size=16384). Only the 64-bit ABIs (arm64-v8a, x86_64) matter:
-#     32-bit libraries are exempt.
-# WHAT IT CHECKS
-#     Every PT_LOAD program header of every 64-bit little-endian ELF shared library has p_align >= 16384.
-#     In an APK, a library stored without compression also starts at a multiple of 16384 bytes in the file: the system maps it
-#     straight from the APK, so a 4 KB-aligned zip entry cannot be mapped on a 16 KB device even when the ELF segments are aligned.
-# USAGE (exit code 0 = all aligned, 1 = at least one library is not, 2 = bad arguments or nothing to check)
+#
+# Why:
+#   - Android 15 devices can run with 16 KB pages.
+#   - There an app that targets Android 15 or later is refused or crashes when a library's PT_LOAD segments are aligned to 4 KB.
+#   - The native build must link with a segment alignment of at least 16384 bytes.
+#     NDK r28 does it by default. Older NDKs need -Wl,-z,max-page-size=16384.
+#   - Only the 64-bit ABIs (arm64-v8a, x86_64) matter: 32-bit libraries are exempt.
+#
+# What it checks:
+#   - Every PT_LOAD program header of every 64-bit little-endian ELF shared library has p_align >= 16384.
+#   - In an APK, a library stored without compression also starts at a multiple of 16384 bytes in the file.
+#     The system maps it straight from the APK.
+#     So a 4 KB-aligned zip entry cannot be mapped on a 16 KB device even when the ELF segments are aligned.
+#
+# Who calls it:
+#   - Tools/Android.py runs it on the APK it has built.
+#   - It prints a warning, not an error, when it finds a problem.
+#
+# Exit codes:
+#   - 0 = all aligned.
+#   - 1 = at least one library is not.
+#   - 2 = bad arguments or nothing to check.
+#
+# Usage:
 #     python -I Tools/CheckBinaries.py --rule alignment app-debug.apk          # the lib/arm64-v8a and lib/x86_64 entries of an APK
 #     python -I Tools/CheckBinaries.py --rule alignment Build/AndroidHost     # every .so below a folder, ABI from the path if named
 #     python -I Tools/CheckBinaries.py --rule alignment libmain.so libSDL3.so  # single files
 #     python -I Tools/CheckBinaries.py --rule alignment --selftest             # builds small ELF files in memory; starts nothing
-# Tools/Android.py runs it on the APK it has built and prints a warning, not an error, when it finds a problem.
 
 REQUIRED_ALIGNMENT = 16384  # bytes: the page size the library must be aligned for
 ELF_MAGIC = b"\x7fELF"

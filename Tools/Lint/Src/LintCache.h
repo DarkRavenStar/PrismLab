@@ -3,16 +3,33 @@
 // it (FileFindings), keyed by (path, mtime_ns, size). A warm run takes the (mtime, size) of every file from the directory listing,
 // so a file whose stamp is unchanged is never opened, read or parsed: its record is decoded instead.
 //
-// File layout (little endian), one flat blob so a load is one read and a lookup is one hash probe:
-//   header  : magic[8] "PRLCACHE", u32 format version, u32 protocol, u64 FNV-1a of LintRules.toml, u64 FNV-1a of every
-//             .codeformat the run can find, u64 engine stamp, u64 record count
-//   record  : u32 payload bytes, then the payload: u32 path length, path, u64 mtime_ns, u64 size, u8 computed mask, u8 has-movable-
-//             anonymous, u8 header-comment violation, u16 regex count { u16 position, u32 line count, u32 lines... }, then per `computed` bit the sections
-//             FUNCTIONS { u32 count { name, u32 first, u32 last, u32 depth, u32 line offset, u32 type count, names } },
-//             HOT { u32 count { name, u32 line } }, ACRONYMS { u32 count { kind, name, u32 line, problem } }
-//             (a string is u32 length + bytes).
-// Any header mismatch drops the whole cache; a record that does not decode counts as a miss. The file is written only when a run
-// changed it, to a temporary file renamed over the old one; its folder is never created (a tree without Tools/Bin has no cache).
+// File layout (little endian):
+//   - One flat blob, so a load is one read and a lookup is one hash probe.
+//
+// Header:
+//   - magic[8] "PRLCACHE", u32 format version, u32 protocol
+//   - u64 FNV-1a of LintRules.toml, u64 FNV-1a of every .codeformat the run can find
+//   - u64 engine stamp, u64 record count
+//
+// Record:
+//   - u32 payload bytes, then the payload
+//   - u32 path length, path, u64 mtime_ns, u64 size
+//   - u8 computed mask, u8 has-movable-anonymous, u8 header-comment violation
+//   - u16 regex count { u16 position, u32 line count, u32 lines... }
+//   - then the sections below, one per bit set in `computed`
+//
+// Sections (a string is u32 length + bytes):
+//   - FUNCTIONS { u32 count { name, u32 first, u32 last, u32 depth, u32 line offset, u32 type count, names } }
+//   - HOT { u32 count { name, u32 line } }
+//   - ACRONYMS { u32 count { kind, name, u32 line, problem } }
+//
+// Errors:
+//   - Any header mismatch drops the whole cache.
+//   - A record that does not decode counts as a miss.
+//
+// Writing:
+//   - The file is written only when a run changed it, to a temporary file renamed over the old one.
+//   - Its folder is never created: a tree without Tools/Bin has no cache.
 
 #pragma once
 

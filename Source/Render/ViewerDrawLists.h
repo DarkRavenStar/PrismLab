@@ -177,20 +177,31 @@ namespace render
 		const core::Frustum* frustum = nullptr
 	);
 
-	// Groups the draws of the frame into instanced batches; call after BuildViewerDrawListsSystem with the same draws, materials
-	// and graph material switch. Draws whose batch keys match share one batch, their instances in list order:
-	//   * shadow (when `includesShadow`): every visible, non-blended draw with indices, whether in the camera view or not, keyed
-	//     by (masked, material when masked, full index range, base vertex). An opaque caster's material does not matter to a
-	//     depth-only draw, so one mesh casts in one batch whatever its materials. Unmasked batches come first, then the masked
-	//     ones grouped by material; the pass has no colour, so the order does not change the map. With an opaque graph
-	//     material every caster is opaque, as in the camera pass; with a blended one there are no shadow batches.
-	//   * opaque: m_OpaqueDraws keyed by (pipeline variant, material unless a graph material replaces them all, the index
-	//     range of lists.m_DrawRanges, base vertex). Batches go in the order of their nearest instance, so the pass stays
-	//     front to back and single-sided before double-sided, as the list is.
-	//   * blended: m_BlendDraws in their back-to-front order; only neighbours with the same key share a batch, so no draw is
-	//     moved in front of another one.
-	//   * transmissive: m_TransmissionDraws, grouped the same way as the blended ones.
-	// Allocates only when the frame has more draws than any before it.
+	// Groups the draws of the frame into instanced batches.
+	// Call after BuildViewerDrawListsSystem with the same draws, materials and graph material switch.
+	// Draws whose batch keys match share one batch, their instances in list order.
+	//
+	// Shadow (when `includesShadow`):
+	//   - Every visible, non-blended draw with indices is in it, whether in the camera view or not.
+	//   - The key is (masked, material when masked, full index range, base vertex).
+	//     An opaque caster's material does not matter to a depth-only draw, so one mesh casts in one batch whatever its materials.
+	//   - Unmasked batches come first, then the masked ones grouped by material.
+	//     The pass has no colour, so the order does not change the map.
+	//   - With an opaque graph material every caster is opaque, as in the camera pass.
+	//     With a blended one there are no shadow batches.
+	//
+	// Opaque:
+	//   - m_OpaqueDraws keyed by (pipeline variant, material, the index range of lists.m_DrawRanges, base vertex).
+	//   - The material is left out of the key when a graph material replaces them all.
+	//   - Batches go in the order of their nearest instance.
+	//     So the pass stays front to back and single-sided before double-sided, as the list is.
+	//
+	// Blended and transmissive:
+	//   - Blended: m_BlendDraws in their back-to-front order.
+	//     Only neighbours with the same key share a batch, so no draw is moved in front of another one.
+	//   - Transmissive: m_TransmissionDraws, grouped the same way as the blended ones.
+	//
+	// Memory: allocates only when the frame has more draws than any before it.
 	void BuildViewerDrawBatchesSystem
 	(
 		ViewerDrawLists& lists,

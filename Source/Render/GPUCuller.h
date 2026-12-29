@@ -4,21 +4,31 @@
 // read the visible set. The CPU path (Cull.h) is the default; both give the same visible set (tested).
 //
 // What SDL GPU can express here, and what it cannot (details in Docs/Benchmarks/Render.md, "GPU-driven tier"):
-//   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all the kernels);
-//   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the draw count comes from the CPU
-//     (no count buffer): it is the number of buckets that can hold rows (CountDrawableBuckets). The draws of the
-//     buckets with visible rows come first, and the draws after them have 0 instances;
-//   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs
-//     drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver);
-//   * draw ID, mesh shaders, per-draw push constants, bindless descriptor tables, GPU timestamps: no. Those need the native
-//     Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
-//   * the order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
 //
-// Hi-Z occlusion has two phases (see Shaders/Cull.hlsl and Occlusion.h). Phase 1 culls with the frustum and draws what was
-// drawn last frame (the visibility history). The depth of those draws is reduced to a pyramid (Shaders/Hiz.hlsl, up to
-// HIZ_LEVELS_PER_PASS levels per compute pass; 11 levels are 3 passes). Phase 2 tests the other instances against that pyramid
-// and draws the visible ones. A last kernel stores the history for the next frame.
-// The passes are recorded by the renderer as frame graph compute passes (Renderer.cpp); the Record* functions below are the bodies.
+// Can:
+//   - Compute pipelines, read-write storage buffers, 32-bit atomics: all the kernels.
+//   - Indirect indexed draws, several per call (`draw_count` consecutive commands).
+//   - A non-zero `first_instance` in the indirect command, used to point each draw at its bucket of the visible list.
+//     It needs drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver).
+//
+// Limits:
+//   - The draw count comes from the CPU (no count buffer).
+//   - It is the number of buckets that can hold rows (CountDrawableBuckets).
+//   - The draws of the buckets with visible rows come first, and the draws after them have 0 instances.
+//   - No draw ID, mesh shaders, per-draw push constants, bindless descriptor tables or GPU timestamps.
+//     Those need the native Vulkan backend.
+//     That means descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount and timestamp queries.
+//   - The order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
+//
+// Hi-Z occlusion has two phases (see Shaders/Cull.hlsl and Occlusion.h).
+//   - Phase 1 culls with the frustum and draws what was drawn last frame (the visibility history).
+//   - The depth of those draws is reduced to a pyramid (Shaders/Hiz.hlsl).
+//   - That takes up to HIZ_LEVELS_PER_PASS levels per compute pass: 11 levels are 3 passes.
+//   - Phase 2 tests the other instances against that pyramid and draws the visible ones.
+//   - A last kernel stores the history for the next frame.
+//
+// The passes are recorded by the renderer as frame graph compute passes (Renderer.cpp).
+// The Record* functions below are the bodies.
 
 #pragma once
 

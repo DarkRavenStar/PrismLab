@@ -1,8 +1,13 @@
 // Source/Render/PBRConstants.h
-// The fragment constants of one glTF material as the PBR shader (Shaders/PBR.hlsl, struct MaterialConstants) reads them, and the
-// packing from a ModelMaterial (host-free, tested on every compiler). This struct is the one definition on the C++ side; the HLSL
-// mirror in PBR.hlsl lists the same members in the same order, and the static_asserts below pin every offset and the size to what
-// DXC lays out for it (float4 members, 16-byte aligned).
+// The fragment constants of one glTF material as the PBR shader reads them, and the packing from a ModelMaterial.
+//
+// Layout:
+//   - The shader side is Shaders/PBR.hlsl, struct MaterialConstants.
+//   - This struct is the one definition on the C++ side.
+//   - The HLSL mirror in PBR.hlsl lists the same members in the same order.
+//   - The static_asserts below pin every offset and the size to what DXC lays out for it (float4 members, 16-byte aligned).
+//
+// The packing is host-free, tested on every compiler.
 
 #pragma once
 

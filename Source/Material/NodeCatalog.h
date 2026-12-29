@@ -1,13 +1,17 @@
 // Source/Material/NodeCatalog.h
 // Node catalogue: one row per node kind, built from the typed NodeRecord rows metagen generated from Nodes/*.meta (NodeRecord.h).
+//
 // USAGE:
 //   reflect::Registry registry = reflect::MakeRegistry(); MetaRegister_prismlab_material(registry);
 //   material::NodeCatalog catalogue; std::string errors;
 //   if (!material::BuildNodeCatalog(registry, catalogue, &errors)) { ... }   // unknown op, type, builtin: one line each
 //   u32 mix = material::FindNodeType(catalogue, "MixColor");                   // graph node type = catalogue row
 //   graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
-// EXTENDING: a node that lowers to existing ops is a new record in Nodes/*.meta; a new op needs IR.h, the lowering
-//   switch, the interpreter and the HLSL emitter (the .meta names it by its enumerator, no table here).
+//
+// EXTENDING:
+//   - A node that lowers to existing ops is a new record in Nodes/*.meta.
+//   - A new op needs IR.h, the lowering switch, the interpreter and the HLSL emitter.
+//     The .meta names it by its enumerator, no table here.
 
 #pragma once
 

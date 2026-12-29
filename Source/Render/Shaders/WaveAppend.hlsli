@@ -1,11 +1,22 @@
 // Source/Render/Shaders/WaveAppend.hlsli
-// The wave-level append of the compute kernels that write a list through an atomic counter (CSSimulateWave in Particles.hlsl, one
-// counter; CSCountWave in Cull.hlsl, one counter per bucket): instead of one atomic add per item, the first lane of the wave adds the
-// number of the wave's items once, and each item takes the slot of its rank among them. Needs the wave-ops tier (WaveIsFirstLane,
-// WaveActiveCountBits, WavePrefixCountBits, WaveReadLaneFirst), so only the *Wave kernels include it.
+// The wave-level append of the compute kernels that write a list through an atomic counter.
 //
-// A kernel using these functions must not return early before them: every lane of the wave has to reach the wave operations (pass
-// isActive = false for a lane that has nothing to append).
+// Kernels:
+//   - CSSimulateWave in Particles.hlsl, one counter.
+//   - CSCountWave in Cull.hlsl, one counter per bucket.
+//
+// How it works:
+//   - Instead of one atomic add per item, the first lane of the wave adds the number of the wave's items once.
+//   - Each item takes the slot of its rank among them.
+//
+// Needs:
+//   - The wave-ops tier: WaveIsFirstLane, WaveActiveCountBits, WavePrefixCountBits, WaveReadLaneFirst.
+//   - So only the *Wave kernels include it.
+//
+// Rule for callers:
+//   - A kernel using these functions must not return early before them.
+//     Every lane of the wave has to reach the wave operations.
+//   - Pass isActive = false for a lane that has nothing to append.
 
 #pragma once
 

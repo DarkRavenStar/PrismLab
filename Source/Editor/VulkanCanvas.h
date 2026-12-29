@@ -1,8 +1,14 @@
 // Source/Editor/VulkanCanvas.h
-// Draws the GPU-driven node canvas (UI/CanvasGPU.h) on the editor's native Vulkan swapchain pass: four pipelines (grid, cards,
-// pins, wires) over three persistent storage buffers per scene and frame slot, a push-constant camera, and an ImDrawList callback
-// that the canvas inserts where the CPU canvas would have tessellated. Only the dirty ranges of a table are copied on a graph edit;
-// panning and zooming copy nothing.
+// Draws the GPU-driven node canvas (UI/CanvasGPU.h) on the editor's native Vulkan swapchain pass.
+//
+// Parts:
+//   - Four pipelines (grid, cards, pins, wires) over three persistent storage buffers per scene and frame slot.
+//   - A push-constant camera.
+//   - An ImDrawList callback that the canvas inserts where the CPU canvas would have tessellated.
+//
+// Copies:
+//   - Only the dirty ranges of a table are copied on a graph edit.
+//   - Panning and zooming copy nothing.
 
 #pragma once
 

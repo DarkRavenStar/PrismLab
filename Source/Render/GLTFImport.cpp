@@ -578,11 +578,18 @@ namespace
 		slot.m_Image = linearCopyOfImage[source];
 	}
 
-	// A ModelImage has one colour space (m_IsSrgb), and its mip chain and GPU format follow it. So an image that one slot
-	// reads as sRGB colour and another reads as linear data (for example emissive and occlusion) gets a second ModelImage:
-	// the data slots point at a linear copy appended to ModelAsset::m_Images. m_SpecularTexture is not in the list: the
-	// shader reads only its alpha, which sRGB does not convert, so it can share the colour image. Runs after
-	// ImportMaterials (every colour use is marked by then); the pixels are copied once the images are decoded.
+	// A ModelImage has one colour space (m_IsSrgb), and its mip chain and GPU format follow it.
+	//
+	// Second copy:
+	//   - An image that one slot reads as sRGB colour and another as linear data gets a second ModelImage.
+	//     An example is emissive and occlusion.
+	//   - The data slots point at a linear copy appended to ModelAsset::m_Images.
+	//   - m_SpecularTexture is not in the list: the shader reads only its alpha, which sRGB does not convert.
+	//     So it can share the colour image.
+	//
+	// When:
+	//   - Runs after ImportMaterials (every colour use is marked by then).
+	//   - The pixels are copied once the images are decoded.
 	void GiveDataSlotsLinearImages(ImportContext& context)
 	{
 		render::ModelAsset& model = *context.m_Model;

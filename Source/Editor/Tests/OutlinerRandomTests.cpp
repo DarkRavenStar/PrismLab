@@ -1,7 +1,15 @@
 // Source/Editor/Tests/OutlinerRandomTests.cpp
-// Random Outliner sessions: add, delete, rename, reparent, move, hide, group, undo, redo, jump, save and load in any
-// order. After every step the tree must be sound, an undo step must give back exactly the tree it was taken from, a
-// saved file must load as the tree it was saved from, and the panel must never call a changed tree saved.
+// Random Outliner sessions.
+//
+// The operations, in any order:
+//   - Add, delete, rename, reparent, move, hide, group, undo, redo, jump, save and load.
+//
+// Checked after every step:
+//   - The tree must be sound.
+//   - An undo step must give back exactly the tree it was taken from.
+//   - A saved file must load as the tree it was saved from.
+//   - The panel must never call a changed tree saved.
+//
 // A session is decided by its seed: PRISMLAB_OUTLINER_FIRST_SEED (default 1), PRISMLAB_OUTLINER_SEEDS (default 30).
 
 #include <algorithm>

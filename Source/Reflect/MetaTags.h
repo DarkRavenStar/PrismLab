@@ -11,10 +11,12 @@
 //   META_ENUM()
 //   enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 //
-// Arguments are free-form `flag` or `key = value` items; metagen stores them as strings in the type tables
-// (reflect::Attribute). Why macros and not [[meta::...]] attributes: Docs/Metagen/HOW_IT_WORKS.md, "Attribute syntax".
+// Arguments:
+//   - They are free-form `flag` or `key = value` items.
+//   - metagen stores them as strings in the type tables (reflect::Attribute).
+//   - Why macros and not [[meta::...]] attributes: Docs/Metagen/HOW_IT_WORKS.md, "Attribute syntax".
 //
-// The preferred form is a comment tag, one property per line unless the combined line stays short:
+// Comment tag form (preferred), one property per line unless the combined line stays short:
 //
 //   //[[meta::struct[.Inspect = true]]]
 //   struct Transform
@@ -26,10 +28,14 @@
 //       u32 m_CacheKey = 0;
 //   };
 //
-// The designators are fields of the structs below: metagen emits a compile-time check per tag, so a misspelled name or
-// a value of the wrong type fails to compile in the generated file. Tags reach the type tables as the same string
-// attributes as the macro form (`Serialize = true` stores key `Serialize`, value `true`); Skip, Transient and
-// Type = "Alias" map onto the macro flags `skip`, `transient` and `type = Alias`. Grammar and rules: Docs/Metagen/README.md.
+// Designators:
+//   - They are fields of the structs below.
+//   - metagen emits a compile-time check per tag.
+//     So a misspelled name or a value of the wrong type fails to compile in the generated file.
+//   - Tags reach the type tables as the same string attributes as the macro form.
+//     `Serialize = true` stores key `Serialize`, value `true`.
+//   - Skip, Transient and Type = "Alias" map onto the macro flags `skip`, `transient` and `type = Alias`.
+//   - Grammar and rules: Docs/Metagen/README.md.
 
 #pragma once
 

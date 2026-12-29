@@ -5,12 +5,17 @@
 //   editor::ViewportSlot& slot = editor::GetViewport(workspace);
 //   resize your render target when slot.m_PanelWidth / m_PanelHeight changed (pixels, already DPI scaled);
 //   render into it; then publish:  slot.m_Texture = (u64)myTexture; slot.m_Width = w; slot.m_Height = h;
-//   read slot.m_Input for camera control (orbit, pan, zoom) from the same frame the panel was drawn; the material
-//   preview does that with ControlPreviewView.
-// The panel draws the texture scaled to fit (aspect kept, letterboxed) with its top-left at uv (0,0). With m_Texture == 0 it
-// draws a placeholder sphere, so the editor looks right without a renderer.
-// m_Texture is the active ImGui backend's ImTextureID: an SDL_Texture* with the SDL_Renderer backend. The slot only carries
-// the 64-bit value and does not own it.
+//   read slot.m_Input for camera control (orbit, pan, zoom) from the same frame the panel was drawn;
+//   the material preview does that with ControlPreviewView.
+//
+// Drawing:
+//   - The panel draws the texture scaled to fit (aspect kept, letterboxed) with its top-left at uv (0,0).
+//   - With m_Texture == 0 it draws a placeholder sphere, so the editor looks right without a renderer.
+//
+// Texture:
+//   - m_Texture is the active ImGui backend's ImTextureID: an SDL_Texture* with the SDL_Renderer backend.
+//   - The slot only carries the 64-bit value and does not own it.
+//
 // OWNER: editor workspace (this file, ViewportPanel.cpp). The renderer owns the texture behind m_Texture.
 
 #pragma once

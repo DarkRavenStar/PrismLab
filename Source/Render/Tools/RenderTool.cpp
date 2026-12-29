@@ -1,56 +1,112 @@
 // Source/Render/Tools/RenderTool.cpp
 // PrismLabRender: command-line front end of the renderer. No window, no input: everything is offscreen.
-//   --caps                                  print the capabilities of the GPU backend
-//   --preview out.png [--shape S] [--size N] [--color r,g,b] [--metallic M] [--roughness R]
-//   --golden-check golden.png [--write]     render the golden preview and compare it (exit 77 = skipped: no GPU / shaders)
-//   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
-//                                           PBR model viewer: a model lit by an environment (image based lighting)
-//   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
-//   --viewer-studio-golden golden.png [--write]   the material grid in Assets/Studio.exr with HDR bloom
-//   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
-//   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
-//   --viewer ... --hdr-format auto|rgba16f|rg11b10f   the HDR target of the viewer (auto: rg11b10f on tile GPUs that can
-//                                           blend into it, else rgba16f); printed as "hdr format:" with the picture
-//   --viewer ... --turntable DIR --frames F  one full orbit of the camera as DIR/frame_0000.png ... (F frames, square, offscreen): the
-//                                           source of a video; --yaw is where the orbit starts
-//   --scene stress ... --env studio|sky|file [--env-yaw R] [--exposure f] [--background-peak L]
-//                                           light the instances with this environment and draw it behind them
-//   --scene stress ... --supersample N      render at N times --size and average down to it (1 to 4; the screenshot's anti-aliasing)
-//   --scene stress --models a.glb,b.glb    copies of these models (the textured showcase), lit by the studio environment
-//                                           (Assets/Studio.exr) when found, unless --no-env or --env is given
-//   --no-env                                the showcase is lit by the directional light alone, without the environment
-//   --no-tint                               every copy keeps the model's own colours (= --material-variants 1)
-//   --material-variants N                   tint variants of the stress scene's materials (1 = the models' own colours; default 32)
-//   --env-yaw R                             turns the environment (lighting and backdrop) around the up axis, radians
-//   --background-size N                     edge of the backdrop's own cube per face (default 1024; 0 = the lighting cube's mip 0)
-//   --background-peak L                     brightest radiance the visible backdrop shows (0 = no limit); the lighting keeps its range
-//   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
-//   --viewer-alpha-golden golden.png [--write]    alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass)
-//   --viewer-coat-golden golden.png [--write]     texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat
-//   --viewer alpha-blend | clearcoat-transform | normal-map | transmission   the scenes for screenshots (normal-map: bumps; --tangents on|off)
-//   --viewer-normal-golden golden.png [--write]   the bumps with vertex tangents, checked against the derivative frame too
-//   --light model|none|sun|point|spot[,...] direct lights of the viewer: the model's own (default), none, the sun that matches
-//                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
-//                                           light; --shadow on|off, --shadow-size N
-//   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
-//   --viewer grid|model.glb --bench [--frames F] [--instances N] [--size N] [--screenshot out.png]
-//                                           CPU time per frame of the viewer by stage (median, p95) over F frames of an
-//                                           orbiting camera; N repeats the model's instances on a lattice
-//   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
-//   --scene stress [--instances N] [--meshes N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
-//   --frame-slots 1|2                       frame slots asked of the device (SDL GPU keeps one)
-//   --renderdoc-capture PREFIX              one RenderDoc capture (PREFIX_frameN.rdc) of the frame of --viewer or the last
-//                                           frame of --scene stress, through RenderDoc's in-application API (no window, no
-//                                           present); the library loads only with this option (PRISMLAB_RENDERDOC_LIBRARY)
-//   --msaa 1|2|4|8                          samples per pixel of --preview and --scene stress (default 1; the device may
-//                                           give fewer than asked; --occlusion on with more than 1 needs a
-//                                           MAX depth resolve); golden checks always draw 1
-// --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
-// SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
-// compiled shaders. --caps prints the backend, the device and every tier with its state.
-// --stdout-file PATH                    write output and messages to PATH, then EXIT=<code> (an Android app has no console)
-// --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
-//                                         so a run on a device can be pulled and looked at (Tools/Android.py render)
+//
+// Capabilities and preview:
+//   - --caps
+//     Prints the capabilities of the GPU backend.
+//   - --preview out.png [--shape S] [--size N] [--color r,g,b] [--metallic M] [--roughness R]
+//   - --golden-check golden.png [--write]
+//     Renders the golden preview and compares it (exit 77 = skipped: no GPU / shaders).
+//
+// Model viewer (PBR, a model lit by an environment, that is image based lighting):
+//   - --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
+//   - --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f]
+//     [--distance-scale f] [--ibl-size n]
+//   - --viewer ... --hdr-format auto|rgba16f|rg11b10f
+//     The HDR target of the viewer (auto: rg11b10f on tile GPUs that can blend into it, else rgba16f).
+//     It is printed as "hdr format:" with the picture.
+//
+//   - --viewer ... --turntable DIR --frames F
+//     One full orbit of the camera as DIR/frame_0000.png ... (F frames, square, offscreen).
+//     It is the source of a video. --yaw is where the orbit starts.
+//   - --viewer lit-grid
+//     The material grid above a ground plane with a cube (for shadows).
+//
+//   - --viewer alpha-blend | clearcoat-transform | normal-map | transmission
+//     The scenes for screenshots (normal-map: bumps; --tangents on|off).
+//   - --viewer grid|model.glb --bench [--frames F] [--instances N] [--size N] [--screenshot out.png]
+//     CPU time per frame of the viewer by stage (median, p95) over F frames of an orbiting camera.
+//     N repeats the model's instances on a lattice.
+//
+// Viewer goldens:
+//   - --viewer-golden golden.png [--write]
+//     The viewer's golden image: the built-in material grid in the procedural sky.
+//   - --viewer-studio-golden golden.png [--write]
+//     The material grid in Assets/Studio.exr with HDR bloom.
+//   - --viewer-lights-golden golden.png [--write]
+//     The lit grid (ground, cube) with the sky's sun as a shadow-casting light.
+//
+//   - --viewer-alpha-golden golden.png [--write]
+//     Alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass).
+//   - --viewer-coat-golden golden.png [--write]
+//     Texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat.
+//   - --viewer-normal-golden golden.png [--write]
+//     The bumps with vertex tangents, checked against the derivative frame too.
+//
+// Lights:
+//   - --light model|none|sun|point|spot[,...]
+//     Direct lights of the viewer: the model's own (default), none, a sun, a point light, a spot light.
+//     The sun matches the procedural sky. --sun-scale S multiplies its illuminance.
+//   - --shadow on|off, --shadow-size N
+//
+// Stress scene:
+//   - --scene stress [--instances N] [--meshes N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
+//   - --scene stress ... --env studio|sky|file [--env-yaw R] [--exposure f] [--background-peak L]
+//     Lights the instances with this environment and draws it behind them.
+//   - --scene stress ... --supersample N
+//     Renders at N times --size and averages down to it (1 to 4; the screenshot's anti-aliasing).
+//
+//   - --scene stress --models a.glb,b.glb
+//     Copies of these models (the textured showcase).
+//     They are lit by the studio environment (Assets/Studio.exr) when found, unless --no-env or --env is given.
+//   - --no-env
+//     The showcase is lit by the directional light alone, without the environment.
+//   - --no-tint
+//     Every copy keeps the model's own colours (= --material-variants 1).
+//
+//   - --material-variants N
+//     Tint variants of the stress scene's materials (1 = the models' own colours; default 32).
+//
+// Environment:
+//   - --env-yaw R
+//     Turns the environment (lighting and backdrop) around the up axis, radians.
+//   - --background-size N
+//     Edge of the backdrop's own cube per face (default 1024; 0 = the lighting cube's mip 0).
+//   - --background-peak L
+//     Brightest radiance the visible backdrop shows (0 = no limit). The lighting keeps its range.
+//   - --ibl-bench [--env studio|sky|file]
+//     Bakes the environment on one thread and on the job system: both times, bytes compared.
+//
+// Device and capture:
+//   - --lods N
+//     Simplified levels (meshoptimizer) per primitive of an imported model. The viewer picks one per draw.
+//   - --frame-slots 1|2
+//     Frame slots asked of the device (SDL GPU keeps one).
+//   - --renderdoc-capture PREFIX
+//     One RenderDoc capture (PREFIX_frameN.rdc) of the frame of --viewer or the last frame of --scene stress.
+//     It uses RenderDoc's in-application API (no window, no present).
+//     The library loads only with this option (PRISMLAB_RENDERDOC_LIBRARY).
+//
+//   - --msaa 1|2|4|8
+//     Samples per pixel of --preview and --scene stress (default 1).
+//     The device may give fewer than asked.
+//     --occlusion on with more than 1 needs a MAX depth resolve.
+//     Golden checks always draw 1.
+//
+// Backend:
+//   - --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan
+//     Picks the GPU backend (default: native Vulkan when the probe passes, else SDL GPU).
+//   - --disable-tier bindless,indirect-count,...
+//     Forces tier fallbacks (native Vulkan).
+//   - --shaders DIR points at the compiled shaders.
+//   - --caps prints the backend, the device and every tier with its state.
+//
+// Output:
+//   - --stdout-file PATH
+//     Writes output and messages to PATH, then EXIT=<code> (an Android app has no console).
+//   - --actual-dir DIR
+//     Golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail).
+//     So a run on a device can be pulled and looked at (Tools/Android.py render).
 
 #include <cerrno>
 #include <cstdio>

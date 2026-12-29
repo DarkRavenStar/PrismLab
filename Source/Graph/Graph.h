@@ -36,16 +36,21 @@
 namespace graph
 {
 	// ---- Data layout ---------------------------------------------------------------------------------------------------
-	// Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
-	// std::vector per column, all indexed by the handle's slot index. The pool's own `m_Items` array holds the empty tag type,
-	// so the real data lives in the columns (structure of arrays): a pass that only needs `m_Sockets.m_Node` touches only
-	// that column. Slots of removed rows leave holes; loops skip them with core::ForEachLiveSlot.
 	//
-	// Adjacency is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates):
+	// Tables:
+	//   - Each table is a core::HandlePool plus one std::vector per column, all indexed by the handle's slot index.
+	//   - The pool owns the slot bookkeeping: generation, in-use flag, free list.
+	//   - The pool's own `m_Items` array holds the empty tag type, so the real data lives in the columns (structure of arrays).
+	//   - A pass that only needs `m_Sockets.m_Node` touches only that column.
+	//   - Slots of removed rows leave holes; loops skip them with core::ForEachLiveSlot.
+	//
+	// Adjacency:
+	//   - It is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates).
+	//   - A hop is one array load by index.
+	//
 	//   m_FirstSocket -> m_NextSocket -> ...                  the node's sockets in creation order
 	//   m_FirstFromLink -> m_NextFromLink -> ...              links leaving this socket
 	//   m_FirstToLink -> m_NextToLink -> ...                  links entering this socket
-	// A hop is one array load by index.
 	inline constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
 
 	// Nodes: one slot per node. m_FirstSocket is the head of the intrusive socket list; m_VisitStamp is scratch.
@@ -97,14 +102,16 @@ namespace graph
 		std::vector<u32> m_ReadyHeap;
 	};
 
-	// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain. Their payloads are the record structs of
-	// GraphTypes.h, as bytes:
+	// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain.
+	// Their payloads are the record structs of GraphTypes.h, as bytes.
+	// The change's target is the handle of the node, socket or link.
+	// A handle here is its index and generation.
+	//
 	//   ADD_NODE       new = NodeRecord, then the node's SocketRecords in list order
 	//   REMOVE_NODE    old = the same; the links it took with it are REMOVE_LINK changes recorded just before it
 	//   ADD_SOCKET     new = SocketRecord
 	//   ADD_LINK       new = LinkRecord           REMOVE_LINK    old = LinkRecord
 	//   SET_NODE_DATA  old = NodeRecord before, new = NodeRecord after
-	// The change's target is the handle (index and generation) of the node, socket or link.
 	enum class GraphOp : u16
 	{
 		ADD_NODE,
@@ -204,10 +211,14 @@ namespace graph
 	Error EndCommandGroup(Graph& graph);
 
 	// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
-	// INVALID_ARGUMENT when no group is open, and when undo::CancelStep cannot revert the edits (the group also holds
-	// changes of a document's own domain, which is not bound here, or a change is refused): the group is then closed all
-	// the same, at every nesting level, and its changes stay as a normal undo step. NO_HISTORY on a graph without
-	// history: the group is closed, but nothing was recorded, so its edits stay.
+	//
+	// Errors:
+	//   - INVALID_ARGUMENT when no group is open.
+	//   - INVALID_ARGUMENT when undo::CancelStep cannot revert the edits.
+	//     That happens when the group also holds changes of a document's own domain, which is not bound here.
+	//     It also happens when a change is refused.
+	//     The group is then closed all the same, at every nesting level, and its changes stay as a normal undo step.
+	//   - NO_HISTORY on a graph without history: the group is closed, but nothing was recorded, so its edits stay.
 	[[nodiscard]] Error CancelCommandGroup(Graph& graph);
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------

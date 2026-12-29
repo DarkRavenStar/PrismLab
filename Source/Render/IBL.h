@@ -122,11 +122,17 @@ namespace render
 		"Assets/Studio.exr",
 	};
 
-	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program
-	// started from the repository, from a build folder inside it or from next to the assets finds it. The first path of
-	// STUDIO_ENVIRONMENT_PATHS that exists in the nearest directory wins. False when no parent has one. The walk goes up
-	// to the root of the drive, so a file with such a relative path in an unrelated parent folder is picked up too. Both paths
-	// are UTF-8.
+	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents.
+	//
+	// Why:
+	//   - So a program started from the repository, from a build folder inside it or from next to the assets finds it.
+	//
+	// Search:
+	//   - The first path of STUDIO_ENVIRONMENT_PATHS that exists in the nearest directory wins.
+	//   - False when no parent has one.
+	//   - The walk goes up to the root of the drive.
+	//     So a file with such a relative path in an unrelated parent folder is picked up too.
+	//   - Both paths are UTF-8.
 	bool FindStudioEnvironment(std::string& path, const char* startDirectory = nullptr);
 
 	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a

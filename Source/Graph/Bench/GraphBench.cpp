@@ -11,18 +11,32 @@
 //   delete   RemoveNode for DELETE_PERCENT of the nodes, each with its links (seeded shuffle), history on.
 // It also checks the results (no validation issues, all nodes ordered) and stops with WRONG RESULT when one is not right.
 //
-// Section "listing" (does listing a graph with many removed rows cost its slot capacity or its live count?):
-//   ListNodes / ListSockets / ListLinks visit the live slots through the live bitset (core::ForEachLiveSlot). A graph that grew
-//   to N nodes and lost DEAD_PERCENT of them keeps the capacity of N, so most of its slots are dead. Each table is listed in
-//   two graphs: "dense" (built with only the surviving node count, so capacity is about the live count) and "dead" (N nodes
-//   created, DEAD_PERCENT removed). Two columns per table: "scan" is the library's List function, "bitset" a loop over
-//   core::NextLiveSlot. Both skip 64 dead slots per zero word. ns/live = time of one listing / live rows.
-// Section "adjacency" (what does it cost to follow the intrusive slot-index chains of the links?):
-//   walks every node -> its sockets -> the links leaving each socket (the public columns, as the library does) in a graph
-//   whose links were added in layer order ("added": links of a node sit close together in the link table) and in a seeded
-//   shuffle ("shuffled": each hop of a chain lands on a random row). ns/link = time of one walk / links.
-// Both sections build with the history off and with AddLinkUnchecked, so the build is cheap and the link order is exactly the
-// order of the edge list. Their results are checked (counts, checksum); a wrong one stops the run.
+// Section "listing": does listing a graph with many removed rows cost its slot capacity or its live count?
+//   - ListNodes / ListSockets / ListLinks visit the live slots through the live bitset (core::ForEachLiveSlot).
+//   - A graph that grew to N nodes and lost DEAD_PERCENT of them keeps the capacity of N, so most of its slots are dead.
+//
+// Listing graphs, each table is listed in both:
+//   - "dense": built with only the surviving node count, so capacity is about the live count.
+//   - "dead": N nodes created, DEAD_PERCENT removed.
+//
+// Listing columns, two per table:
+//   - "scan" is the library's List function.
+//   - "bitset" is a loop over core::NextLiveSlot.
+//   - Both skip 64 dead slots per zero word.
+//   - ns/live = time of one listing / live rows.
+//
+// Section "adjacency": what does it cost to follow the intrusive slot-index chains of the links?
+//   - It walks every node -> its sockets -> the links leaving each socket (the public columns, as the library does).
+//
+// Adjacency graphs:
+//   - "added": links were added in layer order, so links of a node sit close together in the link table.
+//   - "shuffled": links were added in a seeded shuffle, so each hop of a chain lands on a random row.
+//   - ns/link = time of one walk / links.
+//
+// Both sections:
+//   - They build with the history off and with AddLinkUnchecked.
+//   - So the build is cheap and the link order is exactly the order of the edge list.
+//   - Their results are checked (counts, checksum). A wrong one stops the run.
 
 #include <algorithm>
 #include <chrono>

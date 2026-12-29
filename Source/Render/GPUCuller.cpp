@@ -491,11 +491,15 @@ namespace render
 
 		if (isMobile)
 		{
-			// Measured on a Pixel 6 Pro (ARM Mali GPU), textured SciFiHelmet, 10,000 instances, GPU against CPU
-			// culling: 0.14 ms against 1.23 ms of CPU time and 41.0 ms against 41.1 ms of GPU time per frame
-			// (Docs/Benchmarks/Render.md). "Any size" rests on that one device and that one size: other mobile GPUs (Adreno,
-			// PowerVR, Apple, other Mali) and fewer than 10,000 instances are not measured; there the compute and
-			// indirect-draw overhead may not pay.
+			// Measured on a Pixel 6 Pro (ARM Mali GPU), textured SciFiHelmet, 10,000 instances, GPU against CPU culling:
+			//   - CPU time per frame: 0.14 ms against 1.23 ms.
+			//   - GPU time per frame: 41.0 ms against 41.1 ms.
+			//   - Source: Docs/Benchmarks/Render.md.
+			//
+			// Not measured:
+			//   - "Any size" rests on that one device and that one size.
+			//   - Other mobile GPUs (Adreno, PowerVR, Apple, other Mali) and fewer than 10,000 instances are not measured.
+			//   - There the compute and indirect-draw overhead may not pay.
 			return
 			{
 				.m_IsSupported = true,

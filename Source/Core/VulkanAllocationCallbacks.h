@@ -1,15 +1,21 @@
 // Source/Core/VulkanAllocationCallbacks.h
-// VkAllocationCallbacks over one of our Allocators, for vkCreate* calls and VMA (VmaAllocatorCreateInfo::
-// pAllocationCallbacks). Header-only: include it after the Vulkan headers, in code that already uses Vulkan;
-// Source/Core itself does not depend on Vulkan.
+// VkAllocationCallbacks over one of our Allocators, for vkCreate* calls and VMA.
+//
+// Use:
+//   - For VMA the field is VmaAllocatorCreateInfo::pAllocationCallbacks.
+//   - Header-only: include it after the Vulkan headers, in code that already uses Vulkan.
+//   - Source/Core itself does not depend on Vulkan.
+//
+// Memory:
+//   - Vulkan frees without a size, so blocks carry the 16-byte header of AllocateUnsized (LibraryAllocators.h).
+//   - The allocation scope is ignored: route scopes to different allocators here if a measurement asks for it.
+//
 // USAGE:
 //   #include <vulkan/vulkan.h>                       // or volk.h
 //   #include <Core/VulkanAllocationCallbacks.h>
 //   core::LibraryAllocator vulkanMemory{ .m_Allocator = core::HeapAllocator() };   // thread-safe: drivers call from any thread
 //   const VkAllocationCallbacks callbacks = core::MakeVulkanAllocationCallbacks(vulkanMemory);
 //   vkCreateInstance(&info, &callbacks, &instance);   allocatorInfo.pAllocationCallbacks = &callbacks;
-// Vulkan frees without a size, so blocks carry the 16-byte header of AllocateUnsized (LibraryAllocators.h).
-// The allocation scope is ignored: route scopes to different allocators here if a measurement asks for it.
 
 #pragma once
 

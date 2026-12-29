@@ -250,11 +250,16 @@ namespace editor
 		std::string m_Highlight{};
 		// A TOUR_PANEL_SETUPS name, applied when the step is shown; empty = none.
 		std::string m_OpenPanel{};
-		// Pointer commands: the widget the pointer goes to, by its name in the widget table
-		// ("ModelViewerPanel/SliderFloat/Exposure", "Workspace/BeginMenu/View", "OutlinerPanel/TreeNodeEx/(dynamic)") or a
-		// generic target ("node:N", "socket:N:name", "value:N:name", "frame:N", "canvas:centre",
-		// "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"). Optional for TYPE_TEXT and
-		// PRESS_KEY.
+		// Pointer commands: the widget the pointer goes to. Optional for TYPE_TEXT and PRESS_KEY.
+		//
+		// Its name in the widget table, for example:
+		//   - "ModelViewerPanel/SliderFloat/Exposure"
+		//   - "Workspace/BeginMenu/View"
+		//   - "OutlinerPanel/TreeNodeEx/(dynamic)"
+		//
+		// Or a generic target:
+		//   - "node:N", "socket:N:name", "value:N:name", "frame:N", "canvas:centre"
+		//   - "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"
 		std::string m_Target{};
 		std::string m_DragTarget{}; // DRAG: the widget the drag ends on; empty = m_DragOffset from the start
 		// DRAG without m_DragTarget: how far the pointer moves while the button is held, in pixels at UI scale 1

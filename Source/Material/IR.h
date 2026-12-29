@@ -164,11 +164,17 @@ namespace material
 		u32 m_ComponentCount = PARAMETER_ROW_FLOATS;
 	};
 
-	// MEMORY: PlaceParameters and PackParameterBlock fill a core::Array of the caller, so every byte comes from the
-	// allocator that array was made with (for example a core::ScratchScope's, or core::GetPersistentAllocator); false =
-	// out of memory, the array keeps its contents. The forms that return a std::vector use the global heap.
-	// One place per slot of ir.m_Parameters, in slot order. A value never crosses a row (the constant-buffer rule), so it
-	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
+	// MEMORY:
+	//   - PlaceParameters and PackParameterBlock fill a core::Array of the caller.
+	//   - So every byte comes from the allocator that array was made with.
+	//     For example a core::ScratchScope's, or core::GetPersistentAllocator.
+	//   - False = out of memory, the array keeps its contents.
+	//   - The forms that return a std::vector use the global heap.
+	//
+	// Result:
+	//   - One place per slot of ir.m_Parameters, in slot order.
+	//   - A value never crosses a row (the constant-buffer rule), so it starts a new row when the rest is too small.
+	//   - A slot no instruction reads keeps a whole row.
 	[[nodiscard]] bool PlaceParameters(const IR& ir, core::Array<ParameterPlace>& places);
 
 	// Into a vector the caller keeps: its memory is reused (Editor/MaterialDocument.cpp, once per recompile).

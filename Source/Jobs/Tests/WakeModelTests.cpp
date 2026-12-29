@@ -1,15 +1,26 @@
 // Source/Jobs/Tests/WakeModelTests.cpp
-// The futex wake handshake of JobSystem.cpp as a small model, checked over every interleaving of its steps:
-// WakeAfterPush and WakeOneSleeper (the submitter side), WaitForWork and WakeAnotherWorker (the worker side). The model has
-// one job cell per submitter (the per-thread queues), the sleeper count, the wake-pending flag and the wake epoch; a futex
-// wait returns at once when the epoch differs from the value read before, else blocks until a notify picks it.
+// The futex wake handshake of JobSystem.cpp as a small model, checked over every interleaving of its steps.
 //
-// The property: no run ends with a job still queued and every worker asleep or finished (a lost wake-up). Two memory models:
-//   sequential consistency: every step acts on the shared memory at once;
-//   TSO (x86): a plain store waits in the thread's store buffer until it is committed at some later step; a fence, a
-//   read-modify-write and a futex call commit the buffer first; a load sees the newest entry of its own buffer.
-// Not covered: the weaker orders of ARM (Android) and the C++ abstract machine. A model checker on the C11 copy in
-// Tests/Model/WakeHandshake.c (GenMC) covers those.
+// Steps modelled:
+//   - Submitter side: WakeAfterPush and WakeOneSleeper.
+//   - Worker side: WaitForWork and WakeAnotherWorker.
+//
+// State:
+//   - One job cell per submitter (the per-thread queues), the sleeper count, the wake-pending flag and the wake epoch.
+//   - A futex wait returns at once when the epoch differs from the value read before, else blocks until a notify picks it.
+//
+// The property:
+//   - No run ends with a job still queued and every worker asleep or finished (a lost wake-up).
+//
+// Two memory models:
+//   - sequential consistency: every step acts on the shared memory at once.
+//   - TSO (x86): a plain store waits in the thread's store buffer until it is committed at some later step.
+//     A fence, a read-modify-write and a futex call commit the buffer first.
+//     A load sees the newest entry of its own buffer.
+//
+// Not covered:
+//   - The weaker orders of ARM (Android) and the C++ abstract machine.
+//   - A model checker on the C11 copy in Tests/Model/WakeHandshake.c (GenMC) covers those.
 //
 // Mutations prove the check is not vacuous: each removes one step the protocol relies on and must be found.
 

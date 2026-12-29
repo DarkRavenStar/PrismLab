@@ -1,11 +1,13 @@
 // Source/Material/HLSLBackend.h
 // HLSL backend: one self-contained HLSL text per material IR.
+//
 // Contract with the renderer (Docs/Modules/Material.md, "Shader API"):
 //   struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };
 //   struct MaterialSurface { float3 base_color; float base_metalness; float specular_roughness; float specular_ior;
 //                            float3 emission_color; float3 geometry_normal; float geometry_opacity; };
 //   cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // IR::m_Parameters at PlaceParameters
 //   MaterialSurface EvaluateMaterial(MaterialInputs input);
+//
 //   float4 prism_texture(uint slot, float2 uv);   // TEXTURE op; Texture2D g_Texture0..3 : register(t0..t3, space2) +
 //                                                 // SamplerState g_Sampler0..3 : register(s0..s3, space2)
 //   float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry (simple lighting), for compile tests

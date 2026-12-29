@@ -1,8 +1,13 @@
 // Source/Render/Shaders/Forward.hlsl
-// Fixed forward shader: instanced geometry, one directional light, a small metallic/roughness BRDF. One source for both
-// backends: DXC compiles it to DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1). Resource slots follow the SDL GPU convention:
-// vertex storage t0/space0 (set 0), vertex uniforms b0/space1 (set 1), fragment storage t0/space2 (set 2), fragment
-// uniforms b0/space3 (set 3).
+// Fixed forward shader: instanced geometry, one directional light, a small metallic/roughness BRDF.
+//
+// Backends: one source for both. DXC compiles it to DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1).
+//
+// Resource slots follow the SDL GPU convention:
+//   - vertex storage t0/space0 (set 0)
+//   - vertex uniforms b0/space1 (set 1)
+//   - fragment storage t0/space2 (set 2)
+//   - fragment uniforms b0/space3 (set 3)
 //
 // shader: VSMain vs
 // shader: PSMain ps

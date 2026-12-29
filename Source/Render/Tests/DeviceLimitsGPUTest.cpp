@@ -1,43 +1,75 @@
 // Source/Render/Tests/DeviceLimitsGPUTest.cpp
 // Resource caps and lifetimes on a real device, per backend:
-//   - caps: 200 sampled textures and 200 storage buffers live at once;
-//   - bindless slots: textures destroyed inside a frame give their heap slots back only after the frame's wait, so the
-//     textures created right after them in the same frame get other slots (native Vulkan; the validation layer, when
-//     installed, checks the descriptors);
-//   - unchanged binds: binding the texture and storage buffer already bound leaves the stage's descriptor sets clean,
-//     binding another resource or destroying a bound one marks them dirty, the read-write resources of a compute pass
-//     included (native Vulkan, no draw or dispatch);
-//   - bound pipelines: binding the graphics or compute pipeline already bound leaves the sets clean; a pipeline
-//     created in a destroyed one's slot and the first bind of a new pass are recorded (native Vulkan, no draw or
-//     dispatch; skipped when the shader blobs are not built);
-//   - descriptor-set cache: two frames that each bind more distinct resource sets than the cache holds record every
-//     dispatch, the cache stays at its capacity, the repeated frame hits the cached sets and creates no pool, and the
-//     next frame's sweep drops the sets of the destroyed buffers (native Vulkan, dispatches without work groups;
-//     skipped when the shader blobs are not built);
-//   - frame-data ring: growth keeps earlier slot data, same-size rollover packs all stages and preserves a pending dispatch,
-//     and a push that still cannot fit is marked lost and makes EndFrame return false; a frame with one rollover in each of
-//     more passes than the rollover limit loses nothing, because a pass after a rollover submits and frees the replaced rings.
-//     Each frame slot has a ring: a frame in every slot grows its own and leaves the others (native Vulkan; skipped without
-//     shaders);
-//   - frame slot data: on a device of its own with two slots, a frame that is submitted only after the next frame was
-//     recorded still reads its own pushed constants and uploaded bytes (native Vulkan; skipped without shaders; not run
-//     when PRISMLAB_FRAME_SLOTS holds the device at one slot);
-//   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
-//     are not recorded, in the next pass of the frame too (native Vulkan; skipped when the shader blobs are not built);
-//   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0, and the next
-//     frame drops the upload it left pending (native Vulkan; skipped when the shader blobs are not built);
-//   - particle capacity: more particles than one dispatch can simulate are refused (skipped when the shader blobs are
-//     not built: without them every creation fails);
-//   - refused work: a pipeline with a destroyed fragment shader, a pass with too many colour attachments, and (native
-//     Vulkan) a render pass with a destroyed attachment and a compute pass with a destroyed read-write texture, which move
-//     no image;
-//   - ordered failures (native Vulkan, VulkanDevice::m_Faults): a readback allocation, a graphics submit and an
-//     async-compute submit that fail make EndFrame return false and the next frame works; a failed set layout is not
-//     cached; the async compute queue binds compute-writable textures only; a material program whose white texture was not
-//     filled drops it and makes it again, at the next submit or at the next poll;
-//   - barrier count: a frame with a readback counts the barriers it recorded in Device::m_BarriersThisFrame, and the next
-//     frame starts the count over (native Vulkan);
-//   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
+//
+// Caps:
+//   - 200 sampled textures and 200 storage buffers live at once.
+//
+// Bindless slots:
+//   - Textures destroyed inside a frame give their heap slots back only after the frame's wait.
+//   - So the textures created right after them in the same frame get other slots.
+//   - Native Vulkan. The validation layer, when installed, checks the descriptors.
+//
+// Unchanged binds (native Vulkan, no draw or dispatch):
+//   - Binding the texture and storage buffer already bound leaves the stage's descriptor sets clean.
+//   - Binding another resource or destroying a bound one marks them dirty.
+//   - That includes the read-write resources of a compute pass.
+//
+// Bound pipelines (native Vulkan, no draw or dispatch):
+//   - Binding the graphics or compute pipeline already bound leaves the sets clean.
+//   - A pipeline created in a destroyed one's slot and the first bind of a new pass are recorded.
+//   - Skipped when the shader blobs are not built.
+//
+// Descriptor-set cache (native Vulkan, dispatches without work groups):
+//   - Two frames that each bind more distinct resource sets than the cache holds record every dispatch.
+//   - The cache stays at its capacity.
+//   - The repeated frame hits the cached sets and creates no pool.
+//   - The next frame's sweep drops the sets of the destroyed buffers.
+//   - Skipped when the shader blobs are not built.
+//
+// Frame-data ring (native Vulkan, skipped without shaders):
+//   - Growth keeps earlier slot data.
+//   - Same-size rollover packs all stages and preserves a pending dispatch.
+//   - A push that still cannot fit is marked lost and makes EndFrame return false.
+//   - A frame with one rollover in each of more passes than the rollover limit loses nothing.
+//     That is because a pass after a rollover submits and frees the replaced rings.
+//   - Each frame slot has a ring: a frame in every slot grows its own and leaves the others.
+//
+// Frame slot data (native Vulkan, on a device of its own with two slots):
+//   - A frame submitted only after the next frame was recorded still reads its own pushed constants and uploaded bytes.
+//   - Skipped without shaders.
+//   - Not run when PRISMLAB_FRAME_SLOTS holds the device at one slot.
+//
+// Broken binds (native Vulkan, skipped when the shader blobs are not built):
+//   - After a bind of a dead vertex or index buffer, the draws that would read the buffer bound before it are not recorded.
+//   - That holds in the next pass of the frame too.
+//
+// Failed particle step (native Vulkan, skipped when the shader blobs are not built):
+//   - A step recorded outside a frame leaves the system not drawable and at tick 0.
+//   - The next frame drops the upload it left pending.
+//
+// Particle capacity:
+//   - More particles than one dispatch can simulate are refused.
+//   - Skipped when the shader blobs are not built: without them every creation fails.
+//
+// Refused work, all of which moves no image:
+//   - A pipeline with a destroyed fragment shader.
+//   - A pass with too many colour attachments.
+//   - Native Vulkan: a render pass with a destroyed attachment.
+//   - Native Vulkan: a compute pass with a destroyed read-write texture.
+//
+// Ordered failures (native Vulkan, VulkanDevice::m_Faults):
+//   - A readback allocation, a graphics submit and an async-compute submit that fail make EndFrame return false.
+//     The next frame works.
+//   - A failed set layout is not cached.
+//   - The async compute queue binds compute-writable textures only.
+//   - A material program whose white texture was not filled drops it and makes it again, at the next submit or poll.
+//
+// Barrier count and validation:
+//   - A frame with a readback counts the barriers it recorded in Device::m_BarriersThisFrame.
+//   - The next frame starts the count over (native Vulkan).
+//   - The validation layer reported nothing (GetValidationMessageCount).
+//   - The layer loads with PRISMLAB_VULKAN_VALIDATION=1.
+//
 //   PrismLabRenderDeviceLimitsGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--frame-slots 1|2]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 

@@ -2119,11 +2119,19 @@ namespace prismlint
 				"current violation";
 		}
 
-		// --update-baseline for function_length: every function over the limit at its current count, but only those the
-		// baseline already holds (all of them when the file is being created), never above their old count, longest first.
-		// Rows only shrink or go. `layout` is what the judge saw when it read the file; the disk is not asked again. A file
-		// that was missing then is created only by --init-baseline. The file keeps its comment block and line ending and is
-		// not rewritten when no row changed. `baseline` becomes what was written.
+		// --update-baseline for function_length.
+		//
+		// Rows:
+		//   - Every function over the limit at its current count, but only those the baseline already holds.
+		//   - All of them when the file is being created.
+		//   - Never above their old count, longest first.
+		//   - Rows only shrink or go.
+		//
+		// The file:
+		//   - `layout` is what the judge saw when it read the file. The disk is not asked again.
+		//   - A file that was missing then is created only by --init-baseline.
+		//   - The file keeps its comment block and line ending and is not rewritten when no row changed.
+		//   - `baseline` becomes what was written.
 		bool UpdateFunctionBaseline(
 			const LintConfig& config,
 			const RunOptions& options,

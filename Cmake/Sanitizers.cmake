@@ -1,5 +1,6 @@
 # Cmake/Sanitizers.cmake
 # PRISMLAB_SANITIZE: "address", "undefined", "thread" or a list ("address;undefined"). Empty = off (the default).
+#
 # Who sets and runs it:
 #   - The presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan set it.
 #   - Tools/Sanitize.py builds them and runs `ctest -L stress` and `ctest -L fuzz`.

@@ -1,8 +1,14 @@
 # Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake
-# ctest engine_reflect_requires_metagen (Source/Reflect/CMakeLists.txt): code generation is required on every platform, so a
-# configure without a usable metagen must fail, and its message must say how to get one. Run as a script:
+# ctest engine_reflect_requires_metagen (Source/Reflect/CMakeLists.txt).
+#
+# Why:
+#   - Code generation is required on every platform.
+#   - So a configure without a usable metagen must fail, and its message must say how to get one.
+#
+# Run as a script:
 #   cmake -DREFLECT_CMAKE_DIR=<Source/Reflect/Cmake> -DWORK=<scratch folder> -DGENERATOR=<generator> -P RequireMetagenTest.cmake
-# Cases (each one configures NoMetagen/ in its own folder under WORK):
+#
+# Cases, each one configures NoMetagen/ in its own folder under WORK:
 #   cross     a cross build to another OS without METAGEN_EXECUTABLE
 #   missing   METAGEN_EXECUTABLE names a file that does not exist
 #   nosource  a native build whose Tools/Metagen folder is not there

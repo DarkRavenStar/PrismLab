@@ -104,10 +104,12 @@ namespace render
 	};
 
 	// ------------------------------------------------------------------------------------------------ draw stream
-	// One 32-bit word per command: op in the top byte, argument in the low 24 bits. The state commands are emitted only when
-	// the state changes from the previous draw; DRAW carries the instance count only, because the first instance is the running
-	// total of the previous draws (delta encoding). SET_MESH carries the mesh in its low KEY_BITS_MESH bits and the level of
-	// detail above them (EncodeMeshLOD).
+	// One 32-bit word per command: op in the top byte, argument in the low 24 bits.
+	//
+	// Encoding:
+	//   - The state commands are emitted only when the state changes from the previous draw.
+	//   - DRAW carries the instance count only: the first instance is the running total of the previous draws (delta encoding).
+	//   - SET_MESH carries the mesh in its low KEY_BITS_MESH bits and the level of detail above them (EncodeMeshLOD).
 	enum class DrawOp : u8
 	{
 		SET_PIPELINE = 1,

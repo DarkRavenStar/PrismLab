@@ -752,11 +752,16 @@ namespace
 		renderer.m_Particles = nullptr;
 	}
 
-	// --occlusion on with --msaa above 1: the Hi-Z pyramid then reads the depth resolved with MAX (Renderer::m_Occlusion),
-	// which only native Vulkan devices with Capabilities::m_SupportsDepthResolveMax have. Elsewhere the renderer would drop
-	// the occlusion culling the run is meant to measure, so the run is refused: 2 (a usage error), otherwise 0. The count is
-	// the one the renderer will take (ChooseSampleCount, as CreateRenderer does): a device that gives one sample for the
-	// request culls with occlusion as asked.
+	// --occlusion on with --msaa above 1: the Hi-Z pyramid then reads the depth resolved with MAX (Renderer::m_Occlusion).
+	//
+	// Refusal:
+	//   - Only native Vulkan devices with Capabilities::m_SupportsDepthResolveMax have that depth.
+	//   - Elsewhere the renderer would drop the occlusion culling the run is meant to measure, so the run is refused.
+	//   - Returns 2 (a usage error) when refused, otherwise 0.
+	//
+	// Sample count:
+	//   - It is the one the renderer will take (ChooseSampleCount, as CreateRenderer does).
+	//   - A device that gives one sample for the request culls with occlusion as asked.
 	int CheckOcclusionSampleCount(const render_tool::FormatOptions& options, const render::Device& device)
 	{
 		const render::Capabilities& caps = device.m_Capabilities;

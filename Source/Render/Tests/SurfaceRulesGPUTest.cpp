@@ -1,12 +1,15 @@
 // Source/Render/Tests/SurfaceRulesGPUTest.cpp
-// Rules of the glTF specification that show only in a picture, on flat quads in front of the camera, per backend:
-//   - transmission: of two glass layers in one primitive the near one is seen, whatever the order of the triangles,
-//     a blended surface behind glass is seen through it, and one in front of glass is drawn once;
-//   - facing: a triangle is lit by the normal it was given, and by the opposite one only where its back is seen, also when that
-//     normal leans away from the camera and when the node mirrors;
-//   - energy: a surface that reflects everything has no diffuse light left, so it is as bright as a white mirror;
-//   - limits: a normal map without usable texture coordinates, a very small model, a highlight above the range of the
-//     colour target and a tall picture look like the ordinary case.
+// Rules of the glTF specification that show only in a picture, on flat quads in front of the camera, per backend.
+//
+// Rules:
+//   - transmission: of two glass layers in one primitive the near one is seen, whatever the order of the triangles.
+//     A blended surface behind glass is seen through it, and one in front of glass is drawn once.
+//   - facing: a triangle is lit by the normal it was given, and by the opposite one only where its back is seen.
+//     That holds also when that normal leans away from the camera and when the node mirrors.
+//   - energy: a surface that reflects everything has no diffuse light left, so it is as bright as a white mirror.
+//   - limits: these look like the ordinary case: a normal map without usable texture coordinates, a very small model,
+//     a highlight above the range of the colour target and a tall picture.
+//
 // PrismLabRenderSurfaceRulesGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cstdio>

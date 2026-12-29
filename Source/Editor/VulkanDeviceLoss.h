@@ -1,8 +1,18 @@
 // Source/Editor/VulkanDeviceLoss.h
-// What the Vulkan UI host does with the result of a wait on the GPU: a lost device is noted so the editor host recreates it;
-// after any other failure the wait only returns false. The waits are a row of function pointers (VulkanWaitCalls), so a test
-// can return VK_ERROR_DEVICE_LOST from a fence wait or from an idle wait. Host-free: no Vulkan, no SDL. Used by
-// VulkanUIHost.cpp and EditorHostDevice.cpp; tests: Tests/VulkanDeviceLossTests.cpp.
+// What the Vulkan UI host does with the result of a wait on the GPU.
+//
+// Results:
+//   - A lost device is noted so the editor host recreates it.
+//   - After any other failure the wait only returns false.
+//
+// Testing:
+//   - The waits are a row of function pointers (VulkanWaitCalls).
+//   - So a test can return VK_ERROR_DEVICE_LOST from a fence wait or from an idle wait.
+//
+// Where:
+//   - Host-free: no Vulkan, no SDL.
+//   - Used by VulkanUIHost.cpp and EditorHostDevice.cpp.
+//   - Tests: Tests/VulkanDeviceLossTests.cpp.
 
 #pragma once
 

@@ -4,9 +4,13 @@
 //   blank-between-declarations   adjacent function declarations in a header are separated
 //   blank-before-final-return    the `return` that ends a block of two or more statements has a blank line above it
 //   blank-before-blocks          an if/for/while/switch/try/do that follows a statement has a blank line above it
-// Each pass only inserts a line break (in front of the line that holds the first token of the thing it separates, together
-// with the comment lines directly above it), so a second run finds the blank line and changes nothing. All are off unless a
-// .codeformat file or --passes enables them.
+//
+// How it works:
+//   - Each pass only inserts a line break.
+//     It goes in front of the line that holds the first token of the thing it separates.
+//     The comment lines directly above that line stay together with it.
+//   - So a second run finds the blank line and changes nothing.
+//   - All are off unless a .codeformat file or --passes enables them.
 #include <algorithm>
 #include <string>
 #include <string_view>

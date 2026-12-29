@@ -2,23 +2,33 @@
 // EngineGraphLevelBench: when does running a graph level by level on the job system (GraphJobs.h) win against a serial loop?
 //
 // Usage: EngineGraphLevelBench [--repeat N] [--nodes N] [--work 1,64,1024] [--min-items 1,1024]
-// Each cell is the best of N runs (default 5) over one graph of 100000 nodes (default) built with the public API.
-// Not a CTest test; build it in Release, run it with nothing else running.
-// Three level shapes with the same node count; only the dependency structure differs
-// (node i takes its input from node i - width):
-//   wide     one level holding every node (no links): the best case for a ParallelFor
-//   chain    one node per level, as many levels as nodes: every level waits for the one before, nothing to run in parallel
-//   layered  levels of LAYERED_WIDTH nodes (1000 levels at the default node count): a medium graph with real depth
-// The work per node is a chain of `work` dependent integer mixing steps that starts from the node's slot and the result of
-// the node it is linked from, and writes the node's own slot (about 2 ns per step), so `--work` sets how much one node
-// costs: 1 is nearly nothing (memory bound), 1024 is a few microseconds. Because a result depends on the input's result,
-// a pass that runs a node before its input gives other numbers.
-// Three ways to run the same levels, per worker count (0 = inline mode, the calling thread only):
-//   serial    a plain loop over the nodes of all levels: no job system call at all
-//   parallel  graph::ForEachNodeByLevel as it is: one jobs::ParallelFor per level, with `--min-items` nodes per job at least
-//   hybrid    bench code only: a level with fewer than two jobs' worth of nodes runs inline, wider levels use ParallelFor
-// "x" is serial ms over that run's ms (above 1 = faster than serial). Every result is checked, node by node, against a
-// reference computed in graph::TopologicalOrder; a wrong one stops the run.
+//
+// Runs:
+//   - Each cell is the best of N runs (default 5) over one graph of 100000 nodes (default) built with the public API.
+//   - Not a CTest test. Build it in Release, run it with nothing else running.
+//
+// Level shapes:
+//   - There are three, with the same node count. Only the dependency structure differs.
+//   - Node i takes its input from node i - width.
+//   - wide: one level holding every node (no links), the best case for a ParallelFor.
+//   - chain: one node per level, as many levels as nodes. Every level waits for the one before, nothing to run in parallel.
+//   - layered: levels of LAYERED_WIDTH nodes (1000 levels at the default node count), a medium graph with real depth.
+//
+// Work per node:
+//   - A chain of `work` dependent integer mixing steps (about 2 ns per step).
+//   - It starts from the node's slot and the result of the node it is linked from, and writes the node's own slot.
+//   - So `--work` sets how much one node costs: 1 is nearly nothing (memory bound), 1024 is a few microseconds.
+//   - A result depends on the input's result, so a pass that runs a node before its input gives other numbers.
+//
+// Ways to run the same levels, per worker count (0 = inline mode, the calling thread only):
+//   - serial: a plain loop over the nodes of all levels, no job system call at all.
+//   - parallel: graph::ForEachNodeByLevel as it is, one jobs::ParallelFor per level, with `--min-items` nodes per job at least.
+//   - hybrid: bench code only. A level with fewer than two jobs' worth of nodes runs inline, wider levels use ParallelFor.
+//
+// Results:
+//   - "x" is serial ms over that run's ms (above 1 = faster than serial).
+//   - Every result is checked, node by node, against a reference computed in graph::TopologicalOrder.
+//   - A wrong one stops the run.
 
 #include <algorithm>
 #include <chrono>

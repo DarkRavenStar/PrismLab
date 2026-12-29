@@ -1,8 +1,12 @@
 // Source/Editor/DocumentTables.h
-// DocumentTables: the data of a graph document as public tables, with no virtual functions. The document class owns one
-// and forwards to the free functions that edit it. The tables sit in the document by value and never move: the undo
-// history is bound to their addresses (&m_Graph, and the tables for the document's own domain) on every navigation call,
-// so a DocumentTables is neither copied nor moved after construction.
+// DocumentTables: the data of a graph document as public tables, with no virtual functions.
+//
+// Ownership:
+//   - The document class owns one and forwards to the free functions that edit it.
+//   - The tables sit in the document by value and never move.
+//     The undo history is bound to their addresses on every navigation call.
+//     Those are &m_Graph, and the tables for the document's own domain.
+//   - So a DocumentTables is neither copied nor moved after construction.
 
 #pragma once
 

@@ -1,14 +1,24 @@
 // Source/Render/MeshOptimize.h
-// Mesh optimisation on meshoptimizer (1.2, ThirdParty/meshoptimizer, MIT) behind plain data and free functions (host-free,
-// tested on every compiler): vertex cache order, vertex fetch order and simplified levels of detail for a ModelPrimitive.
-// How it fits the engine design:
-//   - Parallel work: OptimizeModel runs one task per primitive on the job system the caller passes (each task rewrites only its
-//     own primitive); without one the primitives are done one after the other, with the same result. meshoptimizer starts no
-//     threads of its own.
-//   - Memory: meshoptimizer has no per-call allocator (only a process-wide meshopt_setAllocator hook), so this wrapper never
-//     calls it: the library allocates short-lived scratch inside a call, and every buffer that outlives a call is a
-//     caller-owned std::vector filled through the library's destination pointers.
-//   - Settings: MeshOptimizeOptions is metagen-reflected (inspector and JSON).
+// Mesh optimisation on meshoptimizer behind plain data and free functions.
+//
+// What it does:
+//   - Vertex cache order, vertex fetch order and simplified levels of detail for a ModelPrimitive.
+//   - meshoptimizer is 1.2, in ThirdParty/meshoptimizer, MIT.
+//   - Host-free, tested on every compiler.
+//
+// Parallel work:
+//   - OptimizeModel runs one task per primitive on the job system the caller passes.
+//   - Each task rewrites only its own primitive.
+//   - Without a job system the primitives are done one after the other, with the same result.
+//   - meshoptimizer starts no threads of its own.
+//
+// Memory:
+//   - meshoptimizer has no per-call allocator (only a process-wide meshopt_setAllocator hook), so this wrapper never calls it.
+//   - The library allocates short-lived scratch inside a call.
+//   - Every buffer that outlives a call is a caller-owned std::vector filled through the library's destination pointers.
+//
+// Settings: MeshOptimizeOptions is metagen-reflected (inspector and JSON).
+//
 // USAGE:
 //   MeshOptimizeOptions options;  options.m_LodCount = 3;
 //   OptimizeReport report = OptimizeModel(model, options, &jobSystem);     // report.m_Before / m_After: ACMR, overfetch

@@ -1,7 +1,12 @@
 // Source/Editor/Tests/VulkanUIHostTests.cpp
-// The native Vulkan UI host (VulkanUIHost.cpp) when its swapchain is made again on a turned display, and the time it reports
-// as spent waiting. No GPU: the Vulkan entry points it uses (volk's global pointers) are replaced by functions that count
-// handles and answer from g_Surface, and the window is SDL's "dummy" video driver.
+// The native Vulkan UI host (VulkanUIHost.cpp) on a turned display, and the time it reports as spent waiting.
+//
+// How it works:
+//   - The display case is the swapchain being made again.
+//   - No GPU: the Vulkan entry points the host uses (volk's global pointers) are replaced by functions.
+//     They count handles and answer from g_Surface.
+//   - The window is SDL's "dummy" video driver.
+//
 // Exit code 0 passed, 1 failed, 77 skipped (no compiled editor shaders beside the executable).
 
 #include <cstdint>

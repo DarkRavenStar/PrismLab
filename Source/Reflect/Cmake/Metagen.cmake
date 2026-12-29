@@ -5,21 +5,34 @@
 #   metagen_target(<target> HEADERS a.h b.h [TABLES Nodes.meta]
 #                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [HLSL_HEADER <file name>])
 #
-# - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
-#   BYPRODUCTS that metagen rewrites only when their bytes change (Ninja restat: no spurious recompiles). A depfile
-#   lists the inputs; the explicit DEPENDS already do, so it is a safety net for generators that honour it.
-# - The target gets the generated sources, INCLUDE_ROOT (default: the current source folder) as a private include
-#   folder (the generated files include the headers relative to it), and engine::reflect.
-# - Generated function: MetaRegister_<target as C identifier>(reflect::Registry&); declare it with
-#   REFLECT_DECLARE_MODULE(<target>) and call it at start-up (or after a hot reload).
-# - BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE): with n > 1 the generated files are not compiled one by one; each
-#   <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead. Every translation unit pays for
-#   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
-#   batch of 16 compiles in about the time of one file (Docs/Metagen/BENCHMARKS.md, "Compile cost"). The generated
-#   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
-# - HLSL_HEADER: also writes every //[[meta::struct[.Hlsl = true]]] struct of the target as HLSL into <file name> in the output
-#   folder (the shaders `#include` it, so no GPU struct is copied by hand). The target property METAGEN_OUTPUT_DIRECTORY names that
-#   folder (for the shader build's include path); the file is a byproduct of the target's metagen command.
+# Custom command:
+#   - One per target. OUTPUT is a stamp touched on every run.
+#   - The generated .meta.cpp files are BYPRODUCTS that metagen rewrites only when their bytes change.
+#     Ninja restat then means no spurious recompiles.
+#   - A depfile lists the inputs. The explicit DEPENDS already do, so it is a safety net for generators that honour it.
+#
+# What the target gets:
+#   - The generated sources and engine::reflect.
+#   - INCLUDE_ROOT (default: the current source folder) as a private include folder.
+#     The generated files include the headers relative to it.
+#
+# Generated function:
+#   - MetaRegister_<target as C identifier>(reflect::Registry&).
+#   - Declare it with REFLECT_DECLARE_MODULE(<target>) and call it at start-up (or after a hot reload).
+#
+# BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE):
+#   - With n > 1 the generated files are not compiled one by one.
+#   - Each <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead.
+#   - Every translation unit pays for parsing Registry.h and the standard headers (about 300 ms with MSVC).
+#   - Each generated file adds about 3 ms, so a batch of 16 compiles in about the time of one file.
+#     Source: Docs/Metagen/BENCHMARKS.md, "Compile cost".
+#   - The generated files themselves are unchanged and stay readable. An edit to one header recompiles its batch.
+#
+# HLSL_HEADER:
+#   - Also writes every //[[meta::struct[.Hlsl = true]]] struct of the target as HLSL into <file name> in the output folder.
+#   - The shaders `#include` it, so no GPU struct is copied by hand.
+#   - The target property METAGEN_OUTPUT_DIRECTORY names that folder (for the shader build's include path).
+#   - The file is a byproduct of the target's metagen command.
 
 
 # 16: a clean build of 1000 tagged headers takes 3.3 s instead of 33 s, an edit of one header 0.74 s instead of 0.87 s

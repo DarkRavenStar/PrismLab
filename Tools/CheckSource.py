@@ -50,17 +50,30 @@ def git_listed_files(root, *paths):
 
 # ---- rule layers ----------------------------------------------------------------------------------------------
 # A library target may link only targets of the same or a lower layer (Tools/Layers.toml).
-# Reads every CMakeLists.txt and *.cmake file in the tree (not ThirdParty/ or build*/), takes each target_link_libraries(<target> ...)
-# call, and reports every link from a layered target to a layered target with a higher number. A linked name is found wherever it
-# stands in the call:
+#
+# How it works:
+#   - Reads every CMakeLists.txt and *.cmake file in the tree (not ThirdParty/ or build*/).
+#   - Takes each target_link_libraries(<target> ...) call.
+#   - Reports every link from a layered target to a layered target with a higher number.
+#
+# A linked name is found wherever it stands in the call:
 #   - in a generator expression ($<$<CONFIG:Debug>:engine::ui>) or in quotes;
 #   - in a variable, with every value a set() or list(APPEND) gives it (in the same file, otherwise in any file);
-#   - in a call of a function() or macro() of the tree that links its target: what the function links itself, and the call's words
-#     it passes on (${ARG_<KEYWORD>}, ${ARGN} or a named parameter).
-# It reads the text only: a link made in another way (set_target_properties, a name assembled from pieces, a helper that calls a
-# second helper) is not seen. Every add_library target (not an ALIAS, not a name built from a variable) must have a layer row or sit
-# in the `unlayered` list of Layers.toml, otherwise it is reported: a new library cannot escape the rule by not being listed.
-# Every Source module that has .cpp files keeps a Tests folder beside them.
+#   - in a call of a function() or macro() of the tree that links its target.
+#     That means what the function links itself, and the call's words it passes on.
+#     The words pass as ${ARG_<KEYWORD>}, ${ARGN} or a named parameter.
+#
+# Limits:
+#   - It reads the text only, so a link made in another way is not seen.
+#     Examples: set_target_properties, a name assembled from pieces, a helper that calls a second helper.
+#
+# Layer rows:
+#   - Every add_library target must have a layer row or sit in the `unlayered` list of Layers.toml.
+#     An ALIAS and a name built from a variable are exempt.
+#   - Otherwise it is reported: a new library cannot escape the rule by not being listed.
+#
+# Also checked:
+#   - Every Source module that has .cpp files keeps a Tests folder beside them.
 
 LAYER_SKIPPED_DIRS = ("ThirdParty", "thirdparty", ".git", ".tooling")
 LINK_CALL = re.compile(r"target_link_libraries\s*\(\s*([^\s)]+)([^)]*)\)", re.IGNORECASE)
@@ -811,9 +824,11 @@ def run_reflected(arguments):
 
 # ---- rule comments --------------------------------------------------------------------------------------------
 # A member name written in a header comment must exist in the code.
-# Takes every `m_Name` word from the `//` comment lines of the headers under Source/ and reports the ones that appear nowhere
-# outside comments in any source, header, shader, .meta or .py file of the repository (renamed or removed fields that the usage
-# blocks at the top of headers still name).
+#
+# How it works:
+#   - Takes every `m_Name` word from the `//` comment lines of the headers under Source/.
+#   - Reports the ones that appear nowhere outside comments in any source, header, shader, .meta or .py file of the repository.
+#   - Those are renamed or removed fields that the usage blocks at the top of headers still name.
 
 HEADER_FOLDERS = ("Source",)
 CODE_SUFFIXES = {".h", ".hpp", ".inl", ".cpp", ".hlsl", ".hlsli", ".meta", ".py"}
@@ -904,10 +919,16 @@ def run_comments(arguments):
 
 # ---- rule includes --------------------------------------------------------------------------------------------
 # No file of Source/ has more #include lines than Tools/IncludeCaps.toml allows (compile time).
-# Counts the #include lines of every .h, .hpp, .cpp and .inl file below Source/ (not ThirdParty). A file over `max_includes` needs
-# a row in [allowed] and may not exceed it; a row above the file's real count is reported as well, so a fix lowers its row in the
-# same commit and the rows only shrink. The count needs no compiler and is the same on every machine; the preprocessed size,
-# which would need a build, is not checked.
+#
+# How it works:
+#   - Counts the #include lines of every .h, .hpp, .cpp and .inl file below Source/ (not ThirdParty).
+#   - A file over `max_includes` needs a row in [allowed] and may not exceed it.
+#   - A row above the file's real count is reported as well.
+#     So a fix lowers its row in the same commit and the rows only shrink.
+#
+# Limits:
+#   - The count needs no compiler and is the same on every machine.
+#   - The preprocessed size, which would need a build, is not checked.
 
 INCLUDE_CAP_SUFFIXES = (".h", ".hpp", ".cpp", ".inl")
 INCLUDE_CAP_SKIPPED_PARTS = ("ThirdParty", "thirdparty")
@@ -1155,11 +1176,18 @@ def run_views(arguments):
 
 
 # ---- rule view-files ------------------------------------------------------------------------------------------
-# Checks a .natvis file without a debugger: well-formed XML, the natvis namespace, and only the elements and attributes that the
-# natvis schema allows where this project's views use them. The element and attribute lists are the subset of the schema that
-# ships with Visual Studio (Common7/Packages/Debugger/Visualizers/natvis.xsd) used by the project's natvis files; a file that uses
-# more is reported: add the name to the lists when a view needs it. A debugger session is still the final test.
-# Every problem is printed as `<file>: <problem>`.
+# Checks a .natvis file without a debugger.
+#
+# What is checked:
+#   - Well-formed XML and the natvis namespace.
+#   - Only the elements and attributes that the natvis schema allows where this project's views use them.
+#   - Every problem is printed as `<file>: <problem>`.
+#
+# Element and attribute lists:
+#   - They are the subset of the schema that the project's natvis files use.
+#   - The schema ships with Visual Studio (Common7/Packages/Debugger/Visualizers/natvis.xsd).
+#   - A file that uses more is reported: add the name to the lists when a view needs it.
+#   - A debugger session is still the final test.
 
 NATVIS_NAMESPACE = "http://schemas.microsoft.com/vstudio/debugger/natvis/2010"
 

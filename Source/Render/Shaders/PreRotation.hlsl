@@ -1,13 +1,21 @@
 // Source/Render/Shaders/PreRotation.hlsl
-// Dear ImGui's own shaders (imgui_impl_vulkan.cpp, glsl_shader.vert and glsl_shader.frag) with Vulkan pre-rotation: the
-// pipeline the native Vulkan editor passes to ImGui_ImplVulkan_RenderDrawData on a turned display
-// (Source/Editor/VulkanPreRotation.cpp). The vertex shader turns each position (PreRotation.hlsli); the fragment shader is the
-// backend's, unchanged. The interface follows the backend's pipeline layout:
+// Dear ImGui's own shaders with Vulkan pre-rotation.
+//
+// What it is:
+//   - The originals are imgui_impl_vulkan.cpp, glsl_shader.vert and glsl_shader.frag.
+//   - The native Vulkan editor passes this pipeline to ImGui_ImplVulkan_RenderDrawData on a turned display.
+//     See Source/Editor/VulkanPreRotation.cpp.
+//   - The vertex shader turns each position (PreRotation.hlsli). The fragment shader is the backend's, unchanged.
+//
+// The interface follows the backend's pipeline layout:
 //   set 0 binding 0  sampled image (the draw command's texture)
 //   set 1 binding 0  sampler (the backend's linear sampler)
 //   push constants   scale (xy) then translate (zw) of the vertex stage, offset 0
-// Vertex input is ImDrawVert (position, uv, RGBA8 colour at locations 0, 1, 2). The turn is a specialisation constant, so each
-// rotation is its own pipeline and the driver folds the turn's branches away.
+//
+// Inputs:
+//   - Vertex input is ImDrawVert: position, uv, RGBA8 colour at locations 0, 1, 2.
+//   - The turn is a specialisation constant, so each rotation is its own pipeline.
+//     The driver folds the turn's branches away.
 //
 // shader: VSImGuiTurned vs vulkan1.3
 // shader: PSImGuiTurned ps vulkan1.3

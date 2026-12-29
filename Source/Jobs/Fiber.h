@@ -1,19 +1,30 @@
 // Source/Jobs/Fiber.h
-// The smallest fiber layer JobWaitType::SUSPEND_FIBER needs: turn the running thread into a fiber, create a fiber with
-// its own stack, switch between two fibers of the same thread, destroy one. Private to Source/Jobs.
-// One opaque record per fiber and free functions; no ownership logic beyond create / destroy.
+// The smallest fiber layer JobWaitType::SUSPEND_FIBER needs. Private to Source/Jobs.
+//
+// What it does:
+//   - Turns the running thread into a fiber.
+//   - Creates a fiber with its own stack.
+//   - Switches between two fibers of the same thread.
+//   - Destroys one.
+//   - One opaque record per fiber and free functions. No ownership logic beyond create / destroy.
+//
 // Backends, picked at compile time (JOBS_FIBER_BACKEND; JOBS_HAS_FIBERS says whether there is one):
-//   WINDOWS: the OS fibers (ConvertThreadToFiber, CreateFiberEx, SwitchToFiber).
-//   ASSEMBLY: a hand-written switch in Fiber.cpp for x86-64 (System V ABI) and AArch64 on Linux, Android and
-//     OpenHarmony/HarmonyOS. The C libraries of Android and OpenHarmony/HarmonyOS have no makecontext: their only backend;
-//     on Linux it also replaces ucontext, whose swapcontext makes a system call (the signal mask) on every switch.
-//     It saves only what the ABI says a call preserves (callee-saved registers, the x87/SSE control words on x86-64,
-//     the low halves of v8-v15 on AArch64), which is all a switch inside a function call has to keep.
-//   UCONTEXT: glibc's getcontext / makecontext / swapcontext, for other glibc architectures. Correct, not tuned.
-//   NONE: anything else (macOS, 32-bit targets); the functions below are not defined, and JobSystem runs
-//     JobWaitType::SUSPEND_FIBER as JobWaitType::HELP.
-// A fiber here never moves to another thread: JobSystem resumes a parked fiber only on the thread that parked it, so
-// thread-local storage read on a fiber always belongs to the thread it runs on.
+//   - WINDOWS: the OS fibers (ConvertThreadToFiber, CreateFiberEx, SwitchToFiber).
+//   - ASSEMBLY: a hand-written switch in Fiber.cpp.
+//     It is for x86-64 (System V ABI) and AArch64 on Linux, Android and OpenHarmony/HarmonyOS.
+//   - UCONTEXT: glibc's getcontext / makecontext / swapcontext, for other glibc architectures. Correct, not tuned.
+//   - NONE: anything else (macOS, 32-bit targets). The functions below are not defined.
+//     JobSystem runs JobWaitType::SUSPEND_FIBER as JobWaitType::HELP.
+//
+// Why ASSEMBLY:
+//   - The C libraries of Android and OpenHarmony/HarmonyOS have no makecontext: it is their only backend.
+//   - On Linux it also replaces ucontext, whose swapcontext makes a system call (the signal mask) on every switch.
+//   - It saves only what the ABI says a call preserves, which is all a switch inside a function call has to keep.
+//     That is callee-saved registers, the x87/SSE control words on x86-64 and the low halves of v8-v15 on AArch64.
+//
+// Threads:
+//   - A fiber here never moves to another thread: JobSystem resumes a parked fiber only on the thread that parked it.
+//   - So thread-local storage read on a fiber always belongs to the thread it runs on.
 
 #pragma once
 

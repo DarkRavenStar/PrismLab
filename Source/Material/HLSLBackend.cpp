@@ -1,8 +1,14 @@
 // Source/Material/HLSLBackend.cpp
-// IR -> HLSL. Every op is written to match EvaluateOp in Compiler.cpp exactly (division by zero gives 0, pow clamps
-// the base, normalize keeps a zero vector), so the CPU interpreter is a reference for the GPU result.
-// Register spaces follow SDL GPU's fragment-shader convention (uniform buffers in space3); the renderer
-// confirms them against SDL at run time (Docs/Modules/Material.md).
+// IR -> HLSL.
+//
+// Matching the CPU:
+//   - Every op is written to match EvaluateOp in Compiler.cpp exactly.
+//     Division by zero gives 0, pow clamps the base, normalize keeps a zero vector.
+//   - So the CPU interpreter is a reference for the GPU result.
+//
+// Register spaces:
+//   - They follow SDL GPU's fragment-shader convention (uniform buffers in space3).
+//   - The renderer confirms them against SDL at run time (Docs/Modules/Material.md).
 
 #include "Material/HLSLBackend.h"
 

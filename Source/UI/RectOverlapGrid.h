@@ -58,18 +58,29 @@ namespace ui
 	bool DoesRectOverlapGrid(const RectOverlapGrid& grid, const Rect& rect);
 
 	// ---- HitGrid: candidates of a mouse hit test --------------------------------------------------------------------------
-	// The cells divide a world rectangle (the part of the canvas on screen). Each cell lists, in ascending order, the ids of the
-	// items whose rectangle touches it; a hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas) and runs
-	// its exact test on those, the topmost first, instead of on every item. The lists are packed in one array by a counting
-	// sort (count, prefix sum, place), so there are no per-cell allocations and no pointers to follow.
+	// The cells divide a world rectangle: the part of the canvas on screen.
 	//
-	// The grid only narrows down which items a test looks at; the exact test decides. Whatever the grid cannot hold (more than
-	// UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left to the caller's brute-force
-	// test, so a hit test gives the same result with or without it.
+	// How it works:
+	//   - Each cell lists, in ascending order, the ids of the items whose rectangle touches it.
+	//   - A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), not every item.
+	//   - It runs its exact test on those, the topmost first.
 	//
-	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link
-	// test asks). Storage grows as needed and is reused across frames so dense graphs stay indexed instead of falling back to
-	// brute-force scans.
+	// Memory:
+	//   - The lists are packed in one array by a counting sort: count, prefix sum, place.
+	//   - So there are no per-cell allocations and no pointers to follow.
+	//
+	// Limits:
+	//   - The grid only narrows down which items a test looks at. The exact test decides.
+	//   - Whatever the grid cannot hold is left to the caller's brute-force test.
+	//     That is more than UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK or a point outside the area.
+	//   - So a hit test gives the same result with or without it.
+	//
+	// Layers:
+	//   - Two layers share the retained entry vector: cards and links.
+	//   - Cards are node and frame ids, built together. Links are built when the first link test asks.
+	//   - Storage grows as needed and is reused across frames, so dense graphs stay indexed.
+	//     They do not fall back to brute-force scans.
+	//
 	// ids of a card layer: the type in the top two bits, the index in the rest
 	inline constexpr u32 HIT_ID_INDEX_BITS = 30;
 	inline constexpr u32 HIT_ID_INDEX_MASK = (1u << HIT_ID_INDEX_BITS) - 1;

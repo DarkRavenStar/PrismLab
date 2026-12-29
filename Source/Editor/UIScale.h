@@ -4,17 +4,23 @@
 // final pixel size (never a stretched bitmap).
 //
 // Where the scale comes from:
-//   --ui-scale <f>   an explicit multiplier in [MIN_UI_SCALE, MAX_UI_SCALE]; it wins everywhere.
-//   headless runs    HEADLESS_UI_SCALE (1), so screenshots and tests stay deterministic on any monitor.
-//   a window         the display's content scale that the platform does not already apply through the framebuffer: SDL's
-//                    window display scale divided by its pixel density. On Windows the density is 1 and the content scale
-//                    (125 %, 150 %, ...) is the UI scale; on macOS and Wayland the density carries the HiDPI factor, which
-//                    Dear ImGui already applies through DisplayFramebufferScale, so dividing it out applies it once.
-//   a screen         a window that fills its screen (a phone, a tablet) cannot be made larger: there the display's scale is
-//                    lowered until the screen holds MIN_SCREEN_SHORT_SIDE (FitUIScaleToScreen).
+//   - --ui-scale <f>: an explicit multiplier in [MIN_UI_SCALE, MAX_UI_SCALE]. It wins everywhere.
+//   - Headless runs: HEADLESS_UI_SCALE (1), so screenshots and tests stay deterministic on any monitor.
+//   - A window: the display's content scale that the platform does not already apply through the framebuffer.
+//     That is SDL's window display scale divided by its pixel density.
+//   - On Windows the density is 1 and the content scale (125 %, 150 %, ...) is the UI scale.
+//   - On macOS and Wayland the density carries the HiDPI factor.
+//     Dear ImGui already applies it through DisplayFramebufferScale, so dividing it out applies it once.
 //
-// Host-free: no SDL, no ImGui. The host (EditorHostWindow.cpp) asks SDL for the two numbers and applies the result with
-// ui::ApplyScaledStyle (UI/Theme.h). Tests: Source/Editor/Tests/UIScaleTests.cpp.
+// A screen:
+//   - A window that fills its screen (a phone, a tablet) cannot be made larger.
+//   - There the display's scale is lowered until the screen holds MIN_SCREEN_SHORT_SIDE (FitUIScaleToScreen).
+//
+// Who calls it:
+//   - Host-free: no SDL, no ImGui.
+//   - The host (EditorHostWindow.cpp) asks SDL for the two numbers and applies the result with ui::ApplyScaledStyle.
+//     That function is in UI/Theme.h.
+//   - Tests: Source/Editor/Tests/UIScaleTests.cpp.
 
 #pragma once
 

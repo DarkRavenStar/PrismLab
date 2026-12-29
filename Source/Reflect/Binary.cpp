@@ -1,8 +1,11 @@
 // Source/Reflect/Binary.cpp
-// Binary writer and reader over reflected types. The writer emits one schema block (every struct and enum reachable
-// from the root) and then the values with no per-value tags. The reader parses the schema, binds each stored field to
-// the current FieldInfo by name hash, and walks the values. Every length in the input is checked against the bytes
-// that remain, so corrupt data ends in a status instead of a crash.
+// Binary writer and reader over reflected types.
+//
+// How it works:
+//   - The writer emits one schema block (every struct and enum reachable from the root), then the values.
+//     The values have no per-value tags.
+//   - The reader parses the schema, binds each stored field to the current FieldInfo by name hash, and walks the values.
+//   - Every length in the input is checked against the bytes that remain, so corrupt data ends in a status, not a crash.
 
 #include "Reflect/Binary.h"
 

@@ -46,11 +46,19 @@
 #include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 
-// JOBS_ENABLE_VARIANTS: 1 adds the benchmark-only enumerators below (SPIN_LOCKED_DEQUE, SHARED_RING_BUFFER, CONDITION_VARIABLE,
-// ONE_JOB_PER_CHUNK, ONE_JOB_PER_CHUNK_BATCHED, SUSPEND_FIBER) so JobsBench and the variant tests can name them; 0 (the default,
-// the production configuration) leaves only the measured best of each choice. Only the VALUES depend on it: JobSystemDesc,
-// JobPolicy and JobSystem have the same fields and layout either way (one definition on every target, ODR). CMake sets it for
-// every user of engine::jobs at once (ENGINE_JOBS_ENABLE_VARIANTS), because the library and its callers must agree.
+// JOBS_ENABLE_VARIANTS selects which enumerators exist.
+//
+// Values:
+//   - 1 adds the benchmark-only enumerators below, so JobsBench and the variant tests can name them.
+//   - They are SPIN_LOCKED_DEQUE, SHARED_RING_BUFFER, CONDITION_VARIABLE, ONE_JOB_PER_CHUNK, ONE_JOB_PER_CHUNK_BATCHED
+//     and SUSPEND_FIBER.
+//   - 0, the default and production configuration, leaves only the measured best of each choice.
+//
+// Build:
+//   - Only the VALUES depend on it: JobSystemDesc, JobPolicy and JobSystem have the same fields and layout either way.
+//   - That keeps one definition on every target (ODR).
+//   - CMake sets it for every user of engine::jobs at once (ENGINE_JOBS_ENABLE_VARIANTS).
+//     The library and its callers must agree.
 #ifndef JOBS_ENABLE_VARIANTS
 #define JOBS_ENABLE_VARIANTS 0
 #endif
@@ -143,11 +151,14 @@ namespace jobs
 #endif
 		CHASE_LEV_DEQUE = 1, // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
 #if JOBS_ENABLE_VARIANTS
-		// One bounded lock-free MPMC ring shared by all threads (Vyukov), FIFO, nothing to steal.
-		// Not for recursive fork-join (jobs that submit and Wait, like fib): Wait() helps by taking the OLDEST queued job,
-		// which in a recursion is a high-level node that submits and waits again, so the help-while-wait stack grows with
-		// the number of queued jobs instead of the recursion depth and overflows (fib(18) does on one worker). The deque
-		// kinds pop their own newest job first, which keeps that stack as deep as the recursion. Not the default.
+		// One bounded lock-free MPMC ring shared by all threads (Vyukov), FIFO, nothing to steal. Not the default.
+		//
+		// Not for recursive fork-join (jobs that submit and Wait, like fib):
+		//   - Wait() helps by taking the OLDEST queued job.
+		//     In a recursion that is a high-level node that submits and waits again.
+		//   - So the help-while-wait stack grows with the number of queued jobs instead of the recursion depth, and overflows.
+		//   - fib(18) overflows on one worker.
+		//   - The deque kinds pop their own newest job first, which keeps that stack as deep as the recursion.
 		SHARED_RING_BUFFER = 2,
 #endif
 	};
@@ -291,11 +302,15 @@ namespace jobs
 		u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;
 		// Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
 		u32 m_StealSeed = 1;
-		// Defaults: the fastest correct combination in Docs/Benchmarks/Jobs.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
-		// 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
-		// fork-join 5 percent faster than the spin-locked deque (Docs/Benchmarks/Jobs.md, section on recursive
-		// fork-join). JobWaitType::SUSPEND_FIBER is opt-in: HELP is as fast or faster in most tests.
-		// The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
+		// Defaults: the fastest correct combination in Docs/Benchmarks/Jobs.md.
+		//   - Single-producer jobs are 1.7 to 6.5 times cheaper.
+		//   - A ParallelFor chunk costs 9 to 18 ns instead of 106 to 1,633.
+		//   - Fan-out / fan-in is 7 times faster at 28 threads.
+		//   - Recursive fork-join is 5 percent faster than the spin-locked deque (same file, section on recursive fork-join).
+		//   - JobWaitType::SUSPEND_FIBER is opt-in: HELP is as fast or faster in most tests.
+		//
+		// The four methods default to DefaultJobPolicy().
+		// That is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
 		JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
 		JobWakeType m_WakeType = DefaultJobPolicy().m_WakeType;
 		ParallelForType m_ParallelForType = DefaultJobPolicy().m_ParallelForType;
@@ -561,11 +576,18 @@ namespace jobs
 		SubmitJob(system, job);
 	}
 
-	// For work that blocks for a long time (waits on a child process, a file, the network): runs function() on one of the
-	// m_BlockingThreadCount blocking threads, never on a worker, so short jobs keep every worker. FIFO. `counter` works as
-	// for Submit: Wait(counter) and IsCounterDone see blocking and normal jobs alike. Prefer polling the counter, or
-	// submitting the follow-up work from the blocking job, over Wait inside a job: with JobWaitType::HELP such a Wait spins
-	// and yields until the blocking job ends. Inline mode, or 0 blocking threads, runs it here.
+	// For work that blocks for a long time, such as a wait on a child process, a file or the network.
+	//
+	// How it runs:
+	//   - function() runs on one of the m_BlockingThreadCount blocking threads, never on a worker.
+	//   - So short jobs keep every worker.
+	//   - FIFO.
+	//   - Inline mode, or 0 blocking threads, runs it here.
+	//
+	// Waiting:
+	//   - `counter` works as for Submit: Wait(counter) and IsCounterDone see blocking and normal jobs alike.
+	//   - Prefer polling the counter, or submitting the follow-up work from the blocking job, over Wait inside a job.
+	//     With JobWaitType::HELP such a Wait spins and yields until the blocking job ends.
 	template <typename Function>
 	void SubmitBlocking(JobSystem& system, const char* name, Counter* counter, Function function)
 	{
@@ -574,15 +596,21 @@ namespace jobs
 		SubmitBlockingJob(system, job);
 	}
 
-	// For long work that computes (a shader compile, a mesh build, an upload preparation): a job that takes a long time on
-	// a worker and that a frame must not wait behind. It goes in a FIFO lane apart from the deques:
-	//   - Wait does not run it, except a Wait on a counter that has background jobs pending. So a waiter of frame jobs
-	//     returns as soon as they are done instead of being held by a long job it picked up. A Wait on a background counter
-	//     takes the oldest job of the lane, which may be another caller's, and runs it outside the worker limit below.
-	//   - Workers take it only when no ordinary job is left, and at most m_BackgroundWorkerLimit of them at once, so
-	//     ordinary jobs always find a worker.
-	// `counter` works as for Submit. Work that sleeps instead of computing (a file, a child process) goes through
-	// SubmitBlocking. Inline mode, a lane of capacity 0, a full lane or a call inside an IsolationScope run it here.
+	// For long work that computes, such as a shader compile, a mesh build or an upload preparation.
+	// It is for a job that takes a long time on a worker and that a frame must not wait behind.
+	//
+	// How it runs, in a FIFO lane apart from the deques:
+	//   - Wait does not run it, except a Wait on a counter that has background jobs pending.
+	//   - So a waiter of frame jobs returns as soon as they are done, instead of being held by a long job it picked up.
+	//   - A Wait on a background counter takes the oldest job of the lane, which may be another caller's.
+	//     It runs that job outside the worker limit below.
+	//   - Workers take it only when no ordinary job is left, and at most m_BackgroundWorkerLimit of them at once.
+	//     So ordinary jobs always find a worker.
+	//
+	// Usage:
+	//   - `counter` works as for Submit.
+	//   - Work that sleeps instead of computing (a file, a child process) goes through SubmitBlocking.
+	//   - Inline mode, a lane of capacity 0, a full lane or a call inside an IsolationScope run it here.
 	template <typename Function>
 	void SubmitBackground(JobSystem& system, const char* name, Counter* counter, Function function)
 	{

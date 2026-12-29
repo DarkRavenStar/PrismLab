@@ -188,11 +188,17 @@ namespace editor
 	// four-byte RGBA or BGRA format. Known after InitializeVulkanUIHost.
 	bool CanCaptureVulkanUIFrames(const VulkanUIHost& host);
 
-	// Asks for the next RenderVulkanUIFrame to be copied into its frame slot's read-back buffer, in the same command buffer
-	// that draws it (a copy after the draw, before the present transition). Call it before RenderVulkanUIFrame; one request at
-	// a time. False, with the reason logged, when frames cannot be captured or a request is still waiting.
-	// The picture is read when the slot's fence has signalled: at the slot's next use (two frames later at the latest) or at
-	// FlushVulkanUICaptures. The device is never waited for.
+	// Asks for the next RenderVulkanUIFrame to be copied into its frame slot's read-back buffer.
+	//
+	// How it works:
+	//   - The copy is in the same command buffer that draws the frame: after the draw, before the present transition.
+	//   - Call it before RenderVulkanUIFrame. One request at a time.
+	//   - False, with the reason logged, when frames cannot be captured or a request is still waiting.
+	//
+	// When the picture is read:
+	//   - When the slot's fence has signalled: at the slot's next use (two frames later at the latest).
+	//   - Or at FlushVulkanUICaptures.
+	//   - The device is never waited for.
 	bool RequestVulkanUIFrameCapture(VulkanUIHost& host, const VulkanFrameCaptureRequest& request);
 
 	// After RenderVulkanUIFrame: true when the frame took the request. A frame that was skipped (a minimised window, an out of

@@ -9,6 +9,7 @@
 //   {
 //       return false;                                 // the diagnostics of the graph say why
 //   }
+//
 // Who calls it: FrameGraph.cpp, FrameGraphBarriers.cpp, FrameGraphChecks.cpp, FrameGraphReport.cpp.
 
 #pragma once

@@ -661,11 +661,17 @@ namespace
 		std::vector<u8> m_New;
 	};
 
-	// For a patch that reaches outside the change it meets: one patch over its range and every patch of `changes` it
-	// touches, with the data as it is now on the old side. Appended as one more change, so a revert in reverse order and
-	// an apply in order both stay exact and no earlier change is written over.
-	// False when a touched patch names another field: one patch could not name what it writes, so the edit is then
-	// appended as it was recorded.
+	// For a patch that reaches outside the change it meets.
+	//
+	// How it works:
+	//   - It makes one patch over its range and every patch of `changes` it touches.
+	//     The data as it is now goes on the old side.
+	//   - That is appended as one more change.
+	//   - So a revert in reverse order and an apply in order both stay exact, and no earlier change is written over.
+	//
+	// False:
+	//   - When a touched patch names another field: one patch could not name what it writes.
+	//   - The edit is then appended as it was recorded.
 	bool WidenPatch(
 		const undo::UndoHistory& history,
 		std::span<const undo::UndoChange> changes,

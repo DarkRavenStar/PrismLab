@@ -1,17 +1,25 @@
 // Source/Render/Tests/ShowcaseEnvironmentGPUTest.cpp
 // The model showcase lit by an environment (Renderer.h SetRendererEnvironment), per backend, with the debug layers on:
 //   - the environment draws a backdrop where no instance is and lights the instances;
-//   - GPU culling with Hi-Z occlusion stays on: it keeps the same instances as without the environment, and its picture
-//     matches the CPU path's;
+//   - GPU culling with Hi-Z occlusion stays on: it keeps the same instances as without the environment,
+//     and its picture matches the CPU path's;
 //   - the packed record switch and the yaw, exposure and backdrop peak settings do what Renderer.h says;
 //   - detaching the environment gives back the picture from before it was attached, pixel for pixel;
-//   - a textured showcase (a model whose base colour is a checkerboard) draws its texture, with and without the environment:
-//     the pixels of the model are not black and show the texture's sharp cell borders, which the same model drawn with its
-//     factors only does not. That check needs the bindless tier; without it the section is reported as skipped.
-// The native Vulkan validation messages are counted here. The SDL GPU backends report through the layer's own output and
-// SDL's log, which the CTest entries fail on (Tests/CMakeLists.txt).
-// PrismLabRenderShowcaseEnvironmentGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] 0 = pass, 1 = fail, 77 =
-// skipped
+//
+//   - a textured showcase (a model whose base colour is a checkerboard) draws its texture,
+//     with and without the environment.
+//     The pixels of the model are not black and show the texture's sharp cell borders.
+//     The same model drawn with its factors only does not.
+//     That check needs the bindless tier. Without it the section is reported as skipped.
+//
+// Validation messages:
+//   - The native Vulkan validation messages are counted here.
+//   - The SDL GPU backends report through the layer's own output and SDL's log.
+//     The CTest entries fail on those (Tests/CMakeLists.txt).
+//
+// Usage:
+//   PrismLabRenderShowcaseEnvironmentGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]
+//   - Exit codes: 0 = pass, 1 = fail, 77 = skipped.
 
 #include <algorithm>
 #include <cmath>

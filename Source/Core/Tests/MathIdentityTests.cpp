@@ -1,8 +1,15 @@
 // Source/Core/Tests/MathIdentityTests.cpp
-// Mathematical identities of Math.h on random inputs, independent of any other implementation: a matrix times its inverse is
-// the identity, rotations keep lengths and angles, quaternion -> matrix -> quaternion returns the rotation, the transpose of
-// a rotation is its inverse, a projection maps the near plane to depth 0 and the far plane to depth 1, and the frustum planes
-// contain the frustum's corner points. Tolerances are absolute and chosen for 32-bit floats with values of order 1 to 100.
+// Mathematical identities of Math.h on random inputs, independent of any other implementation.
+//
+// Identities:
+//   - A matrix times its inverse is the identity.
+//   - Rotations keep lengths and angles.
+//   - quaternion -> matrix -> quaternion returns the rotation.
+//   - The transpose of a rotation is its inverse.
+//   - A projection maps the near plane to depth 0 and the far plane to depth 1.
+//   - The frustum planes contain the frustum's corner points.
+//
+// Tolerances are absolute and chosen for 32-bit floats with values of order 1 to 100.
 
 #include <cmath>
 #include <limits>

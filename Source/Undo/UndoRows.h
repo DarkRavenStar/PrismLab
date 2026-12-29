@@ -1,11 +1,17 @@
 // Source/Undo/UndoRows.h
-// Undo for a table of plain rows (a std::vector<T> of trivially copyable T): record what changed between a copy taken
-// before an edit and the rows after it, and write one side back. For row types that are not reflected (ui::NodeRow holds
-// const char* titles); reflected rows can use RecordReflectedDiff per row instead (UndoReflect.h).
-// Templates over the row type; the rows are the domain's own tables, the changes go into the undo tables.
+// Undo for a table of plain rows (a std::vector<T> of trivially copyable T).
 //
-// Rule: rows recorded as bytes may only hold pointers to static data (catalogue names, string literals): the bytes are
-// copied back as they were, so a pointer into memory the document owns would dangle after it moved.
+// How it works:
+//   - Record what changed between a copy taken before an edit and the rows after it, and write one side back.
+//   - Templates over the row type. The rows are the domain's own tables, the changes go into the undo tables.
+//
+// When to use:
+//   - For row types that are not reflected (ui::NodeRow holds const char* titles).
+//   - Reflected rows can use RecordReflectedDiff per row instead (UndoReflect.h).
+//
+// Rule: rows recorded as bytes may only hold pointers to static data (catalogue names, string literals).
+//   - The bytes are copied back as they were.
+//   - So a pointer into memory the document owns would dangle after it moved.
 //
 // USAGE (a domain whose m_Apply knows its tables by op):
 //   const std::vector<LinkRow> before = rows.m_Links;

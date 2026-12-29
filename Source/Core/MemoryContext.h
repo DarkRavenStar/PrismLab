@@ -57,11 +57,16 @@ namespace core
 	// Which thread has scopes open on one slot (debug check, MemoryContext.cpp).
 	struct ScratchSlotOwner;
 
-	// One table owned by the application, indexed by jobs::CurrentScratchSlot() (0 = main thread). Size it
-	// with jobs::ScratchSlotCount(), which counts the blocking threads too.
-	// Source/Core does not know about the job system: the caller passes the index ("slot"; m_SlotCount is the
-	// number of slots). Every thread needs a slot of its own: the arenas have no lock, and a scope rewinds like a
-	// stack.
+	// One table owned by the application, indexed by jobs::CurrentScratchSlot() (0 = main thread).
+	//
+	// Slots:
+	//   - Size it with jobs::ScratchSlotCount(), which counts the blocking threads too.
+	//   - Source/Core does not know about the job system: the caller passes the index ("slot").
+	//   - m_SlotCount is the number of slots.
+	//
+	// Threads:
+	//   - Every thread needs a slot of its own.
+	//   - The arenas have no lock, and a scope rewinds like a stack.
 	struct ScratchArenas
 	{
 		Arena* m_Arenas = nullptr; // m_SlotCount * SCRATCH_ARENAS_PER_THREAD, thread-major

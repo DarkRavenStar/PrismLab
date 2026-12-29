@@ -1,15 +1,21 @@
 // Source/Editor/VulkanPreRotation.h
-// Vulkan pre-rotation of the native Vulkan editor (the maths and its sources: PreRotation.h). When the surface reports a
-// quarter turn (an Android phone in landscape), the UI keeps its upright layout and draws straight into the swapchain
-// image, whose preTransform is the surface's currentTransform (ChooseVulkanPreTransform; a mirrored transform is left to
-// the compositor):
-//   - the vertex shaders turn every position (Source/Render/Shaders/PreRotation.hlsli): ImGui's draws through the turned pipeline
-//     made here (PreRotation.hlsl), the MSDF text and the canvas through their own pipelines;
-//   - the scissor rectangles are turned on the CPU (TurnImGuiDrawDataForSwapchain), so the GPU clips in swapchain pixels.
-// No extra pass or picture image is needed, which is what Android's guide recommends. With no turn (desktop) nothing here is
-// created and ImGui draws with the backend's own pipeline.
+// Vulkan pre-rotation of the native Vulkan editor (the maths and its sources: PreRotation.h).
 //
-// Owned by VulkanUIHost (VulkanUIHost.cpp), rebuilt with the swapchain after the device is idle.
+// When the surface reports a quarter turn (an Android phone in landscape):
+//   - The UI keeps its upright layout and draws straight into the swapchain image.
+//   - The preTransform of that image is the surface's currentTransform (ChooseVulkanPreTransform).
+//   - A mirrored transform is left to the compositor.
+//
+// What is turned:
+//   - The vertex shaders turn every position (Source/Render/Shaders/PreRotation.hlsli).
+//     ImGui's draws go through the turned pipeline made here (PreRotation.hlsl).
+//     The MSDF text and the canvas go through their own pipelines.
+//   - The scissor rectangles are turned on the CPU (TurnImGuiDrawDataForSwapchain), so the GPU clips in swapchain pixels.
+//
+// Cost and ownership:
+//   - No extra pass or picture image is needed, which is what Android's guide recommends.
+//   - With no turn (desktop) nothing here is created and ImGui draws with the backend's own pipeline.
+//   - Owned by VulkanUIHost (VulkanUIHost.cpp), rebuilt with the swapchain after the device is idle.
 
 #pragma once
 

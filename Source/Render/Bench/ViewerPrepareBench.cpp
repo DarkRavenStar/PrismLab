@@ -1,10 +1,15 @@
 // Source/Render/Bench/ViewerPrepareBench.cpp
 // Measures the viewer's warmed per-frame draw-list preparation without a GPU.
+//
 // Usage: PrismLabViewerPrepareBench [--zones]
-// --zones adds one more pass per draw count, after the timing, with zone statistics on: it prints the two profile zones of
-// BuildViewerDrawBatchesSystem as microseconds per frame, render::ViewerBatchItems (building the items) and
-// render::ViewerBatches (sort, grouping, instance writing). The zone clock counts whole microseconds, so a zone of a
-// few draws reads 0 and only the larger draw counts are meaningful. Exits with 1 when a zone is missing.
+//
+// --zones:
+//   - Adds one more pass per draw count, after the timing, with zone statistics on.
+//   - It prints the two profile zones of BuildViewerDrawBatchesSystem as microseconds per frame.
+//   - They are render::ViewerBatchItems (building the items) and render::ViewerBatches (sort, grouping, instance writing).
+//   - The zone clock counts whole microseconds.
+//     So a zone of a few draws reads 0 and only the larger draw counts are meaningful.
+//   - Exits with 1 when a zone is missing.
 
 #include <algorithm>
 #include <chrono>

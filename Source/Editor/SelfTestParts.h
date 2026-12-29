@@ -1,8 +1,12 @@
 // Source/Editor/SelfTestParts.h
-// What the .cpp files of the self test share and nothing outside them needs: the context of a case, the case row, the
-// helpers that script input, and the case functions the table names. The public interface is SelfTest.h.
-// Who calls it: SelfTest.cpp, SelfTestInput.cpp, SelfTestCanvas.cpp, SelfTestSelection.cpp, SelfTestInspector.cpp,
-// SelfTestOutliner.cpp, SelfTestCommands.cpp.
+// What the .cpp files of the self test share and nothing outside them needs.
+//
+//   - Contents: the context of a case, the case row, the helpers that script input, and the case functions the table names.
+//   - The public interface is SelfTest.h.
+//
+// Who calls it:
+//   - SelfTest.cpp, SelfTestInput.cpp, SelfTestCanvas.cpp.
+//   - SelfTestSelection.cpp, SelfTestInspector.cpp, SelfTestOutliner.cpp, SelfTestCommands.cpp.
 
 #pragma once
 

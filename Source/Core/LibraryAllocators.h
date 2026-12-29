@@ -1,7 +1,12 @@
 // Source/Core/LibraryAllocators.h
-// Adaptors that let third-party libraries allocate from one of our Allocators through their callbacks. Most library
-// callbacks free without a size, so these keep a 16-byte header before each block (AllocateUnsized and friends);
-// our own code passes sizes and never needs it.
+// Adaptors that let third-party libraries allocate from one of our Allocators through their callbacks.
+//
+// Memory:
+//   - Most library callbacks free without a size, so these keep a 16-byte header before each block.
+//     See AllocateUnsized and friends.
+//   - Our own code passes sizes and never needs it.
+//   - The adaptor (and the allocator behind it) must outlive every block the library still holds.
+//
 // USAGE (the library's callbacks receive &adaptor as their user pointer):
 //   core::LibraryAllocator adaptor{ .m_Allocator = core::HeapAllocator() };   // must be thread-safe if the library
 //                                                                              // allocates from several threads
@@ -9,11 +14,13 @@
 //   ImGui::SetAllocatorFunctions(core::ImGuiAllocate, core::ImGuiFree, &adaptor);
 //   stream.zalloc = core::MinizAllocate;  stream.zfree = core::MinizFree;  stream.opaque = &adaptor;
 //   Vulkan / VMA: Core/VulkanAllocationCallbacks.h (header-only, needs the Vulkan headers).
-// stb_truetype takes the adaptor in stbtt_fontinfo::userdata (STBTT_malloc(size, user) -> CallbackMalloc(user, size)); stb_image has only
-// compile-time macros, so Source/Render/ImageDecode.cpp points a thread-local at the adaptor around each decode.
-// Libraries without runtime allocation callbacks (libktx, basis_universal, astcenc, SDL's global
-// SDL_SetMemoryFunctions) cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
-// The adaptor (and the allocator behind it) must outlive every block the library still holds.
+//
+// Other libraries:
+//   - stb_truetype takes the adaptor in stbtt_fontinfo::userdata (STBTT_malloc(size, user) -> CallbackMalloc(user, size)).
+//   - stb_image has only compile-time macros, so Source/Render/ImageDecode.cpp points a thread-local at the adaptor around
+//     each decode.
+//   - libktx, basis_universal, astcenc and SDL's global SDL_SetMemoryFunctions have no runtime allocation callbacks.
+//     They cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
 
 #pragma once
 

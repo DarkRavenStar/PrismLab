@@ -45,11 +45,17 @@ namespace render
 	// occlusion and emission, solid and single-sided.
 	std::vector<std::string> FindShowcaseLosses(const ModelAsset& model);
 
-	// Fills `scene` (meshes, materials, instances, camera) with copies of `models`: copy k uses model k % models.size(), the
-	// position and yaw of the k-th stress instance, and tint variant (stress material index % desc.m_MaterialVariantCount) of its
-	// model's materials. Each model is scaled to about one unit and centred first. Returns false when `models` is empty or a pool
-	// (meshes, materials) is full. With `textures` the materials carry texture numbers (see ShowcaseTextures), without it
-	// they carry factors only.
+	// Fills `scene` (meshes, materials, instances, camera) with copies of `models`.
+	//
+	// Copy k:
+	//   - Uses model k % models.size().
+	//   - Takes the position and yaw of the k-th stress instance.
+	//   - Takes tint variant (stress material index % desc.m_MaterialVariantCount) of its model's materials.
+	//
+	// Details:
+	//   - Each model is scaled to about one unit and centred first.
+	//   - Returns false when `models` is empty or a pool (meshes, materials) is full.
+	//   - With `textures` the materials carry texture numbers (see ShowcaseTextures), without it they carry factors only.
 	bool CreateModelShowcase
 	(
 		StressScene& scene,

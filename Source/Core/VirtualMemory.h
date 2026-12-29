@@ -1,7 +1,10 @@
 // Source/Core/VirtualMemory.h
-// Reserve address space, then commit pages on demand (VirtualAlloc on Windows, mmap + mprotect elsewhere), and map
-// memory with guard pages. VirtualMemory.cpp is the only place that asks the system for anonymous memory: arenas,
-// PageAllocator, fiber stacks and platform::ReserveAddressSpace all go through these calls.
+// Reserve address space, then commit pages on demand, and map memory with guard pages.
+//
+//   - It uses VirtualAlloc on Windows, mmap + mprotect elsewhere.
+//   - VirtualMemory.cpp is the only place that asks the system for anonymous memory.
+//   - Arenas, PageAllocator, fiber stacks and platform::ReserveAddressSpace all go through these calls.
+//
 // USAGE:
 //   void* base = core::ReserveVirtualMemory(1ull << 30);        // 1 GiB of address space, no physical memory yet
 //   if (base == nullptr || !core::CommitVirtualMemory(base, 64 * 1024)) { /* refused */ }  // first 64 KiB, zeroed

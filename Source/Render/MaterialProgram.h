@@ -154,11 +154,17 @@ namespace render
 		u64 m_Version = 0; // the last version submitted; 0 = none yet
 	};
 
-	// `hlsl` may include the swatch entry (EmitHLSL default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
-	// do yet. `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot. Returns the program state.
-	// A submit that left the program failed leaves the version unseen (the next call submits it again), except on a device that
-	// takes no generated shader: that one fails every time, so its version counts as seen. `allocator` packs the parameter
-	// block.
+	// Returns the program state.
+	//
+	// Arguments:
+	//   - `hlsl` may include the swatch entry (EmitHLSL default); the wrapper names do not clash with it.
+	//     Empty `hlsl` = nothing to do yet.
+	//   - `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot.
+	//   - `allocator` packs the parameter block.
+	//
+	// Failures:
+	//   - A submit that left the program failed leaves the version unseen (the next call submits it again).
+	//   - The exception is a device that takes no generated shader: that one fails every time, so its version counts as seen.
 	MaterialProgramState SyncMaterial
 	(
 		MaterialProgram& program,

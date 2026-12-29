@@ -1,8 +1,12 @@
 // Source/Render/Tests/GPULayoutTests.cpp
-// The GPU record structs (RenderTables.h, Device.h) are tagged for metagen: the generated file static_asserts every member offset
-// and the size against the HLSL layout, the type table carries the HLSL text (attribute HlslSource), and the build writes every
-// such text to GpuStructs.generated.hlsli, which the shaders include. This test checks the tags exist and that no shader declares a hand
-// copy (host-free: no GPU, only the shader source files).
+// The GPU record structs (RenderTables.h, Device.h) are tagged for metagen.
+//
+// What metagen and the build make of a tag:
+//   - The generated file static_asserts every member offset and the size against the HLSL layout.
+//   - The type table carries the HLSL text (attribute HlslSource).
+//   - The build writes every such text to GpuStructs.generated.hlsli, which the shaders include.
+//
+// This test checks the tags exist and that no shader declares a hand copy (host-free: no GPU, only the shader source files).
 
 #include <algorithm>
 #include <cctype>

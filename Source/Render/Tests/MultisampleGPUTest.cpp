@@ -1,13 +1,16 @@
 // Source/Render/Tests/MultisampleGPUTest.cpp
 // Multisample anti-aliasing (MSAA) on a device, per backend:
 //   - the device reports its attachment sample counts, one sample always among them;
-//   - a 4-sample colour cleared and resolved into a single-sample texture, no shader: every resolved pixel holds the clear
-//     colour (Vulkan's resolve attachment, SDL GPU's STOREOP_RESOLVE), and the samples themselves are never read back;
-//   - the material preview through the renderer at one sample and at 4: with a transparent background and an opaque sphere,
-//     only the 4-sample picture has edge pixels between the two (partly covered pixels averaged by the resolve), and both
-//     pictures agree everywhere else.
-// Exit code 77 (skip) without a device or without shader blobs where the build may lack them; a device without 4 samples
-// skips the sections that need them.
+//   - a 4-sample colour is cleared and resolved into a single-sample texture, with no shader.
+//     Every resolved pixel holds the clear colour (Vulkan's resolve attachment, SDL GPU's STOREOP_RESOLVE).
+//     The samples themselves are never read back.
+//   - the material preview through the renderer at one sample and at 4, with a transparent background and an opaque sphere.
+//     Only the 4-sample picture has edge pixels between the two (partly covered pixels averaged by the resolve).
+//     Both pictures agree everywhere else.
+//
+// Skips:
+//   - Exit code 77 (skip) without a device or without shader blobs where the build may lack them.
+//   - A device without 4 samples skips the sections that need them.
 
 #include <cstdio>
 #include <cstdlib>

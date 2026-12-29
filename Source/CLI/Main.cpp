@@ -1,5 +1,6 @@
 // Source/CLI/Main.cpp
 // PrismLab command line tool (headless).
+//
 // USAGE:
 //   PrismLabCLI --version
 //   PrismLabCLI --import-mtlx <in.mtlx> [--material <name>] [--export-mtlx <out.mtlx>] [--hlsl <out.hlsl>]
@@ -8,6 +9,7 @@
 //       The conversion is written even when the material does not compile (the exit code is then 1).
 //   PrismLabCLI --export-mtlx <out.mtlx> [--sample copper]
 //       Writes the built-in sample material as MaterialX.
+//
 // Exit code: 0 success, 1 the operation failed (messages on stderr), 2 usage error.
 
 #include <cstdio>

@@ -29,11 +29,17 @@ if(PRISMLAB_ENABLE_GLSLANG)
     target_compile_definitions(prismlab_material PRIVATE PRISMLAB_HAS_GLSLANG)
 endif()
 
-# MaterialX (Apache-2.0, ThirdParty/materialx; Docs/THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
-# pugixml it carries, read and write .mtlx files. Third-party code, compiled without our warning flags, as a static
-# library (MATERIALX_BUILD_SHARED_LIBS stays undefined, so its export macros are empty). Generated.h is configured here
-# the way the upstream CMakeLists does it (version and the versioned namespace).
-# The library reports errors by throwing; only MaterialXDocument.cpp calls it, and catches everything (MaterialXDocument.h).
+# MaterialX (Apache-2.0, ThirdParty/materialx; Docs/THIRD_PARTY_NOTICES.md).
+#
+# What is built:
+#   - MaterialXCore and MaterialXFormat with the pugixml it carries. They read and write .mtlx files.
+#   - Third-party code, compiled without our warning flags, as a static library.
+#   - MATERIALX_BUILD_SHARED_LIBS stays undefined, so its export macros are empty.
+#   - Generated.h is configured here the way the upstream CMakeLists does it (version and the versioned namespace).
+#
+# Errors:
+#   - The library reports errors by throwing.
+#   - Only MaterialXDocument.cpp calls it, and catches everything (MaterialXDocument.h).
 set(PRISMLAB_MATERIALX_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/materialx/source)
 include(${CMAKE_SOURCE_DIR}/Cmake/MaterialXVersion.cmake)
 string(REPLACE "." ";" PRISMLAB_MATERIALX_VERSION_PARTS "${PRISMLAB_MATERIALX_VERSION}")

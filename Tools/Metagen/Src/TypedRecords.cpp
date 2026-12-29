@@ -1,7 +1,11 @@
 // Tools/Metagen/Src/TypedRecords.cpp
-// Typed record tables: a `@schema <kind> { ... }` record in a .meta file turns every `@<kind> Name { ... }` record of the same
-// file into one row of a C++ struct (designated initializers), so no program parses the records as strings at start-up.
+// Typed record tables: a `@schema <kind> { ... }` record in a .meta file describes the C++ rows of that file's records.
 //
+// How it works:
+//   - Every `@<kind> Name { ... }` record of the same file becomes one row of a C++ struct (designated initializers).
+//   - So no program parses the records as strings at start-up.
+//
+// Schema example:
 //   @schema node {
 //       header: "Material/NodeRecord.h",            // included by the generated file
 //       row: material::NodeRecord,                  // the row struct; needs m_Name, m_SourceFile, m_Line
@@ -18,8 +22,11 @@
 //   sockets  [name: type = default, ...]         -> span of RowType{ .m_Name, .m_Type = TypeQ::UPPER, .m_DefaultValue | .m_DefaultAttribute }
 //            (parameters: row type, type enum, attribute enum; a default is a number or `attr.<name>`)
 //   names    [name: word, ...]                   -> span of RowType{ .m_Name, .m_Text }   (parameter: row type)
-// The members appear in the row struct in the schema's order (designated initializers must). A key that is not in the schema,
-// a key written twice or a value of the wrong shape is a metagen error at the record's line.
+//
+// Members and errors:
+//   - The members appear in the row struct in the schema's order (designated initializers must).
+//   - A key that is not in the schema is a metagen error at the record's line.
+//   - So is a key written twice, or a value of the wrong shape.
 #include <algorithm>
 #include <cstdlib>
 

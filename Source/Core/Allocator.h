@@ -5,10 +5,16 @@
 //   u32* rows = core::AllocateArray<u32>(scratch, count);                     // value-initialised, nullptr when out of memory
 //   core::FreeArray(scratch, rows, count);                                    // sized free: allocators need no headers
 //   Node* node = core::Create<Node>(persistent, Node{ .m_Id = 3 });  core::Destroy(persistent, node);
-// IMPLEMENTATIONS: HeapAllocator, CrtHeapAllocator, PageAllocator (here); ArenaAllocator (Arena.h); StackFrontAllocator and
-//   StackBackAllocator (StackAllocator.h); BlockPoolAllocator (BlockPool.h); TrackingAllocator (TrackingAllocator.h);
-//   frame and per-thread scratch allocators (MemoryContext.h).
-// Allocators are not thread-safe unless their header says so; every thread uses its own (see ScratchArenas).
+//
+// IMPLEMENTATIONS:
+//   - HeapAllocator, CrtHeapAllocator, PageAllocator (here).
+//   - ArenaAllocator (Arena.h).
+//   - StackFrontAllocator and StackBackAllocator (StackAllocator.h).
+//   - BlockPoolAllocator (BlockPool.h).
+//   - TrackingAllocator (TrackingAllocator.h).
+//   - Frame and per-thread scratch allocators (MemoryContext.h).
+//
+// Threads: allocators are not thread-safe unless their header says so. Every thread uses its own (see ScratchArenas).
 
 #pragma once
 

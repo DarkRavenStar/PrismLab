@@ -1,8 +1,12 @@
 // Source/Render/Tests/OcclusionTests.cpp
-// Host-free tests of the Hi-Z maths (Occlusion.h): pyramid level sizes, the pyramid itself on sizes that are not powers of two,
-// the projection of a bounding sphere to a pixel rectangle and its nearest depth, the level choice, and the property the GPU
-// kernels rely on: a sphere reported as hidden lies behind every depth pixel under its rectangle
-// (never culls a visible sphere).
+// Host-free tests of the Hi-Z maths (Occlusion.h).
+//
+// Covered:
+//   - Pyramid level sizes, and the pyramid itself on sizes that are not powers of two.
+//   - The projection of a bounding sphere to a pixel rectangle and its nearest depth.
+//   - The level choice.
+//   - The property the GPU kernels rely on: a sphere reported as hidden lies behind every depth pixel under its rectangle.
+//     So it never culls a visible sphere.
 
 #include <algorithm>
 #include <cmath>

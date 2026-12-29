@@ -1,16 +1,22 @@
 // Source/Material/Bench/ShaderBlobCopyBench.cpp
-// Not a CTest test: what handing a shader result to a caller costs as a copy and as a shared blob. QueryShader and the
-// cache hit path copy a material::ShaderResult, whose m_Blob is a std::vector<u8> of DXIL or SPIR-V; the comparison is a
-// std::shared_ptr<const std::vector<u8>> that every reader shares. Per blob size (4 KiB, 64 KiB, 512 KiB) this prints the
-// nanoseconds per operation of:
+// Not a CTest test: what handing a shader result to a caller costs as a copy and as a shared blob.
+//
+// What is compared:
+//   - QueryShader and the cache hit path copy a material::ShaderResult, whose m_Blob is a std::vector<u8> of DXIL or SPIR-V.
+//   - The comparison is a std::shared_ptr<const std::vector<u8>> that every reader shares.
+//
+// Per blob size (4 KiB, 64 KiB, 512 KiB) this prints the nanoseconds per operation of:
 //   copy assign         `out = source` into one ShaderResult reused across iterations, as QueryShader does into its `out`
 //                       (the bytes are copied into the capacity `out` already holds; a first assignment also allocates)
 //   copy construct      `ShaderResult copy = source` into a new ShaderResult (allocation, copy of the bytes, copy of the error)
 //   share handout       copy constructing a result that holds the blob as a shared_ptr (one atomic increment)
 //   publish by move     building the shared blob by moving the compiled vector in (one small allocation)
 //   publish by copy     building the shared blob from a copy of the vector, when the compiled bytes must stay in place
-// All numbers are with a warm cache: the source blob was just touched, so large copies are not slowed by memory. A cold copy
-// is slower, so the warm copy numbers understate what sharing saves.
+//
+// Cache:
+//   - All numbers are with a warm cache: the source blob was just touched, so large copies are not slowed by memory.
+//   - A cold copy is slower, so the warm copy numbers understate what sharing saves.
+//
 // USAGE: PrismLabMaterialBlobCopyBench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 
 #include <algorithm>

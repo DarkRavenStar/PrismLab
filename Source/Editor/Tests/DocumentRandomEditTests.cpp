@@ -1,8 +1,13 @@
 // Source/Editor/Tests/DocumentRandomEditTests.cpp
-// Random edits of a material document, each checked against a model: the text of the document in every state of its undo
-// tree. Undo, redo and jumps must bring back exactly the text a state had, an edit that changes something must make a
-// step (or continue the drag before it), a document that reads as unmodified must equal what was saved, and every state
-// must save and load. The seeds are fixed; PRISMLAB_RANDOM_EDIT_SEEDS=<count> runs more of them.
+// Random edits of a material document, each checked against a model: the text of the document in every state of its undo tree.
+//
+// What must hold:
+//   - Undo, redo and jumps must bring back exactly the text a state had.
+//   - An edit that changes something must make a step (or continue the drag before it).
+//   - A document that reads as unmodified must equal what was saved.
+//   - Every state must save and load.
+//
+// Seeds: they are fixed; PRISMLAB_RANDOM_EDIT_SEEDS=<count> runs more of them.
 
 #include <algorithm>
 #include <chrono>

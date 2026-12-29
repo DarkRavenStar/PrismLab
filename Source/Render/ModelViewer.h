@@ -367,11 +367,17 @@ namespace render
 	// out of memory: no array then changes its count. Makes no device call (ViewerSetModel runs it; exposed for tests).
 	bool ReserveModelRecords(ModelViewer& viewer, const ModelAsset& model);
 
-	// Appends every primitive's indices and simplified levels to `indices`, fills each primitive's slice in
-	// `primitiveSlices` (one per primitive; `baseVertices` gives each primitive's first vertex) and appends the LOD ranges
-	// to the viewer. Sets `largestVertexCount`. False when the allocator of `indices` is out of memory, with nothing
-	// appended. Needs the viewer's LOD arrays reserved first (ReserveModelRecords). Makes no device call (ViewerSetModel
-	// runs it; exposed for tests).
+	// Appends every primitive's indices and simplified levels to `indices`.
+	//
+	// Outputs:
+	//   - Fills each primitive's slice in `primitiveSlices` (one per primitive).
+	//   - `baseVertices` gives each primitive's first vertex.
+	//   - Appends the LOD ranges to the viewer and sets `largestVertexCount`.
+	//
+	// Errors and needs:
+	//   - False when the allocator of `indices` is out of memory, with nothing appended.
+	//   - Needs the viewer's LOD arrays reserved first (ReserveModelRecords).
+	//   - Makes no device call (ViewerSetModel runs it; exposed for tests).
 	bool BuildModelIndices
 	(
 		ModelViewer& viewer,
@@ -392,10 +398,16 @@ namespace render
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIBL& ibl);
 
 	// ---- material graph: replaces the model's own materials with a compiled graph (Source/Material), lit by the environment.
-	// `materialHlsl` is material::EmitHLSL text (swatch entry or not), `params` one value per slot, `parameterPlaces` where
-	// the text reads each (material::PlaceParameters). The compile runs on the
-	// service's threads; the previous pipeline (or the model's own materials) keeps drawing until the new one is ready. Needs the
-	// shader directory of CreateModelViewer to contain PBRLighting.hlsli (CompileShaders.py copies it there).
+	//
+	// Inputs:
+	//   - `materialHlsl` is material::EmitHLSL text (swatch entry or not).
+	//   - `params` is one value per slot.
+	//   - `parameterPlaces` is where the text reads each (material::PlaceParameters).
+	//
+	// Compile:
+	//   - It runs on the service's threads.
+	//   - The previous pipeline (or the model's own materials) keeps drawing until the new one is ready.
+	//   - Needs the shader directory of CreateModelViewer to contain PBRLighting.hlsli (CompileShaders.py copies it there).
 	void ViewerSetGraphMaterial
 	(
 		ModelViewer& viewer,
@@ -471,24 +483,35 @@ namespace render
 	// Draws one frame; `pixels` (optional) receives the RGBA8 picture.
 	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels);
 
-	// A number over everything the picture of ViewerRender(viewer, view) depends on: while it is unchanged, another render
-	// gives the same picture, so a caller that kept the last one need not render. It reads the viewer, allocates nothing
-	// and makes no device call. The inputs, and where each one is in the number:
-	//   * picture size                                   m_Width, m_Height
-	//   * camera orbit, environment rotation, field of view, exposure                          every ViewerCamera field
-	//   * model: geometry, images, materials, samplers, levels of detail                          m_ContentRevision
-	//   * instance transforms and visibility (the editor's scene)                                 m_ContentRevision
-	//   * environment: specular cube, BRDF table, irradiance, mip count                           m_ContentRevision, handles
-	//   * bloom settings                                                                          their values
-	//   * level-of-detail switch and error tolerance, bounding sphere (camera fit and shadow fit) their values
-	//   * lights: the packed rows the shader reads, which also name the shadow caster and its direction (not the light
-	//     handles: lights removed and added again with the same values leave the picture as it is)
-	//   * shadow settings and the shadow map (a new resolution is a new texture)                  their values, handle
-	//   * material graph: in use or not, the pipelines built from the newest compiled shader, its parameter block, its
-	//     textures                                       the flag, blob hash and handles, the values, m_ContentRevision
-	//   * the colour target and default textures (a new device or viewer)                         handles
-	// Nothing in the shaders depends on time, and the model and its textures are uploaded in full before their call
-	// returns. A compile that finished is in the number only after ViewerPollGraphMaterial built its pipelines, so poll
-	// first. Whatever the caller copies the picture to (a window texture the system can lose) is its own to track.
+	// A number over everything the picture of ViewerRender(viewer, view) depends on.
+	//
+	// Use:
+	//   - While it is unchanged, another render gives the same picture, so a caller that kept the last one need not render.
+	//   - It reads the viewer, allocates nothing and makes no device call.
+	//
+	// The inputs, and where each one is in the number:
+	//   - picture size: m_Width, m_Height
+	//   - camera orbit, environment rotation, field of view, exposure: every ViewerCamera field
+	//   - model (geometry, images, materials, samplers, levels of detail): m_ContentRevision
+	//   - instance transforms and visibility (the editor's scene): m_ContentRevision
+	//   - environment (specular cube, BRDF table, irradiance, mip count): m_ContentRevision, handles
+	//   - bloom settings: their values
+	//   - level-of-detail switch and error tolerance, bounding sphere (camera fit and shadow fit): their values
+	//
+	// Lights, shadows, materials and targets:
+	//   - lights: the packed rows the shader reads, which also name the shadow caster and its direction
+	//     It is not the light handles: lights removed and added again with the same values leave the picture as it is.
+	//   - shadow settings and the shadow map (a new resolution is a new texture): their values, handle
+	//   - material graph (in use or not, the pipelines of the newest compiled shader, its parameter block, its textures):
+	//     the flag, blob hash and handles, the values, m_ContentRevision
+	//   - the colour target and default textures (a new device or viewer): handles
+	//
+	// Why that is enough:
+	//   - Nothing in the shaders depends on time.
+	//   - The model and its textures are uploaded in full before their call returns.
+	//
+	// The caller's part:
+	//   - A compile that finished is in the number only after ViewerPollGraphMaterial built its pipelines, so poll first.
+	//   - Whatever the caller copies the picture to (a window texture the system can lose) is its own to track.
 	u64 HashViewerPicture(const ModelViewer& viewer, const ViewerCamera& view);
 } // namespace render

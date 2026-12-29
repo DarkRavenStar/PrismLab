@@ -1,10 +1,13 @@
 // Source/Core/TrackingAllocator.cpp
 // Tracking wrapper: header + guards around each block, an intrusive live list, counters.
+//
 // Block layout from the parent (alignment A = max(requested, 16)):
 //   [padding][front guard][TrackingHeader][user bytes ... size][back guard]
 //   ^ raw                                 ^ returned pointer (aligned to A)
-// The prefix (padding + guard + header) is AlignUp(sizeof(TrackingHeader) + guard, A), so Free can find the raw
-// pointer again from the sized-free arguments alone.
+//
+// Free:
+//   - The prefix (padding + guard + header) is AlignUp(sizeof(TrackingHeader) + guard, A).
+//   - So Free can find the raw pointer again from the sized-free arguments alone.
 
 #include "Core/TrackingAllocator.h"
 

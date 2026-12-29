@@ -1,17 +1,28 @@
 // Source/Profile/Profile.h
 // PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT: the profiler API of the engine and the app.
 //
-// Two receivers sit behind the macros:
-//   - Tracy (https://github.com/wolfpld/tracy, vendored in ThirdParty/tracy), the profiler you look at: a timeline of
-//     every thread, frames, plots, live or saved to a .tracy file. Built in by default (CMake ENGINE_PROFILER=tracy),
-//     idle until StartProfiler(), and even then it records only while a Tracy viewer or tracy-capture is connected.
-//   - Zone statistics, our own small recorder for what Tracy cannot do inside the process: a per-name duration table
-//     (count, total, min, median, p99, max) that a test or a benchmark reads back with SummarizeZones, with no viewer,
-//     no second process and no network socket. Off until BeginZoneStatistics().
-// Zones and plots are also forwarded to the system tracer through platform::Trace* (ATrace on Android, HiTrace on
-// OpenHarmony/HarmonyOS, PIX on Windows when enabled); on desktop without PIX those calls are empty inline functions.
-// ENGINE_PROFILER=native builds no Tracy (the system tracer and the statistics remain; default on OpenHarmony/HarmonyOS).
-// ENGINE_PROFILER=off defines PROFILE_DISABLE: every macro compiles to nothing and Tracy is not built.
+// Two receivers sit behind the macros.
+//
+// Tracy, the profiler you look at:
+//   - From https://github.com/wolfpld/tracy, vendored in ThirdParty/tracy.
+//   - A timeline of every thread, frames, plots, live or saved to a .tracy file.
+//   - Built in by default (CMake ENGINE_PROFILER=tracy) and idle until StartProfiler().
+//   - Even then it records only while a Tracy viewer or tracy-capture is connected.
+//
+// Zone statistics, our own small recorder for what Tracy cannot do inside the process:
+//   - A per-name duration table: count, total, min, median, p99, max.
+//   - A test or a benchmark reads it back with SummarizeZones, with no viewer, no second process and no network socket.
+//   - Off until BeginZoneStatistics().
+//
+// System tracer:
+//   - Zones and plots are also forwarded to it through platform::Trace*.
+//   - That is ATrace on Android, HiTrace on OpenHarmony/HarmonyOS and PIX on Windows when enabled.
+//   - On desktop without PIX those calls are empty inline functions.
+//
+// Build options:
+//   - ENGINE_PROFILER=native builds no Tracy. The system tracer and the statistics remain.
+//     It is the default on OpenHarmony/HarmonyOS.
+//   - ENGINE_PROFILER=off defines PROFILE_DISABLE: every macro compiles to nothing and Tracy is not built.
 
 #pragma once
 

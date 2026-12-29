@@ -1,8 +1,11 @@
 // Source/Material/Tests/MaterialTests.cpp
-// Material compiler tests: catalogue from the .meta records, lowering, optimiser, interpreter against hand-computed
-// values, malformed graphs, golden IR / HLSL dumps (Tests/Golden; set MATERIAL_UPDATE_GOLDEN=1 to rewrite them and
-// review the diff), and DXC compiles through the shader service (without DXC: a failure when PRISMLAB_REQUIRE_DXC is
-// defined, else a skip).
+// Material compiler tests.
+//
+// What they cover:
+//   - Catalogue from the .meta records, lowering, optimiser, interpreter against hand-computed values, malformed graphs.
+//   - Golden IR / HLSL dumps in Tests/Golden. Set MATERIAL_UPDATE_GOLDEN=1 to rewrite them and review the diff.
+//   - DXC compiles through the shader service.
+//     Without DXC: a failure when PRISMLAB_REQUIRE_DXC is defined, else a skip.
 
 #include <algorithm>
 #include <chrono>

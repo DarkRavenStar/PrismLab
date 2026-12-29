@@ -1,8 +1,14 @@
 // Source/Editor/WorkspaceParts.h
-// What the .cpp files of the workspace share and nothing outside them needs: the commands, sizes and small drawing helpers,
-// and the functions one of these files calls in another. The public interface is Workspace.h.
-// Who calls it: Workspace.cpp, WorkspaceMenus.cpp, NodeLibraryPanel.cpp, InspectorPanel.cpp, ViewportPanel.cpp, GraphPanel.cpp,
-// NodeSearch.cpp, CommandPalette.cpp, TourOverlay.cpp, DocumentQuestions.cpp.
+// What the .cpp files of the workspace share and nothing outside them needs.
+//
+// What is in it:
+//   - The commands, sizes and small drawing helpers.
+//   - The functions one of these files calls in another.
+//   - The public interface is Workspace.h.
+//
+// Who calls it:
+//   - Workspace.cpp, WorkspaceMenus.cpp, NodeLibraryPanel.cpp, InspectorPanel.cpp, ViewportPanel.cpp.
+//   - GraphPanel.cpp, NodeSearch.cpp, CommandPalette.cpp, TourOverlay.cpp, DocumentQuestions.cpp.
 
 #pragma once
 

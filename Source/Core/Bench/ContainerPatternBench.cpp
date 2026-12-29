@@ -1,15 +1,25 @@
 // Source/Core/Bench/ContainerPatternBench.cpp
-// Not a CTest test: the container patterns the frame paths of Source/ use, std containers against the engine's own, measured in
-// one program so the allocator and the layout are the only differences. Shows whether the passed-down allocator or our
-// container is faster in each pattern, and by how much. Run the Release build: EngineCoreContainerPatternBench.
-//   1. Temporary rows (a local vector filled once and dropped, which is most of the local container declarations
-//      in Render, Scene, Graph, UI, Undo and Reflect): std::vector with and without reserve, core::Array on the CRT heap, on
-//      mimalloc, on an arena that is reset each iteration (with and without Reserve), and core::StdVector on the arena.
+// Not a CTest test: compares the container patterns of the frame paths of Source/, std containers against the engine's own.
+//
+// Purpose:
+//   - All are measured in one program, so the allocator and the layout are the only differences.
+//   - Shows whether the passed-down allocator or our container is faster in each pattern, and by how much.
+//   - Run the Release build: EngineCoreContainerPatternBench.
+//
+// Patterns:
+//   1. Temporary rows: a local vector filled once and dropped.
+//      That is most of the local container declarations in Render, Scene, Graph, UI, Undo and Reflect.
+//      Compared: std::vector with and without reserve, core::Array on the CRT heap, on mimalloc, core::StdVector on the arena.
+//      Also core::Array on an arena that is reset each iteration (with and without Reserve).
 //   2. A persistent vector refilled every frame: std::vector against core::Array, both keeping their capacity.
 //   3. Lists of lists (children, adjacency): std::vector<std::vector<u32>> against one offsets array and one flat array.
+//
 //   4. Key lookups: std::map, std::unordered_map, core::FlatMap, and a sorted vector with binary search, for insert, hit, miss.
 //   5. Short text: std::string against a stack buffer, for a 12 and a 40 character label.
-// Every number is nanoseconds per element or operation, the median of SAMPLE_COUNT samples after one warm-up sample.
+//
+// Numbers:
+//   - Every number is nanoseconds per element or operation.
+//   - It is the median of SAMPLE_COUNT samples after one warm-up sample.
 
 #include <algorithm>
 #include <chrono>

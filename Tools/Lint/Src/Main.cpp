@@ -1,8 +1,10 @@
 // Tools/Lint/Src/Main.cpp
 // PrismLabLint: the C++ engine of the rules of Tools/LintRules.toml (see Docs/Lint/README.md).
+//
 // Usage: PrismLabLint [--root <repo>] [--config <LintRules.toml>] [--only a,b] [--file <paths...> | --staged | --changed]
 //                      [--update-baseline | --init-baseline | --function-baseline] [--threads N] [--benchmark] [--no-cache]
 //                      [--all-matches] [--protocol N] [--version] [--source-hash] [--dump]
+//
 // Exit codes: 0 every rule passed, 1 a rule failed, 2 a configuration or usage error.
 
 #include <algorithm>

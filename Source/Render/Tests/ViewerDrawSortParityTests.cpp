@@ -1,12 +1,14 @@
 // Source/Render/Tests/ViewerDrawSortParityTests.cpp
-// The viewer's radix sorts give exactly the order of a comparison sort:
-//   * SortFrontToBack / SortBackToFront against std::stable_sort by squared distance, with ties, zero, infinite and denormal
-//     distances, on both sides of the insertion-sort cut-over;
-//   * the NaN policy: every NaN distance (either sign, any payload) ties beyond +infinity, last nearest first and first
-//     farthest first, in list order;
-//   * BuildViewerDrawBatchesSystem's shadow and opaque batches against a reference that sorts the batch items with std::sort
-//     by (pipeline variant or masked bit, material, first index, index count, base vertex, list position), for keys that pack
-//     into 64 bits, into 128 bits, and that do not pack at all.
+// The viewer's radix sorts give exactly the order of a comparison sort.
+//
+// Checked:
+//   - SortFrontToBack / SortBackToFront against std::stable_sort by squared distance.
+//     With ties, zero, infinite and denormal distances, on both sides of the insertion-sort cut-over.
+//   - The NaN policy: every NaN distance (either sign, any payload) ties beyond +infinity.
+//     NaNs are last nearest first and first farthest first, in list order.
+//   - BuildViewerDrawBatchesSystem's shadow and opaque batches against a reference that sorts the batch items with std::sort.
+//     The sort key is (pipeline variant or masked bit, material, first index, index count, base vertex, list position).
+//     Covered: keys that pack into 64 bits, into 128 bits, and that do not pack at all.
 
 #include <algorithm>
 #include <bit>

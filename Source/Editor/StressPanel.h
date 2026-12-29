@@ -1,8 +1,14 @@
 // Source/Editor/StressPanel.h
-// "Renderer Stress" dock panel: the renderer's stress scene (many instances on a lattice, orbiting camera) culled live on
-// the CPU (render::PrepareDrawStreamSystem): the stats overlay shows instances, visible, draws and the CPU split
-// (cull / sort / stream), a short history plots the CPU time, and a top-down view of the lattice marks the instances the
-// camera sees. Nothing here needs a GPU; the panel only works while its tab is visible.
+// "Renderer Stress" dock panel: the renderer's stress scene culled live on the CPU (render::PrepareDrawStreamSystem).
+//
+// The scene: many instances on a lattice, orbiting camera.
+//
+// It shows:
+//   - A stats overlay: instances, visible, draws and the CPU split (cull / sort / stream).
+//   - A short history that plots the CPU time.
+//   - A top-down view of the lattice that marks the instances the camera sees.
+//
+// Nothing here needs a GPU. The panel only works while its tab is visible.
 
 #pragma once
 

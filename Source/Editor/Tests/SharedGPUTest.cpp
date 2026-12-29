@@ -1,22 +1,32 @@
 // Source/Editor/Tests/SharedGPUTest.cpp
-// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGPU, off screen. The test cases:
-//   SharedDeviceDrawsTheSamePicturesAsDevicesOfTheirOwn: updating all three frame by frame creates one GPU device, counted from
-//     the renderer's own device log lines, and each picture is byte-equal to the one the panel draws on a device to itself;
-//   AFailedDeviceCreationLeavesEveryPanelOnItsFallback: the renderer really fails to create the device (an unknown backend
-//     name), and every panel keeps its fallback and none tries again;
-//   StressPictureFollowsTheAreaItIsShownAt: the stress picture follows the size it is shown at (a 1280 x 720 area, then a
-//     4K one) once that size settles;
-//   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer;
-//   TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn;
-//   AModelLoadedInsideTheFrameUsesTheTextureCache: that load takes the fastest preset, writes the cache folder and
-//     reads it back;
-//   TheParticlesAndTheBloomControlsChangeTheirPictures: the panels' particle and bloom choices reach their pictures;
-//   AModelLoadedInsideTheFrameEncodesItsTexturesOnTheWorkers: a model loaded with no background load (tours, demos,
-//     captures) gives its texture encode to the editor's job system.
+// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGPU, off screen.
+//
+// Test case SharedDeviceDrawsTheSamePicturesAsDevicesOfTheirOwn:
+//   - Updating all three frame by frame creates one GPU device, counted from the renderer's own device log lines.
+//   - Each picture is byte-equal to the one the panel draws on a device to itself.
+//
+// Device and size test cases:
+//   - AFailedDeviceCreationLeavesEveryPanelOnItsFallback: the renderer really fails to create the device.
+//     The cause is an unknown backend name. Every panel keeps its fallback and none tries again.
+//   - StressPictureFollowsTheAreaItIsShownAt: the stress picture follows the size it is shown at, once that size settles.
+//     The sizes are a 1280 x 720 area, then a 4K one.
+//   - NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer.
+//
+// Content test cases:
+//   - TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn.
+//   - AModelLoadedInsideTheFrameUsesTheTextureCache: that load takes the fastest preset.
+//     It writes the cache folder and reads it back.
+//   - TheParticlesAndTheBloomControlsChangeTheirPictures: the panels' particle and bloom choices reach their pictures.
+//   - AModelLoadedInsideTheFrameEncodesItsTexturesOnTheWorkers: a model loaded with no background load.
+//     Such loads are tours, demos and captures. It gives its texture encode to the editor's job system.
+//
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
-// USAGE: PrismLabEditorGPUTests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
-// folder, the three pictures of the shared run are saved there as .bmp.
-// Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC; a test marked skipped).
+//
+// USAGE: PrismLabEditorGPUTests [doctest options]
+//   - With the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a folder:
+//     the three pictures of the shared run are saved there as .bmp.
+//   - Exit code 0 passed, 1 failed, 77 skipped.
+//     Skipped means no video or GPU device, no compiled shaders or no DXC. A test is marked skipped.
 
 #include <atomic>
 #include <cstdio>

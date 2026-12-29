@@ -1,15 +1,21 @@
 // Source/Core/Array.h
-// Array<T>: a growable array that allocates from the Allocator it was given (Zig's ArrayList). For trivially copyable
-// element types (DOD rows, handles, indices): growth is one Reallocate, which an arena does in place when the array is
-// its most recent allocation. Frees its memory in the destructor, so it is correct in both allocator modes.
+// Array<T>: a growable array that allocates from the Allocator it was given (Zig's ArrayList).
+//
+// Memory:
+//   - It is for trivially copyable element types (DOD rows, handles, indices).
+//   - Growth is one Reallocate, which an arena does in place when the array is its most recent allocation.
+//   - It frees its memory in the destructor, so it is correct in both allocator modes.
+//
 // USAGE:
 //   core::Array<u32> order(scratch);              // the allocator is a required argument
 //   if (!core::Reserve(order, nodeCount)) { return Error::OUT_OF_MEMORY; }
 //   if (!core::Push(order, index) || !core::SetCount(order, 10)) { return Error::OUT_OF_MEMORY; }
 //   for (u32 value : order) { ... }
 //   std::span<const u32> view = core::AsSpan(order);
-// Push / Reserve / SetCount return false when the allocator is out of memory and leave the array unchanged.
-// After a successful Reserve, PushReserved adds elements up to that capacity with nothing to check.
+//
+// Errors:
+//   - Push / Reserve / SetCount return false when the allocator is out of memory and leave the array unchanged.
+//   - After a successful Reserve, PushReserved adds elements up to that capacity with nothing to check.
 
 #pragma once
 

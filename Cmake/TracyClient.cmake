@@ -4,19 +4,23 @@
 # benchmark build, so both clients behave the same.
 #
 # The settings, and why:
-#   TRACY_ENABLE          the client is compiled in (without it every Tracy macro is empty).
-#   TRACY_MANUAL_LIFETIME nothing starts at program load; profile::StartProfiler() starts the client. Test executables
-#   TRACY_DELAYED_INIT    link it but never start it, so they open no socket and create no threads.
-#   TRACY_ON_DEMAND       record only while a viewer or tracy-capture is connected; an editor left running with the
-#                         profiler on does not fill memory with data nobody reads.
-#   TRACY_ONLY_LOCALHOST  listen on 127.0.0.1 only (no firewall prompt, nothing reachable from the network).
-#   TRACY_NO_BROADCAST    no UDP announcements on the local network; the viewer connects to 127.0.0.1 by address.
-#   TRACY_NO_CRASH_HANDLER Source/Platform owns crash handling (CrashHandler.h, quiet dialogs in tests).
-#   TRACY_NO_SYSTEM_TRACING, TRACY_NO_SAMPLING: no kernel event tracing and no call-stack sampling; both need
-#                         administrator rights on Windows, and our executables run as the invoking user. Configure with
-#                         -DENGINE_PROFILE_TRACY_SAMPLING=ON to leave both defines out: Tracy then samples call stacks of every
-#                         thread (about 10 kHz, no instrumentation needed) and records context switches; on Windows start the
-#                         program elevated (system tracing needs administrator rights).
+#   - TRACY_ENABLE: the client is compiled in (without it every Tracy macro is empty).
+#   - TRACY_MANUAL_LIFETIME and TRACY_DELAYED_INIT: nothing starts at program load.
+#     profile::StartProfiler() starts the client.
+#     Test executables link it but never start it, so they open no socket and create no threads.
+#   - TRACY_ON_DEMAND: record only while a viewer or tracy-capture is connected.
+#     An editor left running with the profiler on does not fill memory with data nobody reads.
+#
+#   - TRACY_ONLY_LOCALHOST: listen on 127.0.0.1 only (no firewall prompt, nothing reachable from the network).
+#   - TRACY_NO_BROADCAST: no UDP announcements on the local network. The viewer connects to 127.0.0.1 by address.
+#   - TRACY_NO_CRASH_HANDLER: Source/Platform owns crash handling (CrashHandler.h, quiet dialogs in tests).
+#   - TRACY_NO_SYSTEM_TRACING, TRACY_NO_SAMPLING: no kernel event tracing and no call-stack sampling.
+#     Both need administrator rights on Windows, and our executables run as the invoking user.
+#
+# Sampling:
+#   - Configure with -DENGINE_PROFILE_TRACY_SAMPLING=ON to leave both defines out.
+#   - Tracy then samples call stacks of every thread (about 10 kHz, no instrumentation needed) and records context switches.
+#   - On Windows start the program elevated (system tracing needs administrator rights).
 option(ENGINE_PROFILE_TRACY_SAMPLING "Enable Tracy ETW/callstack sampling (requires elevated launch on Windows)" OFF)
 
 function(engine_add_tracy_client target tracyDir)

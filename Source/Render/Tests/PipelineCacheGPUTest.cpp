@@ -1,13 +1,19 @@
 // Source/Render/Tests/PipelineCacheGPUTest.cpp
 // The native Vulkan backend's persistent VkPipelineCache and its tile-memory policy:
-//   - policy (no GPU needed): load / store op mapping, the lazily-allocated-memory probe and its desktop fallback, the cache
-//     file's footer and header checks (a truncated, flipped, empty or foreign file is never usable);
-//   - cold start: a device with an empty cache folder creates the model viewer's pipelines (the PBR set), and at shutdown
-//     saves a non-empty file; the milliseconds are printed;
-//   - warm start: a second device over that folder loads the same bytes and creates the same pipelines, again timed;
-//   - damaged files: a truncated file, one with a flipped body byte, an empty file and a garbage file each start an empty
-//     cache (0 loaded bytes), the pipelines still build and the next shutdown writes a valid file again;
-//   - atomic save: no `.tmp` file is left next to the cache.
+//
+// Policy (no GPU needed):
+//   - Load / store op mapping.
+//   - The lazily-allocated-memory probe and its desktop fallback.
+//   - The cache file's footer and header checks: a truncated, flipped, empty or foreign file is never usable.
+//
+// Cache runs:
+//   - Cold start: a device with an empty cache folder creates the model viewer's pipelines (the PBR set).
+//     At shutdown it saves a non-empty file. The milliseconds are printed.
+//   - Warm start: a second device over that folder loads the same bytes and creates the same pipelines, again timed.
+//   - Damaged files: a truncated file, one with a flipped body byte, an empty file and a garbage file.
+//     Each starts an empty cache (0 loaded bytes). The pipelines still build and the next shutdown writes a valid file again.
+//   - Atomic save: no `.tmp` file is left next to the cache.
+//
 //   PrismLabRenderPipelineCacheGPUTests --backend vulkan
 //   exit 0 = pass, 1 = fail, 77 = skipped
 

@@ -1,8 +1,14 @@
 # Tests/NoExceptionsCheck/CMakeLists.txt
-# The engine modules listed below use no exceptions. This target compiles their sources and headers once more with
-# exceptions switched off, so a throw, try or catch added to them fails the build. Nothing links it, and the real
-# libraries keep the flags of the build.
-# GCC reports nothing for a throw in a template that is never instantiated; clang (presets clang, clang-cl, zig) does.
+# The engine modules listed below use no exceptions.
+#
+# How it works:
+#   - This target compiles their sources and headers once more with exceptions switched off.
+#   - So a throw, try or catch added to them fails the build.
+#   - Nothing links it, and the real libraries keep the flags of the build.
+#
+# Limits:
+#   - GCC reports nothing for a throw in a template that is never instantiated.
+#   - clang (presets clang, clang-cl, zig) does.
 set(checkedLibraries engine_core engine_jobs engine_profile engine_graph engine_undo engine_ui_text engine_compress
     engine_platform engine_platform_study engine_reflect)
 set(checkedFolders Core Jobs Profile Graph Undo UI Compression Platform Reflect)

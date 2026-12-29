@@ -1,12 +1,15 @@
 # Source/Reflect/Cmake/MetagenTool.cmake
-# Provides the `metagen` executable target that metagen_target() (Metagen.cmake) runs, or stops the configure with a message
-# that says how to get one. Three cases:
-# - METAGEN_EXECUTABLE is set: that file (a metagen built for the build host) is imported as the target.
-# - A cross build to another OS (Android, OpenHarmony/HarmonyOS) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
-#   the target could not run on this machine.
-# - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else, except when a
-#   build without tests finds a copy in Tools/Bin that was built from the same sources (see below).
-# Included by Source/Reflect/CMakeLists.txt; Source/Reflect/Tests/Cmake checks the three error messages.
+# Provides the `metagen` executable target that metagen_target() (Metagen.cmake) runs.
+# Otherwise it stops the configure with a message that says how to get one.
+#
+# Three cases:
+#   - METAGEN_EXECUTABLE is set: that file (a metagen built for the build host) is imported as the target.
+#   - A cross build to another OS (Android, OpenHarmony/HarmonyOS) without METAGEN_EXECUTABLE: FATAL_ERROR.
+#     A metagen built for the target could not run on this machine.
+#   - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else.
+#     The exception is a build without tests that finds a copy in Tools/Bin built from the same sources (see below).
+#
+# Who calls it: Source/Reflect/CMakeLists.txt includes it. Source/Reflect/Tests/Cmake checks the three error messages.
 
 # metagen source: Tools/Metagen in the repository root.
 set(ENGINE_METAGEN_DIR "" CACHE PATH "Tools/Metagen source folder; empty = Tools/Metagen of this repository")
@@ -23,11 +26,16 @@ endif()
 # (https://llvm.org/docs/CMake.html). Tools/Toolchains.py builds it and passes it in; Docs/Modules/Reflect.md explains.
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/Toolchains.py host-metagen)")
 set(METAGEN_HOST_STEP "python -I Tools/Toolchains.py host-metagen (Tools/Check.py and Tools/Android.py run it for you)")
-# A build without tests can use a copy in Tools/Bin (git-ignored, outside Build/, so a clean keeps it). The copy is used only
-# when `Metagen --source-hash` says it was built from the sources of this checkout (Tools/Common/SourceHash.cmake); the dates of
-# the files do not matter. It comes from the tools archive of a release, `python -I Tools/Toolchains.py host-metagen` or the
-# "build tools" tasks. Without a matching copy, the last case below builds metagen with the rest. A build with tests always
-# builds it, because MetagenTests compile the same library and check the metagen that this compiler makes.
+# A build without tests can use a copy in Tools/Bin (git-ignored, outside Build/, so a clean keeps it).
+#
+# The copy:
+#   - It is used only when `Metagen --source-hash` says it was built from the sources of this checkout.
+#     The hash comes from Tools/Common/SourceHash.cmake. The dates of the files do not matter.
+#   - It comes from the tools archive of a release, `python -I Tools/Toolchains.py host-metagen` or the "build tools" tasks.
+#   - Without a matching copy, the last case below builds metagen with the rest.
+#
+# A build with tests always builds it, because MetagenTests compile the same library.
+# They check the metagen that this compiler makes.
 include("${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Common/SourceHash.cmake")
 get_filename_component(metagenOwnDir "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Metagen" ABSOLUTE)
 set(metagenStableProgram "")

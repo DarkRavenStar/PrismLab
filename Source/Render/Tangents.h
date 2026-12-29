@@ -1,18 +1,32 @@
 // Source/Render/Tangents.h
-// Tangent generation with MikkTSpace (ThirdParty/mikktspace, zlib licence): the tangent basis glTF requires normal maps to be
-// authored against (the specification says to use MikkTSpace when a file has no tangents). Host-free, tested on every compiler.
-// How it fits the engine rules:
-//   - Data: tangents are one more per-vertex array of the primitive (ModelPrimitive::m_Tangents, four floats: xyz and the
-//     bitangent sign), next to the second UV array; the viewer packs it into its vertex (PackedVertex.h).
-//   - Parallel work: GenerateModelTangents runs one task per primitive on the job system the caller passes (MikkTSpace keeps no
-//     global state, so primitives are independent); without one they run in order, with the same result.
-//   - Memory: MikkTSpace uses the C heap for its scratch arrays during a call and has no allocator hook; nothing it allocates
-//     outlives the call, and every array that stays is a caller-owned std::vector.
+// Tangent generation with MikkTSpace (ThirdParty/mikktspace, zlib licence).
+//
+// Why MikkTSpace:
+//   - It is the tangent basis glTF requires normal maps to be authored against.
+//   - The specification says to use MikkTSpace when a file has no tangents.
+//   - Host-free, tested on every compiler.
+//
+// Data, one of the engine rules it fits:
+//   - Tangents are one more per-vertex array of the primitive, next to the second UV array.
+//   - It is ModelPrimitive::m_Tangents, four floats: xyz and the bitangent sign.
+//   - The viewer packs it into its vertex (PackedVertex.h).
+//
+// Parallel work:
+//   - GenerateModelTangents runs one task per primitive on the job system the caller passes.
+//   - MikkTSpace keeps no global state, so primitives are independent.
+//   - Without a job system they run in order, with the same result.
+//
+// Memory:
+//   - MikkTSpace uses the C heap for its scratch arrays during a call and has no allocator hook.
+//   - Nothing it allocates outlives the call, and every array that stays is a caller-owned std::vector.
+//
+// Geometry:
+//   - Generating tangents splits vertices where the tangent frame differs (a UV seam, a mirrored island).
+//   - So the vertex and index arrays change. The triangles themselves stay the same.
+//
 // USAGE:
 //   TangentReport report = GenerateModelTangents(model, &jobSystem);   // only primitives whose material has a normal map
 //   // or per primitive:  GenerateTangents(primitive, /*uvSet*/ 0);
-// Generating tangents splits vertices where the tangent frame differs (a UV seam, a mirrored island), so the vertex and index
-// arrays change; the triangles themselves stay the same.
 
 #pragma once
 

@@ -1,11 +1,16 @@
 // Source/Render/GraphMaterialPipelines.h
-// The GPU objects a node-graph material draws with in the model viewer, and the rule for replacing them when the graph is
-// edited: the new set is built beside the one in use and replaces it only when every object of it exists, so a failed
-// rebuild leaves the last good material on screen. Which compiled shader is worth building, also after a failed build,
-// is the compile step's decision (MaterialCompile.h).
+// The GPU objects a node-graph material draws with in the model viewer, and how they are replaced when the graph is edited.
 //
-// The swap decision is a pure function over handles (no device calls), so its test needs no GPU; ModelViewerGraphMaterial.cpp
-// creates the candidate objects and destroys whatever the swap retires.
+// Replacing them:
+//   - The new set is built beside the one in use.
+//   - It replaces that one only when every object of it exists.
+//   - So a failed rebuild leaves the last good material on screen.
+//   - Which compiled shader is worth building, also after a failed build, is the compile step's decision.
+//     That step is in MaterialCompile.h.
+//
+// The swap decision:
+//   - It is a pure function over handles (no device calls), so its test needs no GPU.
+//   - ModelViewerGraphMaterial.cpp creates the candidate objects and destroys whatever the swap retires.
 
 #pragma once
 

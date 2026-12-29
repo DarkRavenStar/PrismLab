@@ -255,11 +255,13 @@ namespace render
 	static constexpr u32 SORT_DIGIT_ROW_STACK_LIMIT_BYTES = 16 * 1024;
 	static_assert(sizeof(u32) * render::SORT_DIGIT_COUNT <= SORT_DIGIT_ROW_STACK_LIMIT_BYTES);
 
-	// Serial prefix over digit x chunk: the part that does not shrink with more workers. The offset of (digit, chunk) is the
-	// count of every lower digit plus the count of this digit in the earlier chunks. Chunk is the outer loop, so every read
-	// walks one chunk's row of digit counts front to back (the histogram of a chunk is SORT_PASS_COUNT rows of
-	// SORT_DIGIT_COUNT counts). With digit as the outer loop each read would jump by a whole chunk histogram and touch another
-	// cache line.
+	// Serial prefix over digit x chunk: the part that does not shrink with more workers.
+	//
+	// How it works:
+	//   - The offset of (digit, chunk) is the count of every lower digit plus the count of this digit in the earlier chunks.
+	//   - Chunk is the outer loop, so every read walks one chunk's row of digit counts front to back.
+	//   - The histogram of a chunk is SORT_PASS_COUNT rows of SORT_DIGIT_COUNT counts.
+	//   - With digit as the outer loop each read would jump by a whole chunk histogram and touch another cache line.
 	static void BuildPassOffsets(const std::vector<u32>& histograms, u32 chunkCount, u32 pass, std::vector<u32>& offsets)
 	{
 		u32 digitStart[render::SORT_DIGIT_COUNT] = {};

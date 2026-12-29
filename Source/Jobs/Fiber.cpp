@@ -34,12 +34,19 @@
 #endif
 
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
-// The hand-written switch. Both functions are defined in the asm blocks at the end of this file; they keep C names
-// because the assembler refers to them by symbol.
-// JobsFiberSwitch: pushes the callee-saved state of the running fiber on its own stack, stores the stack pointer in
-// *fromStackPointer, loads toStackPointer, pops the state saved there and returns into the fiber it belongs to.
-// JobsFiberTrampoline: where a new fiber's first switch "returns" to; it calls JobsFiberStart with the context that
-// CreateFiberContext left in a callee-saved register (rbx on x86-64, x19 on AArch64).
+// The hand-written switch.
+//   - Both functions are defined in the asm blocks at the end of this file.
+//   - They keep C names because the assembler refers to them by symbol.
+//
+// JobsFiberSwitch:
+//   - Pushes the callee-saved state of the running fiber on its own stack.
+//   - Stores the stack pointer in *fromStackPointer and loads toStackPointer.
+//   - Pops the state saved there and returns into the fiber it belongs to.
+//
+// JobsFiberTrampoline:
+//   - Where a new fiber's first switch "returns" to.
+//   - It calls JobsFiberStart with the context that CreateFiberContext left in a callee-saved register.
+//     The register is rbx on x86-64, x19 on AArch64.
 extern "C" void JobsFiberSwitch(void** fromStackPointer, void* toStackPointer);
 extern "C" void JobsFiberTrampoline();
 extern "C" void JobsFiberStart(void* context);

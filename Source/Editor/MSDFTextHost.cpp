@@ -1,8 +1,15 @@
 // Source/Editor/MSDFTextHost.cpp
-// See MSDFTextHost.h. SDL contract used here: the draw texture (our atlas) is bound at fragment sampler 0, SDL's vertex shader outputs
-// COLOR0 and TEXCOORD0, and a render state's fragment uniform buffer at slot 0 reaches the shader.
-// Native Vulkan contract (MSDFTextVulkan.h): the begin callback binds our pipeline; the draw command that follows it makes the ImGui
-// backend bind the atlas (the texture id is its set 0 descriptor); the end callback is the backend's own reset-render-state callback.
+// See MSDFTextHost.h.
+//
+// SDL contract used here:
+//   - The draw texture (our atlas) is bound at fragment sampler 0.
+//   - SDL's vertex shader outputs COLOR0 and TEXCOORD0.
+//   - A render state's fragment uniform buffer at slot 0 reaches the shader.
+//
+// Native Vulkan contract (MSDFTextVulkan.h):
+//   - The begin callback binds our pipeline.
+//   - The draw command that follows it makes the ImGui backend bind the atlas (the texture id is its set 0 descriptor).
+//   - The end callback is the backend's own reset-render-state callback.
 
 #include "MSDFTextHost.h"
 

@@ -11,9 +11,12 @@
 # ABI is arm64-v8a or x86_64. Without --abi it is the build folder's OHOS_ARCH, or x86_64 when the folder records none.
 # --abi must agree with OHOS_ARCH. The emulator this tool starts is qemu-system-x86_64: it does not choose one by ABI.
 #
-# `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony/HarmonyOS project template), signs it,
-# installs and starts it, and saves the guest's screen. --panel NAME opens that panel at the start. With --instance N it uses
-# its own emulator (port 55555+N) and leaves any other one alone. It also needs:
+# `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony/HarmonyOS project template).
+# It then signs it, installs and starts it, and saves the guest's screen.
+#   - --panel NAME opens that panel at the start.
+#   - With --instance N it uses its own emulator (port 55555+N) and leaves any other one alone.
+#
+# It also needs:
 #   PRISMLAB_DEVECO            DevEco Studio's folder (hvigor, node, Java); its first run fetches pnpm from the npm registry
 #   PRISMLAB_OHOS_SIGNER       a Python script run as: <script> sign --hap <unsigned> --bundle <name> --out <signed>
 #

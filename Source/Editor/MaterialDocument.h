@@ -1,12 +1,20 @@
 // Source/Editor/MaterialDocument.h
-// MaterialDocument: the editor's document as a material graph. Node types and socket types come from Source/Material (its
-// .meta catalogue), edits go through engine::graph commands (GraphDocument), and every change is compiled again:
-// Lower -> Optimize -> HLSL, with diagnostics shown on the offending node and per-node thumbnails computed by the CPU
-// interpreter (cached by a content hash of the node's upstream IR, so only dirty nodes are evaluated again).
+// MaterialDocument: the editor's document as a material graph.
 //
-// USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Document->Material();` after DrawWorkspace; when
-// m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl and upload m->m_Parameters, packed by m->m_ParameterPlaces, as its constant buffer
-// (Docs/Modules/Material.md "Shader API"). While m->m_IsOk is false the fields are the last good compile, if any.
+// How it works:
+//   - Node types and socket types come from Source/Material (its .meta catalogue).
+//   - Edits go through engine::graph commands (GraphDocument).
+//   - Every change is compiled again: Lower -> Optimize -> HLSL.
+//   - Diagnostics are shown on the offending node.
+//
+// Thumbnails:
+//   - Per node, computed by the CPU interpreter.
+//   - Cached by a content hash of the node's upstream IR, so only dirty nodes are evaluated again.
+//
+// USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Document->Material();` after DrawWorkspace
+//   - When m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl.
+//   - Upload m->m_Parameters, packed by m->m_ParameterPlaces, as its constant buffer (Docs/Modules/Material.md "Shader API").
+//   - While m->m_IsOk is false the fields are the last good compile, if any.
 
 #pragma once
 

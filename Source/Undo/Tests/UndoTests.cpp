@@ -1,8 +1,11 @@
 // Source/Undo/Tests/UndoTests.cpp
-// The undo tree without a window: branches are kept, Redo follows the branch you came from, jumps across branches,
-// Earlier / Later by creation order, time jumps, coalescing, cancel, dropped drags, the saved state, reflected round
-// trips (every field kind), rows diffs, the history panel rows, the release hook, pruning, and the saved form
-// (UndoFile.h).
+// The undo tree without a window.
+//
+// Covered:
+//   - Branches are kept, Redo follows the branch you came from, jumps across branches.
+//   - Earlier / Later by creation order, time jumps, coalescing, cancel, dropped drags, the saved state.
+//   - Reflected round trips (every field kind), rows diffs, the history panel rows.
+//   - The release hook, pruning, and the saved form (UndoFile.h).
 
 #include <chrono>
 #include <cstddef>

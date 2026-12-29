@@ -1,8 +1,14 @@
 // Source/Render/Tests/ViewerDrawListAllocationTests.cpp
-// Model viewer draw list test: the order of the two lists, their instanced batches, and a repeated frame takes nothing from
-// the global heap.
-// Its own executable, because it replaces the global operator new to count. core::AllocationTracker would not do here: it sees
-// only what goes through a core::Allocator, and the std::vector storage of the lists does not.
+// Model viewer draw list test.
+//
+// What it checks:
+//   - The order of the two lists and their instanced batches.
+//   - A repeated frame takes nothing from the global heap.
+//
+// Why its own executable:
+//   - It replaces the global operator new to count.
+//   - core::AllocationTracker would not do here: it sees only what goes through a core::Allocator.
+//   - The std::vector storage of the lists does not.
 
 #include <algorithm>
 #include <vector>

@@ -50,11 +50,20 @@ namespace editor
 		bool m_IsDocumentKnown = false;
 	};
 
-	// Timed autosave (FileHandling.h). EnableAutosave names the folder of the autosave files, which must exist, and logs
-	// it; without that call nothing is written. UpdateAutosave runs every frame: when an autosave is due it writes the open
-	// material graph there, atomically and on the calling thread. The document's file stays as it is and the document
-	// stays modified. A successful save removes the autosave file. Scripted runs write nothing. The Outliner scene is
-	// written the same way, in a file of its own (SceneRecovery.h).
+	// Timed autosave (FileHandling.h).
+	//
+	// EnableAutosave:
+	//   - Names the folder of the autosave files, which must exist, and logs it.
+	//   - Without that call nothing is written.
+	//
+	// UpdateAutosave runs every frame:
+	//   - When an autosave is due it writes the open material graph there, atomically and on the calling thread.
+	//   - The document's file stays as it is and the document stays modified.
+	//
+	// Files:
+	//   - A successful save removes the autosave file.
+	//   - Scripted runs write nothing.
+	//   - The Outliner scene is written the same way, in a file of its own (SceneRecovery.h).
 	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId);
 
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);

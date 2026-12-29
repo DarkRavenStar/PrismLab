@@ -612,11 +612,17 @@ namespace
 		render::DestroyRenderer(plain);
 	}
 
-	// The sub-pixel gap case: a wall that fills the picture has a vertical gap narrower than a pixel, placed inside one pixel
-	// column so that two of the four standard sample positions (x 0.625 and 0.875 of the pixel) see through it and the other
-	// two (x 0.125 and 0.375, sample 0 among them) and the pixel centre do not. A red cube behind the wall shows only through
-	// those samples. The depth the pyramid reads must keep them: with MAX the gap pixels hold the cube's depth, so it stays
-	// drawn; SAMPLE_ZERO or MIN would hand the pyramid the wall's depth there and cull the cube.
+	// The sub-pixel gap case: a wall that fills the picture has a vertical gap narrower than a pixel.
+	//
+	// Setup:
+	//   - The gap is placed inside one pixel column.
+	//   - Two of the four standard sample positions (x 0.625 and 0.875 of the pixel) see through it.
+	//   - The other two (x 0.125 and 0.375, sample 0 among them) and the pixel centre do not.
+	//   - A red cube behind the wall shows only through those samples.
+	//
+	// Expected:
+	//   - The depth the pyramid reads must keep them: with MAX the gap pixels hold the cube's depth, so it stays drawn.
+	//   - SAMPLE_ZERO or MIN would hand the pyramid the wall's depth there and cull the cube.
 	constexpr u32 GAP_COLUMN = 100; // the pixel column the gap crosses
 	constexpr f32 GAP_START = 0.56f; // the gap in that column, as a fraction of the pixel
 	constexpr f32 GAP_END = 0.94f;

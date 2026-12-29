@@ -1,8 +1,14 @@
 // Source/Render/Tests/TextureCompressionTests.cpp
-// Host-free tests of texture compression: the format choice per capability set, block sizes, model image roles, mip chains,
-// round-trip quality per codec (PSNR thresholds on synthetic fixtures), parallel = serial output, and the cache file.
-// The thresholds are about 6 dB under what the encoders reach on these smooth fixtures; PRISMLAB_TEXTURE_TEST_VERBOSE=1 prints
-// the measured values.
+// Host-free tests of texture compression.
+//
+// Covered:
+//   - The format choice per capability set, block sizes, model image roles and mip chains.
+//   - Round-trip quality per codec (PSNR thresholds on synthetic fixtures).
+//   - Parallel = serial output, and the cache file.
+//
+// Thresholds:
+//   - They are about 6 dB under what the encoders reach on these smooth fixtures.
+//   - PRISMLAB_TEXTURE_TEST_VERBOSE=1 prints the measured values.
 
 #include <array>
 #include <atomic>

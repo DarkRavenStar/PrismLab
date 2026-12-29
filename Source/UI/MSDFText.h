@@ -143,11 +143,19 @@ namespace ui
 		f32 m_AscentEm = 0.0f;
 		f32 m_DescentEm = 0.0f; // negative
 		f32 m_LineGapEm = 0.0f;
-		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMSDFAtlas calls it). FindGlyph and the kerning read them only
-		// while the lookup counts (m_LookupGlyphCount, m_LookupKerningCount) still equal the size of m_Glyphs / m_Kerning, so an atlas filled by hand (tests) or edited
-		// afterwards stays correct through the binary search until BuildGlyphLookup runs again. A glyph hit is also checked against
-		// its codepoint. Contract: code that changes m_Kerning advances or the codepoints of m_Glyphs / m_Kerning in place, without
-		// changing their size, must call BuildGlyphLookup afterwards (the kerning table cannot see an in-place value edit).
+		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMSDFAtlas calls it).
+		//
+		// When they are used:
+		//   - FindGlyph and the kerning read them only while the lookup counts still equal the size of m_Glyphs / m_Kerning.
+		//     The counts are m_LookupGlyphCount and m_LookupKerningCount.
+		//   - So an atlas filled by hand (tests) or edited afterwards stays correct through the binary search
+		//     until BuildGlyphLookup runs again.
+		//   - A glyph hit is also checked against its codepoint.
+		//
+		// Contract:
+		//   - Code that changes m_Kerning advances or the codepoints of m_Glyphs / m_Kerning in place,
+		//     without changing their size, must call BuildGlyphLookup afterwards.
+		//   - The kerning table cannot see an in-place value edit.
 		u32 m_LookupGlyphCount = 0;
 		u32 m_LookupKerningCount = 0;
 		// index into m_Glyphs of each code point below DIRECT_GLYPH_TABLE_SIZE, NO_GLYPH_INDEX when the atlas has none
@@ -160,17 +168,31 @@ namespace ui
 	void BuildGlyphLookup(MSDFAtlas& atlas);
 
 	// Stacks the glyph sheets of several fonts into one texture, so that text of every font draws with one texture bind.
-	// `fonts` are atlases made with the same FontSettings pixel size and field range (false otherwise, or when the sheet would
-	// pass MAX_PACKED_SHEET_SIDE; nothing is changed then). On success `sheet` holds the combined RGBA8 pixels, its size and the
-	// shared metrics; every font keeps its glyph and kerning tables, with glyph rectangles and width / height now in sheet
-	// coordinates (so AppendTextQuads gives uvs into the sheet), and gives up its own m_Pixels.
+	//
+	// Input:
+	//   - `fonts` are atlases made with the same FontSettings pixel size and field range.
+	//   - False otherwise, or when the sheet would pass MAX_PACKED_SHEET_SIDE. Nothing is changed then.
+	//
+	// On success:
+	//   - `sheet` holds the combined RGBA8 pixels, its size and the shared metrics.
+	//   - Every font keeps its glyph and kerning tables, with glyph rectangles and width / height now in sheet coordinates.
+	//     So AppendTextQuads gives uvs into the sheet.
+	//   - Every font gives up its own m_Pixels.
 	bool PackMSDFAtlases(MSDFAtlas* const* fonts, u32 fontCount, MSDFAtlas& sheet);
 
-	// Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work). The glyph fields are
-	// generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread). The result does not depend on the
-	// job system: the same bytes either way. Returns false for an unreadable font, an empty code point range or an atlas that
-	// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory the font libraries (FreeType,
-	// stb_truetype) use while they read the font; everything they allocate is released before the call returns.
+	// Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work).
+	//
+	// Threads:
+	//   - The glyph fields are generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread).
+	//   - The result does not depend on the job system: the same bytes either way.
+	//
+	// Errors:
+	//   - Returns false for an unreadable font, an empty code point range
+	//     or an atlas that would exceed FontSettings::m_MaxAtlasSize.
+	//
+	// Memory:
+	//   - `allocator` is the memory the font libraries (FreeType, stb_truetype) use while they read the font.
+	//   - Everything they allocate is released before the call returns.
 	bool BuildMSDFAtlas
 	(
 		const void* fontData,

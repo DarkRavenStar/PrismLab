@@ -1,7 +1,14 @@
 // Source/UI/CanvasGPU.h
-// The data of the GPU-driven node canvas (native Vulkan renderer): packed std430 records of cards, wires and pins in graph space,
-// persistent tables with dirty ranges, and the draw commands a frame records. Panning and zooming change only CanvasGPUView (the
-// camera uniform); the tables are written only when a graph edit, a hover or a selection changes a record.
+// The data of the GPU-driven node canvas (native Vulkan renderer).
+//
+// Contents:
+//   - Packed std430 records of cards, wires and pins in graph space.
+//   - Persistent tables with dirty ranges, and the draw commands a frame records.
+//
+// Updates:
+//   - Panning and zooming change only CanvasGPUView (the camera uniform).
+//   - The tables are written only when a graph edit, a hover or a selection changes a record.
+//
 // No Dear ImGui and no Vulkan here: the editor's VulkanCanvas.cpp reads these tables and draws them.
 
 #pragma once

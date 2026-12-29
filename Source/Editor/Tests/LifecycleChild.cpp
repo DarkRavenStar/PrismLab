@@ -1,9 +1,16 @@
 // Source/Editor/Tests/LifecycleChild.cpp
-// A program with a console of its own and a lifecycle watch; Tests/LifecycleWatchTests.cpp starts it (Windows only). It makes
-// that console send what a terminal sends the programs started from it, and ends with EXIT_SAVED from the watch's save. A
-// program that Windows ends without a save has the exit code Windows gives it.
-// close: the window of the console is closed. interrupt: Ctrl+C.
+// A program with a console of its own and a lifecycle watch.
+//
+// How it works:
+//   - Tests/LifecycleWatchTests.cpp starts it (Windows only).
+//   - It makes that console send what a terminal sends the programs started from it.
+//   - It ends with EXIT_SAVED from the watch's save.
+//   - A program that Windows ends without a save has the exit code Windows gives it.
+//
+// Usage:
 //   PrismLabEditorLifecycleChild <close | interrupt>
+//   - close: the window of the console is closed.
+//   - interrupt: Ctrl+C.
 
 #include <string_view>
 

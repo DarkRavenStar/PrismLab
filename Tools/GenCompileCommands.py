@@ -1,7 +1,11 @@
 # Tools/GenCompileCommands.py
 # Generates compile_commands.json at the repository root without creating a Build/ folder inside the repo.
-# Fetches the submodules when they are missing, then runs CMake configure in an out-of-tree directory (one per checkout
-# path), or copies from an existing build directory via --from-build.
+#
+# How it works:
+#   - Fetches the submodules when they are missing.
+#   - Then runs CMake configure in an out-of-tree directory, one per checkout path.
+#   - Or copies from an existing build directory via --from-build.
+#
 # Usage:
 #   python -IB Tools/GenCompileCommands.py                  # out-of-tree configure (msvc on Windows, else linux-gcc)
 #   python -IB Tools/GenCompileCommands.py --preset window  # explicit CMake preset

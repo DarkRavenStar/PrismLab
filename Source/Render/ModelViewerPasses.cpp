@@ -857,11 +857,19 @@ namespace render
 		constants.m_Picture[2] = static_cast<f32>(frame.m_SceneLevelCount);
 	}
 
-	// Records the batches of a camera pass: model materials (constants, PBR_TEXTURE_SLOT_COUNT textures with their own samplers) or the graph
-	// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
-	// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
-	// textures once; the instance transforms come from the instance buffer, bound once. Pushes and bindings last until the
-	// render pass ends (Device.h), also across a pipeline change, so what a batch skips is still in place.
+	// Records the batches of a camera pass: model materials or the graph material.
+	// A model material is constants and PBR_TEXTURE_SLOT_COUNT textures with their own samplers.
+	//
+	// How often each thing is pushed or bound:
+	//   - The camera once per pass. The background's push serves the opaque draws.
+	//   - The frame data once per pipeline bind.
+	//   - A model material only when a batch has another one than the batch before.
+	//   - The graph material's textures once.
+	//   - The instance transforms come from the instance buffer, bound once.
+	//
+	// Why a batch may skip:
+	//   - Pushes and bindings last until the render pass ends (Device.h), also across a pipeline change.
+	//   - So what a batch skips is still in place.
 	void RecordCameraPass(
 		ViewerFrame& frame,
 		const std::vector<render::ViewerDrawBatch>& batches,

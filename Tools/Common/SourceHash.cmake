@@ -1,14 +1,23 @@
 # Tools/Common/SourceHash.cmake
-# The source hash of a tool (metagen, codeformat, PrismLabLint): it says from which sources a program was built, so that a
-# program from another machine or a release archive is used when it fits this checkout, whatever the dates of the files are.
+# The source hash of a tool (metagen, codeformat, PrismLabLint): it says from which sources a program was built.
+#
+# Why:
+#   - A program from another machine or a release archive is used when it fits this checkout.
+#     That holds whatever the dates of the files are.
+#
+# Functions:
 #   tool_source_files(<tool> <out>)            the files of ToolSources.txt for the tool; empty outside the repository
 #   tool_source_hash(<tool> <out>)             their hash; "unknown" without files
 #   tool_embed_source_hash(<target> <tool> <library>...)
 #                                              the target can include SourceHash.h, which defines TOOL_SOURCE_HASH; the
 #                                              libraries are those with the rest of the tool's sources
 #   tool_is_current(<program> <tool> <out>)    ON when `<program> --source-hash` runs here and prints the hash of this checkout
-# The hash is the SHA-256 of one line "<path in lower case> <SHA-256 of the text>" per file, sorted by path. CRLF counts as LF,
-# so every checkout gives the same value. Tools/ToolSources.py computes the same in Python (Tools/TestToolSources.py compares).
+#
+# The hash:
+#   - It is the SHA-256 of one line "<path in lower case> <SHA-256 of the text>" per file, sorted by path.
+#   - CRLF counts as LF, so every checkout gives the same value.
+#   - Tools/ToolSources.py computes the same in Python (Tools/TestToolSources.py compares).
+#
 # As a script it writes the header:  cmake -DTOOL=<tool> -DOUTPUT=<SourceHash.h> -P SourceHash.cmake
 get_filename_component(TOOL_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(TOOL_SOURCE_LIST "${CMAKE_CURRENT_LIST_DIR}/ToolSources.txt")

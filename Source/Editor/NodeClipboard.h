@@ -111,10 +111,14 @@ namespace editor
 
 	struct Workspace;
 
-	// The commands on the open document and the canvas selection, with the system clipboard of the current ImGui context
-	// and the outcome in the workspace log. Pasted and duplicated nodes become the selection. Cut, paste and duplicate are
-	// one undo step each.
-	// False, with the clipboard unchanged, when nothing is selected or the selection cannot be written so that a paste
+	// The commands on the open document and the canvas selection.
+	// They use the system clipboard of the current ImGui context and put the outcome in the workspace log.
+	//
+	// Commands:
+	//   - Pasted and duplicated nodes become the selection.
+	//   - Cut, paste and duplicate are one undo step each.
+	//
+	// Returns false, with the clipboard unchanged, when nothing is selected or the selection cannot be written so that a paste
 	// reads it.
 	bool CopySelectedNodes(Workspace& workspace);
 

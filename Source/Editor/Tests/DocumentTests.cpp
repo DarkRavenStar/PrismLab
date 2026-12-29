@@ -1,8 +1,13 @@
 // Source/Editor/Tests/DocumentTests.cpp
 // Headless tests of the document file (save and load through Source/Reflect) and of field-level undo of node settings.
-// The file tests fail if the document is written or read by anything but the reflected DocumentFile type table: they compare
-// the JSON written from a document with the JSON written from the document loaded from it, and check that an unknown key and a
-// missing key behave as reflect::ReadJSON defines. The undo tests fail if an edit stores more than the bytes of the field.
+//
+// File tests:
+//   - They fail if the document is written or read by anything but the reflected DocumentFile type table.
+//   - They compare the JSON written from a document with the JSON written from the document loaded from it.
+//   - They check that an unknown key and a missing key behave as reflect::ReadJSON defines.
+//
+// Undo tests:
+//   - They fail if an edit stores more than the bytes of the field.
 
 #include <algorithm>
 #include <array>

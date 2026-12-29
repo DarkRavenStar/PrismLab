@@ -1,10 +1,16 @@
 // Source/Jobs/Tests/JobSystemGlobalNewTest.cpp
-// A job system given an allocator takes all of its memory from it. The balance of a counting allocator cannot show a row
-// that goes to the global heap instead, so this program replaces the global operator new and counts calls on every
-// thread while it creates and destroys a job system. It is a program of its own: the replacement would otherwise
-// reach every other test.
+// A job system given an allocator takes all of its memory from it.
 //
-// Job threads use native start functions, so no global operator new calls are expected.
+// How it is checked:
+//   - The balance of a counting allocator cannot show a row that goes to the global heap instead.
+//   - So this program replaces the global operator new and counts calls on every thread.
+//   - It counts while it creates and destroys a job system.
+//
+// Why a program of its own:
+//   - The replacement would otherwise reach every other test.
+//
+// Expected:
+//   - Job threads use native start functions, so no global operator new calls are expected.
 
 #include <atomic>
 #include <cstdio>

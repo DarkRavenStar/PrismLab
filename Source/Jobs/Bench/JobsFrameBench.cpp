@@ -1,20 +1,32 @@
 // Source/Jobs/Bench/JobsFrameBench.cpp
-// Frame-shaped workloads for JobWaitType::HELP against JobWaitType::SUSPEND_FIBER: latency and stack, not throughput
-// of tiny jobs (that is JobsBench). Prints Markdown tables for Docs/Benchmarks/Jobs.md ("Frame-shaped work").
+// Frame-shaped workloads for JobWaitType::HELP against JobWaitType::SUSPEND_FIBER.
+//
+// Output:
+//   - It measures latency and stack, not throughput of tiny jobs (that is JobsBench).
+//   - Prints Markdown tables for Docs/Benchmarks/Jobs.md ("Frame-shaped work").
+//
 // Usage: EngineJobsFrameBench [--threads 2,4,8,...] [--frames N] [--rounds N]
-//   frame      one main job per frame fans out long jobs (0.5 to 2 ms) and short jobs (5 to 50 us); every long job
-//              forks children (one nested long job and short ones) and waits for them, 2 to 4 levels deep.
-//              Reported: frame time (median, 99th, 99.9th percentile), wait-to-resume latency of the waits inside
-//              the long jobs (99th percentile and worst), peak stack in use by a job, and jobs per second.
-//   inversion  one parent per four threads forks four 50 us children, works 100 us, then waits. Idle threads take
-//              the children, and each child first queues an unrelated 2 ms job on its own thread's deque. The waiting
-//              parent, its own deque empty, finds those: with HELP it runs one on its stack and returns from Wait only
-//              after it, although its children ended long before. Reported: the parents' wait-to-resume latency
-//              (median, 99th percentile, worst).
-// Wait-to-resume latency = the time from the moment the last child of a wait finished its body to the moment the
-// Wait call returned in the parent. Job durations are spun on the clock, so they do not depend on the CPU speed.
-// Peak stack: bytes between the base of the running stack and a local of the job body, the largest seen; Windows
-// only (the thread information block, which fiber switches update), n/a elsewhere.
+//
+// Workload "frame":
+//   - One main job per frame fans out long jobs (0.5 to 2 ms) and short jobs (5 to 50 us).
+//   - Every long job forks children (one nested long job and short ones) and waits for them, 2 to 4 levels deep.
+//   - Reported: frame time (median, 99th, 99.9th percentile).
+//   - Reported: wait-to-resume latency of the waits inside the long jobs (99th percentile and worst).
+//   - Reported: peak stack in use by a job, and jobs per second.
+//
+// Workload "inversion":
+//   - One parent per four threads forks four 50 us children, works 100 us, then waits.
+//   - Idle threads take the children, and each child first queues an unrelated 2 ms job on its own thread's deque.
+//   - The waiting parent, its own deque empty, finds those.
+//   - With HELP it runs one on its stack and returns from Wait only after it, although its children ended long before.
+//   - Reported: the parents' wait-to-resume latency (median, 99th percentile, worst).
+//
+// Measures:
+//   - Wait-to-resume latency = time from the moment the last child of a wait finished its body
+//     to the moment the Wait call returned in the parent.
+//   - Job durations are spun on the clock, so they do not depend on the CPU speed.
+//   - Peak stack: bytes between the base of the running stack and a local of the job body, the largest seen.
+//   - Peak stack is Windows only (the thread information block, which fiber switches update), n/a elsewhere.
 
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"

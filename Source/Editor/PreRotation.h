@@ -164,11 +164,16 @@ namespace editor
 		PixelSize m_Swapchain;
 	};
 
-	// The sizes for a window of `window` pixels turned by `rotation`: the swapchain takes the window's size with the axes
-	// traded, clamped to the surface's image extent range (`minimum`, `maximum`, as the surface reports them, native
-	// orientation), and the UI takes the clamped size traded back, so the two always describe the same picture. The window
-	// is the source because Android's currentExtent follows the current orientation on some devices (for example 2340x1080 in
-	// landscape) and the native one on others.
+	// The sizes for a window of `window` pixels turned by `rotation`.
+	//
+	// Sizes:
+	//   - The swapchain takes the window's size with the axes traded, clamped to the surface's image extent range.
+	//   - The range is `minimum`, `maximum`, as the surface reports them, native orientation.
+	//   - The UI takes the clamped size traded back, so the two always describe the same picture.
+	//
+	// Why the window is the source:
+	//   - Android's currentExtent follows the current orientation on some devices (for example 2340x1080 in landscape).
+	//   - On others it follows the native one.
 	constexpr TurnedSizes TurnedSwapchainSizes(PixelSize window, PixelSize minimum, PixelSize maximum, SurfaceRotation rotation)
 	{
 		const PixelSize swapchain = ClampPixelSize(SwapchainSizeOfDisplay(window, rotation), minimum, maximum);

@@ -59,9 +59,11 @@
 // shader: CSHistory cs
 // shader: CSHistoryWave cs
 
-// CullRecord (m_Sphere: world-space centre and radius; m_Mesh: mesh pool slot; m_PassMask: pass mask, 0 = free row), MeshRecord
-// and DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand) come from the C++ structs
-// (RenderTables.h, Device.h): metagen writes them to GpuStructs.generated.hlsli.
+// The structs that come from C++ (RenderTables.h, Device.h). metagen writes them to GpuStructs.generated.hlsli.
+//   - CullRecord: m_Sphere is the world-space centre and radius, m_Mesh the mesh pool slot.
+//     m_PassMask is the pass mask, 0 = free row.
+//   - MeshRecord
+//   - DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand)
 #include "GpuStructs.generated.hlsli"
 #include "WaveAppend.hlsli"
 

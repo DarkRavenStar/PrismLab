@@ -3707,11 +3707,18 @@ namespace codeformat
 		}
 	} // namespace
 
-	// A statement whose trailing `//` comment makes it longer than the column limit: the comment moves to its own line above
-	// the statement, at the statement's indentation, and a statement clang-format wrapped joins back onto one line when it
-	// fits. Not touched: a comment alone on its line, `/* */` comments, comments inside the statement, statements with braces
-	// (lambdas, lists), a braceless `if` / `else` / `for` / `while` with its body on the next line, a statement that does not
-	// fit one line even without the comment, and anything inside a macro.
+	// A statement whose trailing `//` comment makes it longer than the column limit.
+	//
+	// What it does:
+	//   - The comment moves to its own line above the statement, at the statement's indentation.
+	//   - A statement clang-format wrapped joins back onto one line when it fits.
+	//
+	// Not touched:
+	//   - A comment alone on its line, `/* */` comments and comments inside the statement.
+	//   - Statements with braces (lambdas, lists).
+	//   - A braceless `if` / `else` / `for` / `while` with its body on the next line.
+	//   - A statement that does not fit one line even without the comment.
+	//   - Anything inside a macro.
 	void TrailingCommentAbovePass(
 		const SourceText& source,
 		const TokenTable& tokens,

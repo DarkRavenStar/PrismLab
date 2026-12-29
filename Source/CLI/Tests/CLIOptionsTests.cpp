@@ -1,8 +1,13 @@
 // Source/CLI/Tests/CLIOptionsTests.cpp
-// The command line of PrismLabCLI: the reflected CLIOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
-// main() turns a failed parse into exit code 2 (the CTest case prismlab_cli_unknown_flag runs the real program for that); here the
-// parse itself is checked. The editor's --ui-scale and --scene belong to PrismLabEditor (Editor/Tests/UIScaleTests.cpp), so for
-// the CLI they are unknown flags.
+// The command line of PrismLabCLI: the reflected CLIOptions parsed by reflect::ParseCommandLine with the usage text's aliases.
+//
+// What is checked:
+//   - main() turns a failed parse into exit code 2. The CTest case prismlab_cli_unknown_flag runs the real program for that.
+//   - Here the parse itself is checked.
+//
+// Editor flags:
+//   - The editor's --ui-scale and --scene belong to PrismLabEditor (Editor/Tests/UIScaleTests.cpp).
+//   - So for the CLI they are unknown flags.
 
 #include <string>
 #include <vector>

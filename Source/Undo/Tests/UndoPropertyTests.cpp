@@ -1,8 +1,15 @@
 // Source/Undo/Tests/UndoPropertyTests.cpp
-// Property-based invariants of the undo tree: a seeded generator drives random Push, Undo, Redo, Earlier, Later, JumpToStep
-// (a branch from a middle state follows by pushing after a jump) and a saved-form round trip. After every step the model
-// equals the state the active node should hold (a ground-truth snapshot kept per step), CanUndo / CanRedo equal what the
-// tree shape says, and a save then load keeps the whole tree. Same seeds, same run: no std::random_device.
+// Property-based invariants of the undo tree.
+//
+// How it works:
+//   - A seeded generator drives random Push, Undo, Redo, Earlier, Later, JumpToStep and a saved-form round trip.
+//   - A branch from a middle state follows by pushing after a jump.
+//   - Same seeds, same run: no std::random_device.
+//
+// Checked after every step:
+//   - The model equals the state the active node should hold, a ground-truth snapshot kept per step.
+//   - CanUndo / CanRedo equal what the tree shape says.
+//   - A save then load keeps the whole tree.
 
 #include <cstddef>
 #include <cstring>

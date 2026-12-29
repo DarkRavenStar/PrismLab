@@ -1,25 +1,43 @@
 // Source/Jobs/Bench/FalseSharingBench.cpp
-// What two threads cost each other when their counters share a cache line: every thread does N relaxed fetch_add on its own
-// 8-byte counter, the counters of neighbouring threads lie `spacing` bytes apart.
+// What two threads cost each other when their counters share a cache line.
+//   - Every thread does N relaxed fetch_add on its own 8-byte counter.
+//   - The counters of neighbouring threads lie `spacing` bytes apart.
+//
 // Usage: EngineJobsFalseSharingBench [--threads 2,4,8] [--spacing 8,64,128] [--increments N] [--repeat N] [--stride K]
 //        [--no-pin]
-//   prints one row per thread count: nanoseconds per increment (the wall time of the slowest thread over N) for every spacing,
-//   best of --repeat runs, and the ratio of the first spacing to the second (8 bytes apart over 64 bytes apart by default).
-//   --spacing      multiples of 8 bytes, 8 or more (a counter is one 8-byte atomic: a smaller step would overlap the counters).
-//   --stride K     pins thread i to logical processor i * K; refused when the largest thread count needs more logical
-//                  processors than the machine has. The default 2 puts the threads on distinct physical cores where
-//                  hyper-thread siblings are numbered next to each other (the Windows numbering); where the siblings are
-//                  numbered half the processor count apart (usual on Linux with Intel CPUs) every K gives distinct cores
-//                  while i * K stays below that half, so look at the "pinned" column. --no-pin leaves the placement to the
-//                  operating system.
-//   Pinning moves only this process's own threads and works on Windows and Linux. A pin that the system refuses (a restricted
-//   process affinity, a processor that does not exist) is counted: the "pinned" column shows how many threads of the worst run
-//   were pinned, and the table understates contention when it is lower than the thread count.
+//
+// Output, one row per thread count:
+//   - Nanoseconds per increment for every spacing: the wall time of the slowest thread over N, best of --repeat runs.
+//   - The ratio of the first spacing to the second (8 bytes apart over 64 bytes apart by default).
+//
+// Options:
+//   - --spacing takes multiples of 8 bytes, 8 or more.
+//     A counter is one 8-byte atomic: a smaller step would overlap the counters.
+//
+// Where --stride K puts the threads:
+//   - --stride K pins thread i to logical processor i * K.
+//   - A K is refused when the largest thread count needs more logical processors than the machine has.
+//   - The default 2 puts the threads on distinct physical cores where hyper-thread siblings are numbered next to each other.
+//     That is the Windows numbering.
+//   - Where the siblings are numbered half the processor count apart (usual on Linux with Intel CPUs), look at "pinned".
+//     There every K gives distinct cores while i * K stays below that half.
+//   - --no-pin leaves the placement to the operating system.
+//
+// Pinning:
+//   - It moves only this process's own threads and works on Windows and Linux.
+//   - A pin the system refuses (a restricted process affinity, a processor that does not exist) is counted.
+//   - The "pinned" column shows how many threads of the worst run were pinned.
+//   - The table understates contention when it is lower than the thread count.
+//
 // Exit code: 0 on success, 1 for a bad argument or when a counter ended with the wrong total.
-// Why it exists: the job system keeps every per-thread record on its own cache line (JobQueue, JobThreadStats, FiberThread are
-// aligned to jobs::CACHE_LINE_BYTES). This is the measurement behind that rule: the table "Per-thread records" in
-// Docs/Benchmarks/Jobs.md quotes 2.8, 7.5 and 10 times for 2, 4 and 8 threads sharing a line; this program reproduces it.
-// The 128-byte column asks whether a pair of lines (the adjacent-line prefetcher) matters: the job system uses 64.
+//
+// Why it exists:
+//   - The job system keeps every per-thread record on its own cache line.
+//   - JobQueue, JobThreadStats and FiberThread are aligned to jobs::CACHE_LINE_BYTES.
+//   - This is the measurement behind that rule.
+//   - The table "Per-thread records" in Docs/Benchmarks/Jobs.md quotes 2.8, 7.5 and 10 times.
+//     Those are for 2, 4 and 8 threads sharing a line. This program reproduces it.
+//   - The 128-byte column asks whether a pair of lines (the adjacent-line prefetcher) matters: the job system uses 64.
 
 #include <atomic>
 #include <chrono>

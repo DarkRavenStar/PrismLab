@@ -1,20 +1,32 @@
 // Source/Render/RenderFormat.h
-// The one texture-format and attachment vocabulary of the renderer: TextureFormat, LoadOp, StoreOp and MAX_COLOR_ATTACHMENTS,
-// shared by the Device (Device.h), the frame graph (FrameGraph/FrameGraph.h) and texture compression (TextureCompression.h).
-// Host-free: no SDL or Vulkan header, so render_core (frame graph, compression) and render_gpu (Device) use the same enums and
-// need no conversion between them.
+// The one texture-format and attachment vocabulary of the renderer.
 //
-// What a format looks like in memory comes from one constexpr table (TEXTURE_FORMAT_INFO, one row per TextureFormat in enum
-// order, checked by static_assert): its block size and bytes per block, whether it is depth, sRGB-encoded or block-compressed,
-// and its name. Uncompressed formats are 1x1 blocks: one block is one pixel. Block-compressed formats (BC4/5/7, ASTC 4x4) store
-// 4x4 pixels per block, so a 125x3 level is 32x1 blocks; their sizes round up to whole blocks.
+// Types and users:
+//   - TextureFormat, LoadOp, StoreOp and MAX_COLOR_ATTACHMENTS.
+//   - Shared by the Device (Device.h), the frame graph (FrameGraph/FrameGraph.h)
+//     and texture compression (TextureCompression.h).
+//   - Host-free: no SDL or Vulkan header.
+//     So render_core (frame graph, compression) and render_gpu (Device) use the same enums with no conversion between them.
+//
+// Format table:
+//   - What a format looks like in memory comes from one constexpr table, TEXTURE_FORMAT_INFO.
+//   - It has one row per TextureFormat in enum order, checked by static_assert.
+//   - A row has the block size, bytes per block, the name,
+//     and whether it is depth, sRGB-encoded or block-compressed.
+//
+// Blocks:
+//   - Uncompressed formats are 1x1 blocks: one block is one pixel.
+//   - Block-compressed formats (BC4/5/7, ASTC 4x4) store 4x4 pixels per block, so a 125x3 level is 32x1 blocks.
+//   - Their sizes round up to whole blocks.
 //
 // USAGE
 //   render::GetTextureFormatInfo(render::TextureFormat::BC7).m_BytesPerBlock   // 16
 //   render::TextureLevelBytes(render::TextureFormat::RGBA16F, 256, 256)        // 512 KiB
 //   render::IsDepthFormat(format), render::IsSRGBFormat(format), render::TextureFormatName(format)
-// Adding a format: one enumerator here and one row in TEXTURE_FORMAT_INFO (the static_asserts fail until both exist), then
-// the backends' native mappings (ToSDL in DeviceResources.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp).
+//
+// Adding a format:
+//   - One enumerator here and one row in TEXTURE_FORMAT_INFO (the static_asserts fail until both exist).
+//   - Then the backends' native mappings: ToSDL in DeviceResources.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp.
 
 #pragma once
 

@@ -1,23 +1,35 @@
 // Source/Compression/Compress.h
-// Block-parallel compression with zstd (1.5.7, ThirdParty/zstd, BSD-3-Clause) behind a small DOD API: plain
-// structs, free functions, explicit status values, caller-owned output buffers.
-// How it fits the engine rules:
-//   - Parallel work: the input is cut into independent blocks (CompressOptions::m_BlockSize); with a job system the blocks
-//     compress and decompress as parallel tasks of the caller's job system. The library's own thread pool is not compiled in
-//     (ZSTD_MULTITHREAD is off), so zstd starts no threads.
-//   - Memory: every zstd context allocates through CompressOptions::m_Allocator (ZSTD_customMem -> core::LibraryAllocator),
-//     and so do the temporary block buffer and tables, allocated by the calling thread. With a job system the allocator
-//     must be thread-safe (the default, core::HeapAllocator(), is).
-//   - Format: a small header and the blocks, see below. Blocks are independent, so the result is the same with or without a
-//     job system.
+// Block-parallel compression with zstd behind a small DOD API.
+//
+// Library and API:
+//   - zstd is 1.5.7, ThirdParty/zstd, BSD-3-Clause.
+//   - The API is plain structs, free functions, explicit status values and caller-owned output buffers.
+//
+// Parallel work, as the engine rules want it:
+//   - The input is cut into independent blocks (CompressOptions::m_BlockSize).
+//   - With a job system the blocks compress and decompress as parallel tasks of the caller's job system.
+//   - The library's own thread pool is not compiled in (ZSTD_MULTITHREAD is off), so zstd starts no threads.
+//
+// Memory:
+//   - Every zstd context allocates through CompressOptions::m_Allocator (ZSTD_customMem -> core::LibraryAllocator).
+//   - The temporary block buffer and tables do too, allocated by the calling thread.
+//   - With a job system the allocator must be thread-safe (the default, core::HeapAllocator(), is).
+//
+// Format:
+//   - A small header and the blocks, see below.
+//   - Blocks are independent, so the result is the same with or without a job system.
+//
 // USAGE:
 //   std::vector<u8> packed;
 //   compress::Compress(blob.data(), blob.size(), { .m_Level = 3, .m_Jobs = jobSystem }, packed);
 //   std::vector<u8> restored;
 //   if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = jobSystem }, restored) != compress::Status::OK) { ... }
-// FRAME LAYOUT (little endian): u32 magic 'PLZ1', u64 uncompressed size, u32 block size, u32 block count, block count x u32
-// compressed size, then the compressed blocks back to back. Every block but the last holds exactly block-size bytes.
-// Each block is a zstd frame with a 32-bit checksum of its plain bytes, so a damaged block is CORRUPT.
+//
+// FRAME LAYOUT (little endian):
+//   - u32 magic 'PLZ1', u64 uncompressed size, u32 block size, u32 block count, block count x u32 compressed size.
+//   - Then the compressed blocks back to back.
+//   - Every block but the last holds exactly block-size bytes.
+//   - Each block is a zstd frame with a 32-bit checksum of its plain bytes, so a damaged block is CORRUPT.
 
 #pragma once
 
@@ -73,11 +85,16 @@ namespace compress
 	// The uncompressed size recorded in the frame header (no decoding).
 	[[nodiscard]] Status FindDecompressedSize(const void* frame, u64 frameSize, u64& size);
 
-	// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored. The header is
-	// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`
-	// is empty.
-	// The std::vector form keeps std::vector's allocation (out of memory ends the program); use the core::Array form to get
-	// OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
+	// `out` is resized to the recorded size and filled.
+	//
+	// Behaviour:
+	//   - m_BlockSize and m_Level of the options are ignored.
+	//   - The header is checked against the frame and against m_MaximumOutputBytes before anything is allocated.
+	//   - On any status but OK, `out` is empty.
+	//
+	// Memory:
+	//   - The std::vector form keeps std::vector's allocation (out of memory ends the program).
+	//   - Use the core::Array form to get OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
 	[[nodiscard]] Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out);
 
 	// Uses the array allocator for output; leaves `out` empty on failure. The input may overlap its storage.

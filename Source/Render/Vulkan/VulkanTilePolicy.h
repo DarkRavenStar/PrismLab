@@ -1,10 +1,16 @@
 // Source/Render/Vulkan/VulkanTilePolicy.h
-// How the native Vulkan backend keeps attachments in tile memory, as pure functions so a test can pin them without a GPU:
-//   - load / store ops: Device.h's LoadOp / StoreOp map one to one; a store is only ever STORE when the frame graph found a
-//     later reader (FrameGraph.cpp DeriveStoreOp), so an attachment nobody reads again never leaves tile memory;
-//   - lazily allocated memory: a transient attachment (never sampled, never stored) gets VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT
-//     memory where a memory type has it (tile GPUs: ARM Mali, Apple, Adreno), and ordinary device-local memory where none
-//     does (desktop GPUs), where the same image is created without the transient usage bit.
+// How the native Vulkan backend keeps attachments in tile memory, as pure functions so a test can pin them without a GPU.
+//
+// Load / store ops:
+//   - Device.h's LoadOp / StoreOp map one to one.
+//   - A store is only ever STORE when the frame graph found a later reader (FrameGraph.cpp DeriveStoreOp).
+//   - So an attachment nobody reads again never leaves tile memory.
+//
+// Lazily allocated memory:
+//   - A transient attachment is never sampled and never stored.
+//   - It gets VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT memory where a memory type has it (tile GPUs: ARM Mali, Apple, Adreno).
+//   - Where none does (desktop GPUs), it gets ordinary device-local memory.
+//     There the same image is created without the transient usage bit.
 
 #pragma once
 

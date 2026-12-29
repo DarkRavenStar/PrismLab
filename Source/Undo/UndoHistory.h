@@ -464,14 +464,19 @@ namespace undo
 	bool IsModified(const UndoHistory& history);
 
 	// ---- Generic apply -------------------------------------------------------------------------------------------------
-	// Writes one side of a byte, string or vector change into `target` (the object the domain resolved). Used by every
-	// domain without its own m_Apply; a domain with its own m_Apply may call it for its plain field changes.
+	// Writes one side of a byte, string or vector change into `target` (the object the domain resolved).
+	//
+	// Who calls it:
+	//   - Every domain without its own m_Apply uses it.
+	//   - A domain with its own m_Apply may call it for its plain field changes.
+	//
 	// APPLY_FAILED, with nothing written, unless the change suits the target:
-	//   a byte patch ends inside the object; with m_Field it holds no more than that field, which is plain data;
-	//   a string or vector change names a std::string field, or a std::vector field of plain elements;
-	//   in a reflected target, m_Field is where m_Offset says (nested structs and arrays of structs included),
-	//   and a byte patch without a field needs a type that is plain data as a whole;
-	//   a target without a type takes byte patches only.
+	//   - a byte patch ends inside the object;
+	//   - a byte patch with m_Field holds no more than that field, which is plain data;
+	//   - a string or vector change names a std::string field, or a std::vector field of plain elements;
+	//   - in a reflected target, m_Field is where m_Offset says (nested structs and arrays of structs included);
+	//   - in a reflected target, a byte patch without a field needs a type that is plain data as a whole;
+	//   - a target without a type takes byte patches only.
 	UndoError ApplyFieldChange
 	(
 		const PatchTarget& target,

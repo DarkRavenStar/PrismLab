@@ -3873,11 +3873,17 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 	CHECK(markedCount > 0);
 }
 
-// What the layout rebuild costs while a node is dragged. A move bypasses the layout cache (ComputeLayout checks
-// DragType::MOVE), so every frame of the drag reads every NodeRow, SocketRow and LinkRow again. Nothing changes between the
-// timed calls, so the hit grid stays valid and the time is the rebuild itself. It prints microseconds per rebuild and per
-// card with the bytes of the rows read, and the cost of the same call when the cache holds.
-// The "ui.layout" profile zone shows the same cost in a trace.
+// What the layout rebuild costs while a node is dragged.
+//
+// Why it rebuilds:
+//   - A move bypasses the layout cache (ComputeLayout checks DragType::MOVE).
+//   - So every frame of the drag reads every NodeRow, SocketRow and LinkRow again.
+//   - Nothing changes between the timed calls, so the hit grid stays valid and the time is the rebuild itself.
+//
+// Output:
+//   - It prints microseconds per rebuild and per card with the bytes of the rows read.
+//   - It also prints the cost of the same call when the cache holds.
+//   - The "ui.layout" profile zone shows the same cost in a trace.
 TEST_CASE("CanvasLayoutRebuildDuringNodeDragAt200And2000And10000Cards")
 {
 #ifdef NDEBUG

@@ -1,7 +1,10 @@
 // Source/Jobs/Bench/JobsBench.cpp
 // Throughput of tiny jobs, ParallelFor with small chunks, fan-out / fan-in and recursive fork-join, per variant.
+//
 // Usage: JobsBench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
-//   (defaults: 7 workers and the JobSystemDesc defaults). Best of REPEAT_COUNT for each test:
+//   - Defaults: 7 workers and the JobSystemDesc defaults.
+//
+// Tests, best of REPEAT_COUNT for each:
 //   tiny        one producer submits 2^20 jobs whose body is one atomic add on a SHARED counter, then waits (ns/job);
 //               the body itself bounces a cache line between all threads, so this is the pessimistic test
 //   tiny-own    the same, but each job adds to its own thread's padded counter: scheduler cost only (ns/job)
@@ -9,9 +12,13 @@
 //   pfor        ParallelFor over 2^20 items in 16-item chunks = 65,536 chunks (ns/chunk)
 //   fan         2000 rounds of "submit 64 jobs of about 1 us, wait" (us/round): fork / join latency
 //   fib         recursive fork-join fib(27): 635,621 jobs, each job submits two and waits (ns/job, ms total)
-// The last line, starting with "CSV,", is what Jobs/Bench/JobsSweep.py collects for Docs/Benchmarks/Jobs.md.
-// Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (Docs/Modules/Jobs.md "Measurements").
-// It also checks the results and prints WRONG RESULT when one is not right.
+//
+// Output:
+//   - The last line, starting with "CSV,", is what Jobs/Bench/JobsSweep.py collects for Docs/Benchmarks/Jobs.md.
+//   - It also checks the results and prints WRONG RESULT when one is not right.
+//
+// Build:
+//   - With ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (Docs/Modules/Jobs.md "Measurements").
 
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"

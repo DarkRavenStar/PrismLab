@@ -412,15 +412,25 @@ namespace
 		render::FrameGraphTexture m_HizLevels[render::HIZ_MAX_LEVELS];
 	};
 
-	// Whether Hi-Z occlusion may run at the renderer's sample count. The pyramid's first level is built from the forward
-	// pass's depth and must hold the farthest depth of every sample it covers, or it culls what shows through a sample:
-	//   * one sample: the depth itself;
-	//   * more: the first forward pass resolves its depth with MAX into a single-sample depth (our depth is forward Z, so
-	//     MAX is the farthest sample) and the Hi-Z build samples that. MAX is optional in VK_KHR_depth_stencil_resolve (core
-	//     in 1.2; only SAMPLE_ZERO is required, and sample 0 may hold a nearer surface than the others, so it is never used
-	//     here), hence Capabilities::m_SupportsDepthResolveMax;
-	//   * SDL GPU can neither sample a multisampled texture nor resolve a depth target (SDL_gpu.c refuses both), and some
-	//     devices lack MAX: there the view culls by the frustum alone.
+	// Whether Hi-Z occlusion may run at the renderer's sample count.
+	//
+	// Why it matters:
+	//   - The pyramid's first level is built from the forward pass's depth.
+	//   - It must hold the farthest depth of every sample it covers, or it culls what shows through a sample.
+	//
+	// One sample:
+	//   - The depth itself.
+	//
+	// More samples:
+	//   - The first forward pass resolves its depth with MAX into a single-sample depth, and the Hi-Z build samples that.
+	//     Our depth is forward Z, so MAX is the farthest sample.
+	//   - MAX is optional in VK_KHR_depth_stencil_resolve (core in 1.2), hence Capabilities::m_SupportsDepthResolveMax.
+	//   - Only SAMPLE_ZERO is required there. Sample 0 may hold a nearer surface than the others, so it is never used here.
+	//
+	// Where the view culls by the frustum alone:
+	//   - On SDL GPU: it can neither sample a multisampled texture nor resolve a depth target (SDL_gpu.c refuses both).
+	//   - On some devices, which lack MAX.
+	//
 	// The Hi-Z build is the renderer's only reader of depth, so no pass ever samples the multisampled depth.
 	bool AllowsOcclusion(SceneFrame& frame)
 	{
@@ -823,10 +833,17 @@ namespace
 	}
 
 	// --- sync the GPU mirror of the tables: only what changed
-	// Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
-	// table says "geometry/materials changed", and the versions of 256-row blocks (RenderTables.h DirtyRows, read through this
-	// renderer's own DirtyRowsReader) say which instance rows changed since this renderer last copied them, so
-	// a static scene uploads nothing and a moving one uploads only the moved blocks, packed straight into the upload ring.
+	//
+	// Why:
+	//   - The tables live in CPU memory: the source of truth, edited by the app. The GPU holds a copy.
+	//
+	// How it works:
+	//   - A version number per table says "geometry/materials changed".
+	//   - The versions of 256-row blocks say which instance rows changed since this renderer last copied them.
+	//     That is RenderTables.h DirtyRows, read through this renderer's own DirtyRowsReader.
+	//   - So a static scene uploads nothing.
+	//   - A moving one uploads only the moved blocks, packed straight into the upload ring.
+	//
 	// False means the frame must be abandoned.
 	bool SyncTables(SceneFrame& frame, u32& dirtyRows)
 	{
@@ -1814,7 +1831,10 @@ namespace
 		}
 	}
 
-	// --- the frame as a graph. Buffers are imported (their GPU objects outlive the frame); the passes are:
+	// --- the frame as a graph.
+	// Buffers are imported: their GPU objects outlive the frame.
+	//
+	// The passes are:
 	//       Uploads (transfer)                 the table copies recorded above, flushed
 	//       Particles (compute)                optional GPU particle simulation
 	//       GPU culling, one of
@@ -1824,8 +1844,13 @@ namespace
 	//         CullPhase2 -> UpdateHistory ->   the rest tested against the pyramid; the history for the next frame
 	//         ForwardPhase2                    loads colour and depth, draws what phase 2 found
 	//     (CPU culling has just the Forward pass)
-	//     then a Readback pass when the caller wants the pixels. A depth nobody samples is DONT_CARE as store op: on a tile GPU it
-	//     never leaves tile memory; with occlusion it is stored once, because the pyramid reads it.
+	//
+	// After them:
+	//   - A Readback pass when the caller wants the pixels.
+	//
+	// Depth store op:
+	//   - A depth nobody samples is DONT_CARE: on a tile GPU it never leaves tile memory.
+	//   - With occlusion it is stored once, because the pyramid reads it.
 	void BuildFrameGraph(SceneFrame& frame, bool hasReadback)
 	{
 		ResetFrameGraph(frame.m_Graph);
@@ -2306,14 +2331,24 @@ namespace render
 		stats.m_FrameDataLifetimePeakRollovers = 0;
 	}
 
-	// Renders one frame of the scene tables into the renderer's colour target and optionally reads it back. The stress tool,
-	// the preview and the editor feed call it. The table code (RenderTables.cpp, Cull.cpp) makes no device call, so it can be
-	// tested without a GPU. The steps, in order:
-	//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GPUCuller.cpp);
-	//   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
-	//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it; on the CPU path
-	//      the Forward pass's prepare job does the cull, sort and stream, and the Uploads pass then uploads the row list it built;
-	//   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
+	// Renders one frame of the scene tables into the renderer's colour target and optionally reads it back.
+	//
+	// Who calls it:
+	//   - The stress tool, the preview and the editor feed.
+	//
+	// Testing:
+	//   - The table code (RenderTables.cpp, Cull.cpp) makes no device call, so it can be tested without a GPU.
+	//
+	// The steps, in order:
+	//   1. Choose the culling path.
+	//      It is the DOD CPU path (CullInstances + sort + draw stream) or the GPU-driven tier (GPUCuller.cpp).
+	//   2. Sync the GPU mirror of the tables, uploading only what changed.
+	//      That is geometry/material version numbers and dirty row blocks.
+	//
+	//   3. Build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it.
+	//      On the CPU path the Forward pass's prepare job does the cull, sort and stream.
+	//      The Uploads pass then uploads the row list it built.
+	//   4. Fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
 	bool RenderScene(
 		render::Renderer& renderer,
 		const render::MeshTable& meshes,

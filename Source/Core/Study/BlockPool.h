@@ -1,7 +1,12 @@
 // Source/Core/Study/BlockPool.h
-// BlockPool: fixed-size blocks with an intrusive free list, behind the Allocator interface. The untyped sibling of
-// Pool<T> (Pool.h, index-addressed): use it where code asks for an Allocator and every request has the same size
-// (graph nodes, command records, small per-object state). O(1) allocate and free, no fragmentation, fixed capacity.
+// BlockPool: fixed-size blocks with an intrusive free list, behind the Allocator interface.
+//
+// When to use:
+//   - It is the untyped sibling of Pool<T> (Pool.h, index-addressed).
+//   - Use it where code asks for an Allocator and every request has the same size.
+//     Examples: graph nodes, command records, small per-object state.
+//   - O(1) allocate and free, no fragmentation, fixed capacity.
+//
 // USAGE:
 //   core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096, core::HeapAllocator());
 //   core::Allocator nodes = core::BlockPoolAllocator(pool);

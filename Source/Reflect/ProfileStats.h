@@ -1,8 +1,14 @@
 // Source/Reflect/ProfileStats.h
-// Profile plots from reflected statistics: every numeric field tagged `plot` (META_PROPERTY(plot)) of a struct becomes
-// one PROFILE_PLOT series named "<Type>.<field>", so a new tagged field shows up in the trace and in Tracy with no other change.
-// Plain series and name tables owned by the caller plus one free function. The fields of a type are
-// searched at its first call only, so the type must come from a finalized registry.
+// Profile plots from reflected statistics: every numeric struct field tagged `plot` becomes one PROFILE_PLOT series.
+//
+// How it works:
+//   - The tag is META_PROPERTY(plot).
+//   - The series is named "<Type>.<field>".
+//   - So a new tagged field shows up in the trace and in Tracy with no other change.
+//
+// Data:
+//   - Plain series and name tables owned by the caller plus one free function.
+//   - The fields of a type are searched at its first call only, so the type must come from a finalized registry.
 //
 // USAGE (once per frame, after the statistics are filled):
 //   static reflect::PlotNames names;                      // keeps the series names alive: Tracy reads them by pointer

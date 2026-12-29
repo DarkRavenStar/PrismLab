@@ -385,11 +385,18 @@ float3 SampleSceneColor(float2 uv, float lod)
 	return result;
 }
 
-// Everything the PBR pixel shaders share. `isTransmissive` and `isMasked` are constants of the entry points below (the other
-// branches are removed when it is compiled): the transmission entry adds the refracted opaque scene as the transmitted light,
-// and only the entries with `isMasked` contain the alpha test. A shader with a discard cannot use early depth testing on tile
-// GPUs (Mali), so the opaque and blended draws get PSModel, which has none; the device has no specialisation constants.
-// `isFrontFace` is the rasteriser's answer for counter-clockwise front faces.
+// Everything the PBR pixel shaders share.
+//
+// Parameters:
+//   - `isTransmissive` and `isMasked` are constants of the entry points below.
+//     The other branches are removed when it is compiled.
+//   - The transmission entry adds the refracted opaque scene as the transmitted light.
+//   - `isFrontFace` is the rasteriser's answer for counter-clockwise front faces.
+//
+// Alpha test:
+//   - Only the entries with `isMasked` contain the alpha test.
+//   - A shader with a discard cannot use early depth testing on tile GPUs (Mali).
+//   - So the opaque and blended draws get PSModel, which has none. The device has no specialisation constants.
 float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, bool isMasked)
 {
 	// base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values

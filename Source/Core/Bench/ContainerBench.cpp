@@ -1,19 +1,30 @@
 // Source/Core/Bench/ContainerBench.cpp
 // Not a CTest test: container layouts considered for engine::core, measured against each other.
-//   1. Three open-addressed maps from u64 to u32, written here with the same interface (FindOrInsert, Find, Erase), plus
-//      core::FlatMap itself:
-//        linear  linear probing over one {key, value, used} slot array, grows at 3/4, backward-shift erase (Knuth's
-//                Algorithm R); core::FlatMap's layout, which has no erase
-//        robin   Robin Hood probing over one {key, value, distance} slot array, grows at 3/4: a lookup stops as soon as
-//                it meets a slot closer to its home than the probe, erase shifts the run behind back by one (no tombstones)
-//        swiss   a SwissTable with inline slots: 16 control bytes per group compared with one SSE2 pcmpeqb, a 7-bit hash
-//                fragment per slot, {key, value} slots in one array beside the control bytes, triangular probing over
-//                groups, grows at 7/8, erase leaves a tombstone only in a group that was ever full
-//      for inserts into an empty map, hits and misses in shuffled order, and erase+insert churn at a constant size.
-//   2. core::SlotTable's live-slot bitset (one bit per slot plus a summary word per 64 words, kept beside the LIFO free list)
-//      against the free list alone, for allocate / free churn and for visiting the slots in use (a loop over every row
-//      that asks IsSlotInUse, against ForEachLiveSlot), on 1,048,576 slots and on HandlePool<T> items.
-// Run the Release build: EngineCoreContainerBench. Results are in Docs/Benchmarks/Core.md.
+//
+// Run:
+//   - Use the Release build: EngineCoreContainerBench.
+//   - Results are in Docs/Benchmarks/Core.md.
+//
+// 1. Three open-addressed maps from u64 to u32, plus core::FlatMap itself:
+//   - They are written here with the same interface (FindOrInsert, Find, Erase).
+//   - linear: linear probing over one {key, value, used} slot array, grows at 3/4.
+//     It has backward-shift erase (Knuth's Algorithm R). It is core::FlatMap's layout, which has no erase.
+//   - robin: Robin Hood probing over one {key, value, distance} slot array, grows at 3/4.
+//     A lookup stops as soon as it meets a slot closer to its home than the probe.
+//     Erase shifts the run behind back by one (no tombstones).
+//
+//   - swiss: a SwissTable with inline slots, grows at 7/8.
+//     16 control bytes per group are compared with one SSE2 pcmpeqb, with a 7-bit hash fragment per slot.
+//     {key, value} slots are in one array beside the control bytes, with triangular probing over groups.
+//     Erase leaves a tombstone only in a group that was ever full.
+//   - Measured: inserts into an empty map, hits and misses in shuffled order,
+//     and erase+insert churn at a constant size.
+//
+// 2. core::SlotTable's live-slot bitset against the free list alone:
+//   - The bitset is one bit per slot plus a summary word per 64 words, kept beside the LIFO free list.
+//   - Measured for allocate / free churn and for visiting the slots in use.
+//   - Visiting is a loop over every row that asks IsSlotInUse, against ForEachLiveSlot.
+//   - On 1,048,576 slots and on HandlePool<T> items.
 
 #include <algorithm>
 #include <bit>

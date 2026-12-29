@@ -1,8 +1,11 @@
 // Source/Graph/Tests/APITests.cpp
 // Graph API tests: plain functions over snapshots (vectors of records), no classes.
-// What they pin: handle validity and stale detection, type and one-link rules, cycle rejection, node removal taking
-// its links, a topological order that is valid / cached / deterministic, undo and redo restoring the exact state (same
-// handles, same values), groups, redo clearing, Validate for each error kind, slot reuse without history, and table growth.
+//
+// What they pin:
+//   - Handle validity and stale detection, type and one-link rules, cycle rejection, node removal taking its links.
+//   - A topological order that is valid / cached / deterministic.
+//   - Undo and redo restoring the exact state (same handles, same values), groups, redo clearing.
+//   - Validate for each error kind, slot reuse without history, and table growth.
 
 #include <algorithm>
 #include <cstring>

@@ -1,27 +1,44 @@
 // Source/Jobs/JobSystem.cpp
 // Work-stealing JobSystem: per-thread deques, random-victim stealing, help-while-wait, inline mode.
-// The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h; this file holds the free functions that read
-// and write them: helpers in the anonymous namespace, the queue-row functions, then the scheduler steps on the system.
+//
+// Where things are:
+//   - The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h.
+//   - This file holds the free functions that read and write them.
+//     In order: helpers in the anonymous namespace, the queue-row functions, then the scheduler steps on the system.
+//   - Creating and destroying a system is in JobSystemSetup.cpp, the policy names and parsing in JobSystemOptions.cpp.
+//   - The numbers are in Docs/Modules/Jobs.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
+//
 // The scheme, end to end:
-//   Submit (SubmitJob): inline mode runs the job now. Otherwise the counter is incremented first, then the job is
-//     pushed on the BACK of the calling thread's own deque. What a full deque cannot take goes to the overflow list.
-//   Pop (TryPopJob): the owner takes from the back of its deque (LIFO), then tries to steal ONE job from the FRONT of
-//     another deque (FIFO), starting at a random victim, so idle thieves do not pile onto one neighbour.
-//   Wait: runs any job it can pop (help-while-wait), spins a little, then yields; it never sleeps.
-//   Workers (WorkerMain): run jobs, poll the queue sizes for a while, then sleep. A submit wakes a sleeper only if one
-//     exists, and at most one notification is in flight (m_IsWakePending).
-// The defaults are CHASE_LEV_DEQUE + WAIT_ON_ADDRESS + LAZY_BINARY_SPLITTING + HELP (measured in Docs/Benchmarks/Jobs.md); every
-// variant is picked per JobSystem through JobSystemDesc:
-//   CHASE_LEV_DEQUE: the per-thread deque, lock-free. The owner's push is a slot write and one release store; its pop
-//     takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on `top`.
-//   SPIN_LOCKED_DEQUE: the same deque behind a test-and-set lock; thieves only try-lock (the baseline design).
-//   SHARED_RING_BUFFER: no per-thread deques; every thread pushes to and pops from one bounded Vyukov MPMC ring (FIFO).
-//   WAIT_ON_ADDRESS: sleepers wait on m_WakeCounter with std::atomic::wait; CONDITION_VARIABLE: a mutex and a 2 ms timeout.
-//   LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's
-//     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
-//   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
-// Creating and destroying a system is in JobSystemSetup.cpp, the policy names and parsing in JobSystemOptions.cpp.
-// Where the numbers are: Docs/Modules/Jobs.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
+//   - Submit (SubmitJob): inline mode runs the job now.
+//     Otherwise the counter is incremented first, then the job is pushed on the BACK of the calling thread's own deque.
+//     What a full deque cannot take goes to the overflow list.
+//   - Pop (TryPopJob): the owner takes from the back of its deque (LIFO).
+//     Then it tries to steal ONE job from the FRONT of another deque (FIFO).
+//     It starts at a random victim, so idle thieves do not pile onto one neighbour.
+//   - Wait: runs any job it can pop (help-while-wait), spins a little, then yields. It never sleeps.
+//   - Workers (WorkerMain): run jobs, poll the queue sizes for a while, then sleep.
+//     A submit wakes a sleeper only if one exists, and at most one notification is in flight (m_IsWakePending).
+//
+// Variants:
+//   - The defaults are CHASE_LEV_DEQUE + WAIT_ON_ADDRESS + LAZY_BINARY_SPLITTING + HELP.
+//     They were measured in Docs/Benchmarks/Jobs.md.
+//   - Every variant is picked per JobSystem through JobSystemDesc.
+//
+// Queues:
+//   - CHASE_LEV_DEQUE: the per-thread deque, lock-free.
+//     The owner's push is a slot write and one release store.
+//     Its pop takes one seq_cst fence, and a CAS only for the last job. A thief takes one fence and one CAS on `top`.
+//   - SPIN_LOCKED_DEQUE: the same deque behind a test-and-set lock. Thieves only try-lock (the baseline design).
+//   - SHARED_RING_BUFFER: no per-thread deques.
+//     Every thread pushes to and pops from one bounded Vyukov MPMC ring (FIFO).
+//
+// Sleeping and ParallelFor:
+//   - WAIT_ON_ADDRESS: sleepers wait on m_WakeCounter with std::atomic::wait.
+//   - CONDITION_VARIABLE: a mutex and a 2 ms timeout.
+//   - LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller.
+//     It gives away the upper half whenever the caller's queue is empty (a thief took the last half).
+//     So a few jobs carry all chunks instead of one job per chunk.
+//   - ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
 
 #include "Jobs/JobSystem.h"
 
@@ -1052,11 +1069,16 @@ namespace jobs
 	}
 
 	// ---- Blocking lane (SubmitBlocking) --------------------------------------------------------------------------------
-	// Long blocking work (a shader compiler child process, file IO) must not sit on a worker: the work-stealing pool has
-	// one worker per core, and a blocked worker is a core short jobs cannot use. Blocking jobs therefore go to a FIFO
-	// served by a few threads of their own (m_BlockingThreadCount). They count in the same Counter as normal jobs, so
-	// Wait and IsCounterDone need nothing new. A blocking job may Submit normal jobs; it is a foreign thread for the
-	// deques (OwnQueueIndex), and a Wait on it helps like any non-worker thread.
+	//
+	// Why:
+	//   - Long blocking work (a shader compiler child process, file IO) must not sit on a worker.
+	//   - The work-stealing pool has one worker per core, and a blocked worker is a core short jobs cannot use.
+	//
+	// How it works:
+	//   - Blocking jobs go to a FIFO served by a few threads of their own (m_BlockingThreadCount).
+	//   - They count in the same Counter as normal jobs, so Wait and IsCounterDone need nothing new.
+	//   - A blocking job may Submit normal jobs.
+	//   - It is a foreign thread for the deques (OwnQueueIndex), and a Wait on it helps like any non-worker thread.
 	void SubmitBlockingJob(jobs::JobSystem& system, const jobs::Job& job)
 	{
 		// m_ShouldQuit is set when destruction starts. Submitting then breaks the contract (wait on your counters first);
@@ -1115,10 +1137,15 @@ namespace jobs
 	}
 
 	// ---- Background lane (SubmitBackground) ------------------------------------------------------------------------------
-	// The waiter of a frame-critical job must not be handed a long job. Marking the long job does what marking the short
-	// job cannot: a Wait whose job is already running on another thread would still help with anything queued. So
-	// help-while-wait sees only the ordinary deques, and the ordinary path pays nothing per job: the lane is read when a
-	// worker is about to idle, and by HasQueuedJobs on that same idle path.
+	//
+	// Why:
+	//   - The waiter of a frame-critical job must not be handed a long job.
+	//   - Marking the long job does what marking the short job cannot.
+	//     A Wait whose job is already running on another thread would still help with anything queued.
+	//
+	// How it works:
+	//   - Help-while-wait sees only the ordinary deques, and the ordinary path pays nothing per job.
+	//   - The lane is read when a worker is about to idle, and by HasQueuedJobs on that same idle path.
 	void SubmitBackgroundJob(jobs::JobSystem& system, const jobs::Job& job)
 	{
 		if (TrySubmitBackgroundJob(system, job))
@@ -2037,11 +2064,16 @@ namespace jobs
 		return fiberThread.m_RunningFiber != nullptr ? &fiberThread : nullptr;
 	}
 
-	// JobWaitType::SUSPEND_FIBER. First the jobs on top of this thread's own deque: in fork-join those are the waiter's
-	// own children, and running them here nests the stack only as deep as the recursion itself (a deque pops LIFO, so
-	// it never reaches an unrelated older job while a newer one is queued). Only when the own deque is empty does the
-	// fiber park, instead of stealing someone else's job onto this stack. Parking every time (no own pops) cost 2.2 to
-	// 2.4 times the help-while-wait time in fib(27). False: helping must take over.
+	// JobWaitType::SUSPEND_FIBER.
+	//
+	// Order:
+	//   - First the jobs on top of this thread's own deque: in fork-join those are the waiter's own children.
+	//   - Running them here nests the stack only as deep as the recursion itself.
+	//     A deque pops LIFO, so it never reaches an unrelated older job while a newer one is queued.
+	//   - Only when the own deque is empty does the fiber park, instead of stealing someone else's job onto this stack.
+	//
+	// Why own pops: parking every time (no own pops) cost 2.2 to 2.4 times the help-while-wait time in fib(27).
+	// Returns: false means helping must take over.
 	bool WaitBySuspending(jobs::JobSystem& system, FiberThread& fiberThread, jobs::Counter& counter)
 	{
 		const u32 self = fiberThread.m_ThreadIndex;

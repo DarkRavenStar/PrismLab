@@ -1,13 +1,21 @@
 // Source/Render/Shaders/MSDFTextImGui.hlsl
-// The MSDF text shader for the Dear ImGui Vulkan backend (Source/Editor/MSDFTextVulkan.cpp). It replaces the backend's pipeline between
-// two draw callbacks, so its interface follows the backend's pipeline layout (imgui_impl_vulkan.cpp):
+// The MSDF text shader for the Dear ImGui Vulkan backend (Source/Editor/MSDFTextVulkan.cpp).
+//
+// Interface:
+//   - It replaces the backend's pipeline between two draw callbacks.
+//   - So it follows the backend's pipeline layout (imgui_impl_vulkan.cpp):
 //   set 0 binding 0  sampled image (the atlas; the backend binds it for the draw command after the begin callback)
 //   set 1 binding 0  sampler (the backend's linear sampler)
 //   set 2 binding 0  uniform buffer, ui::TextUniforms (ours; the layout adds it after the backend's two sets)
 //   push constants   scale (xy) then translate (zw) of the vertex stage, offset 0
-// Vertex input is ImDrawVert (position, uv, RGBA8 colour at locations 0, 1, 2). The fragment code is ShadeText of MSDFTextShading.hlsli.
-// On a turned display the vertex shader turns each position like the backend's own draws (PreRotation.hlsl, PreRotation.hlsli);
-// the turn is a specialisation constant, one pipeline per rotation (MSDFTextVulkan.cpp).
+//
+// Stages:
+//   - Vertex input is ImDrawVert (position, uv, RGBA8 colour at locations 0, 1, 2).
+//   - The fragment code is ShadeText of MSDFTextShading.hlsli.
+//
+// Turned display:
+//   - The vertex shader turns each position like the backend's own draws (PreRotation.hlsl, PreRotation.hlsli).
+//   - The turn is a specialisation constant, one pipeline per rotation (MSDFTextVulkan.cpp).
 //
 // shader: VSMSDFTextImGui vs vulkan1.3
 // shader: PSMSDFTextImGui ps vulkan1.3

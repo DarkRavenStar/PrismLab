@@ -538,10 +538,13 @@ namespace
 	}
 
 	// ------------------------------------------------------------------------------------------------ free pool slots
-	// Compile gives each transient, in the order of first use, the lowest-numbered free slot of its size and format, else
-	// the lowest-numbered released slot, else a new one. First uses only move forward, so a slot that is free stays free
-	// until it is taken: the free slots are kept in one min-heap per size and format and the taken ones in a heap ordered
-	// by the compiled pass they are busy until, and no transient has to look through the whole pool.
+	//
+	// Compile gives each transient, in the order of first use, a free slot of its size and format:
+	//   - The lowest-numbered free slot, else the lowest-numbered released slot, else a new one.
+	//   - First uses only move forward, so a slot that is free stays free until it is taken.
+	//   - The free slots are kept in one min-heap per size and format.
+	//   - The taken ones are in a heap ordered by the compiled pass they are busy until.
+	//   - So no transient has to look through the whole pool.
 
 	// The free slots of one size and format: a min-heap of slot indices (the lowest on top) in rows
 	// [m_FirstRow, m_FirstRow + m_FreeCount) of FreeSlotLists::m_FreeRows.
@@ -937,12 +940,19 @@ namespace
 		return true;
 	}
 
-	// 1. culling: a pass is needed when it has a side effect, writes an output or a buffer, or writes a texture that a needed
-	//    later pass reads (declaration order is the timeline: only writers declared before the reader count). One walk from the
-	//    last pass to the first finds them: every pass that could read a pass's work is decided before the pass itself, and
-	//    m_IsTextureWanted marks the textures the needed passes read. A mark is never cleared, because every earlier writer
-	//    counts, not only the last one. Buffers have no mark: they are imported and outlive the frame, so every pass that
-	//    writes one is needed.
+	// 1. culling: decide which passes are needed.
+	//
+	// A pass is needed when:
+	//   - It has a side effect, or writes an output or a buffer.
+	//   - Or it writes a texture that a needed later pass reads.
+	//     Declaration order is the timeline: only writers declared before the reader count.
+	//
+	// How it works:
+	//   - One walk from the last pass to the first finds them.
+	//   - Every pass that could read a pass's work is decided before the pass itself.
+	//   - m_IsTextureWanted marks the textures the needed passes read.
+	//   - A mark is never cleared, because every earlier writer counts, not only the last one.
+	//   - Buffers have no mark: they are imported and outlive the frame, so every pass that writes one is needed.
 	void CullPasses(render::CompileState& s)
 	{
 		render::FrameGraph& graph = s.m_Graph;

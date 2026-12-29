@@ -97,10 +97,15 @@ def base_revision(requested):
 
 # ---- rule notices ---------------------------------------------------------------------------------------------
 # Every folder of ThirdParty/ has a row in Docs/THIRD_PARTY_NOTICES.md, so that no bundled library lacks its licence entry.
-# A folder counts as listed when the notices file names `ThirdParty/<folder>` (a longer
-# path such as `ThirdParty/vulkan/include` counts too). A loose file next to the folders (ImGuiUserConfig.h) is ours, not a library,
-# and is not checked. The folders come from git (so a build folder or an untracked scratch folder never counts); without git the
-# check reads the disk.
+#
+# What counts:
+#   - A folder counts as listed when the notices file names `ThirdParty/<folder>`.
+#   - A longer path such as `ThirdParty/vulkan/include` counts too.
+#   - A loose file next to the folders (ImGuiUserConfig.h) is ours, not a library, and is not checked.
+#
+# Where the folders come from:
+#   - They come from git, so a build folder or an untracked scratch folder never counts.
+#   - Without git the check reads the disk.
 
 NOTICES = Path("Docs") / "THIRD_PARTY_NOTICES.md"
 
@@ -289,14 +294,17 @@ def run_patches(arguments):
 
 # ---- rule test-trailer ----------------------------------------------------------------------------------------
 # A commit that changes code of a module changes that module's tests, or names the test in a `Test:` trailer.
+#
 # A commit is in order when any of these holds:
-#   - it changes no production code of Source/<Module>/ (a production file is .h, .hpp, .cpp, .inl, .hlsl or .hlsli outside Tests/
-#     and Bench/);
+#   - it changes no production code of Source/<Module>/;
+#     a production file is .h, .hpp, .cpp, .inl, .hlsl or .hlsli outside Tests/ and Bench/;
 #   - it changes a file below Source/<Module>/Tests/ of the same module, or below the top-level Tests/;
 #   - its subject starts with docs, style, chore or format (no behaviour changes);
 #   - its message has a `Test: <what ran>` trailer, for example `Test: ctest -R PerformancePanel` or `Test: none, comment only`.
-# The hook is enabled once per clone (git config core.hooksPath .githooks); it is the only enforcement: the range mode is for a
-# reviewer and for CI on new branches.
+#
+# Enforcement:
+#   - The hook is enabled once per clone (git config core.hooksPath .githooks).
+#   - It is the only enforcement: the range mode is for a reviewer and for CI on new branches.
 
 PRODUCTION_SUFFIXES = (".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli")
 EXEMPT_SUBJECT = re.compile(r"^(docs|style|chore|format)\b", re.IGNORECASE)
@@ -869,21 +877,25 @@ def run_allocations(arguments):
 # WHAT IT CHECKS
 #     1. Every relative Markdown link in the checked files resolves to an existing file.
 #     2. A link ending in #L<first>[-L<last>] names lines that exist in the target file.
-#     3. When the link names one identifier, that identifier occurs within SYMBOL_WINDOW_LINES lines of code after the first
-#        linked line (a comment block that leads the definition does not count: a range may start on it). The link names an
-#        identifier when its text is a code span of one (for example [`HandlePool`](../../Source/Core/HandlePool.h#L32)), a plain
-#        CamelCase, snake_case or A::B name (for example [RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L905-L972)), or
-#        a source file name that follows a code span and an opening bracket (for example `CanReach` ([Graph.cpp](...#L843-L875))).
+#     3. When the link names one identifier, that identifier occurs near the first linked line.
+#        It must be within SYMBOL_WINDOW_LINES lines of code after that line.
+#        A comment block that leads the definition does not count: a range may start on it.
 #        This catches a page whose line numbers drifted after the code moved.
+#
 #     4. A link to a Markdown file with a #heading fragment names a heading that exists there.
 #     5. Every `// Guide: Docs/Learn/<file>.md` comment in Source/ and Tools/ names a guide that exists.
 #     6. Every guide under Docs/Learn (except README.md) is named by at least one such comment.
 #     7. Every guide has a Mermaid block, balanced code fences and a "Without the VS Code extension" section.
 #
+# A link names an identifier in check 3 when its text is one of these:
+#     - a code span of one (for example [`HandlePool`](../../Source/Core/HandlePool.h#L32));
+#     - a plain CamelCase, snake_case or A::B name (for example [RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L905-L972));
+#     - a source file name that follows a code span and an opening bracket (for example `CanReach` ([Graph.cpp](...#L843-L875))).
+#
 # HOW TO MAKE YOUR OWN
-#     A new guide is a file in Docs/Learn that follows the pattern of Docs/Learn/README.md: problem, small example, a Mermaid
-#     diagram, then the real code with links. Add `// Guide: Docs/Learn/<file>.md` to the main header of the subsystem and
-#     run this rule.
+#     - A new guide is a file in Docs/Learn that follows the pattern of Docs/Learn/README.md.
+#       The pattern: problem, small example, a Mermaid diagram, then the real code with links.
+#     - Add `// Guide: Docs/Learn/<file>.md` to the main header of the subsystem and run this rule.
 
 DOCS_FOLDER = ROOT / "Docs"
 GUIDE_FOLDER = DOCS_FOLDER / "Learn"

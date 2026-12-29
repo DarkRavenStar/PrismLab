@@ -1,10 +1,16 @@
 // Source/Render/Tests/FrameGraphPrepareGPUTest.cpp
-// CPU preparation through the real executor and the real renderer: prepare jobs finish before the first command is recorded, a
-// culled pass neither prepares nor records, passes record in plan order on the device thread, and RenderScene's CPU path builds
-// its draw stream in the Forward pass's prepare job (the check fails if that work runs before the graph). Every readback
-// pass of a frame reaches the CPU, not only the last.
-//   PrismLabRenderFramePrepareGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 =
-// skipped
+// CPU preparation through the real executor and the real renderer.
+//
+// Checked:
+//   - Prepare jobs finish before the first command is recorded.
+//   - A culled pass neither prepares nor records.
+//   - Passes record in plan order on the device thread.
+//   - RenderScene's CPU path builds its draw stream in the Forward pass's prepare job.
+//     The check fails if that work runs before the graph.
+//   - Every readback pass of a frame reaches the CPU, not only the last.
+//
+// Usage:
+//   PrismLabRenderFramePrepareGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <atomic>
 #include <cstdio>

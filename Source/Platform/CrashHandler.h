@@ -1,14 +1,24 @@
 // Source/Platform/CrashHandler.h
 // Writes a crash file when the process dies, for offline symbolication. No service and no dialog.
-// A plain record owned by the caller and free functions. The one global in this module is a pointer to
-// the installed state, because operating-system crash callbacks take no user data; so one handler per process.
-//   Windows: a minidump (<prefix>-<unix time>-<pid>.dmp) through dbghelp's MiniDumpWriteDump, written by a short-lived
-//            thread started only during the crash, which also makes it work after a stack overflow. Open it with the
-//            program's .pdb in Visual Studio or WinDbg.
-//   Linux, Android, OpenHarmony/HarmonyOS: a text report (.txt) from a signal handler that never allocates or takes a C library
-//            lock: signal, registers, a frame-pointer walk, likely return addresses found on the stack, and every loaded
-//            module with its base, load bias and build id. Tools/SymbolizeCrash.py resolves it against kept symbol files.
-// After the file is written the process ends as it would have: previous signal handlers run and the exit reason is kept.
+//
+// Shape:
+//   - A plain record owned by the caller and free functions.
+//   - The one global in this module is a pointer to the installed state, because OS crash callbacks take no user data.
+//     So there is one handler per process.
+//
+// Windows:
+//   - A minidump (<prefix>-<unix time>-<pid>.dmp) through dbghelp's MiniDumpWriteDump.
+//   - It is written by a short-lived thread started only during the crash, so it also works after a stack overflow.
+//   - Open it with the program's .pdb in Visual Studio or WinDbg.
+//
+// Linux, Android, OpenHarmony/HarmonyOS:
+//   - A text report (.txt) from a signal handler that never allocates or takes a C library lock.
+//   - It holds the signal, registers, a frame-pointer walk and likely return addresses found on the stack.
+//   - It lists every loaded module with its base, load bias and build id.
+//   - Tools/SymbolizeCrash.py resolves it against kept symbol files.
+//
+// After the file:
+//   - The process ends as it would have: previous signal handlers run and the exit reason is kept.
 //
 // USAGE (once at start-up; job workers register from the worker start callback):
 //   platform::CrashHandler crashHandler;

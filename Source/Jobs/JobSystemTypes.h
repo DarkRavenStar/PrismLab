@@ -75,16 +75,27 @@ namespace jobs
 		std::atomic<u64> m_Words[JOB_WORD_COUNT];
 	};
 
-	// One deque per thread. The owner pushes and pops at the BACK (LIFO: the job it just created is probably still hot in
-	// cache); thieves take from the FRONT (FIFO: the oldest job is usually the biggest, e.g. a system that will fan out).
-	// alignas keeps two queues off one cache line, otherwise a thief spinning on one lock slows another thread's push.
-	// Two layouts in one row, one used per queue (IsLockedQueue in JobSystemParts.h decides):
-	//   - Spin-locked ring (first cache line): m_Tail - m_Head is the number of queued jobs (u32 wrap-around is harmless,
-	//     only the difference and the masked index are used); full when that difference exceeds m_IndexMask. m_Head,
-	//     m_Tail and m_Ring are touched only while holding m_Lock.
-	//   - Chase-Lev deque: jobs live at indices [m_Top, m_Bottom) of m_Slots. Each index sits on a line of its own:
-	//     thieves CAS m_Top while the owner writes m_Bottom on every push, and one shared line would make every push pay
-	//     for the thieves' traffic.
+	// One deque per thread.
+	//
+	// Ends:
+	//   - The owner pushes and pops at the BACK (LIFO: the job it just created is probably still hot in cache).
+	//   - Thieves take from the FRONT (FIFO: the oldest job is usually the biggest, e.g. a system that will fan out).
+	//   - alignas keeps two queues off one cache line, otherwise a thief spinning on one lock slows another thread's push.
+	//
+	// Layouts: two in one row, one used per queue (IsLockedQueue in JobSystemParts.h decides).
+	//
+	// Spin-locked ring (first cache line):
+	//   - m_Tail - m_Head is the number of queued jobs.
+	//     u32 wrap-around is harmless, only the difference and the masked index are used.
+	//   - It is full when that difference exceeds m_IndexMask.
+	//   - m_Head, m_Tail and m_Ring are touched only while holding m_Lock.
+	//
+	// Chase-Lev deque:
+	//   - Jobs live at indices [m_Top, m_Bottom) of m_Slots.
+	//   - Each index sits on a line of its own.
+	//   - Thieves CAS m_Top while the owner writes m_Bottom on every push.
+	//   - One shared line would make every push pay for the thieves' traffic.
+	//
 	// m_IndexMask, m_Ring and m_Slots are set once by CreateJobSystem.
 	struct alignas(CACHE_LINE_BYTES) JobQueue
 	{
@@ -237,11 +248,16 @@ namespace jobs
 		std::atomic<u64> m_LockCount{ 0 };
 	};
 
-	// A push that finds its ring full puts the jobs that did not fit here, so no job runs before the rest of its batch is
-	// queued: running one on the submitter would hang if it waited for a later job of the same batch, which is
-	// not queued yet.
-	// Unbounded and behind a mutex: it is used only when a ring of DEFAULT_QUEUE_CAPACITY is full, so the lock is never on
-	// the common path. Every thread takes from it (TryPopJob) right after its own deque, before stealing.
+	// A push that finds its ring full puts the jobs that did not fit here.
+	//
+	// Why:
+	//   - No job runs before the rest of its batch is queued.
+	//   - Running one on the submitter would hang if it waited for a later job of the same batch, which is not queued yet.
+	//
+	// Use:
+	//   - It is unbounded and behind a mutex.
+	//   - It is used only when a ring of DEFAULT_QUEUE_CAPACITY is full, so the lock is never on the common path.
+	//   - Every thread takes from it (TryPopJob) right after its own deque, before stealing.
 	struct OverflowLane
 	{
 		explicit OverflowLane(core::Allocator allocator)

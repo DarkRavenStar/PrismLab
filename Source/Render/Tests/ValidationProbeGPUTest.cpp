@@ -1,13 +1,24 @@
 // Source/Render/Tests/ValidationProbeGPUTest.cpp
-// Proof that the native Vulkan validation layer is active: every other GPU test passes when the layer reports nothing, which
-// is also what a layer that never loaded reports. This program makes the layer report two deliberate faults and checks that
-// GetValidationMessageCount grows, and that a correct use of the same calls adds nothing:
-//   - a core validation error (a buffer of size 0), proving the layer and the message callback;
-//   - a synchronization hazard (two transfer writes to one buffer in one command buffer with no barrier between them),
-//     proving synchronization validation, with the same two writes and a barrier between them as the control.
-// It sets the validation environment itself, so every run of it checks the layer; with --use-environment it sets nothing and
-// checks the environment it was started with (the CTest entry gives it PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT). It skips
-// (exit code 77) when the layer is not installed, so a machine without it never counts this program as passed.
+// Proof that the native Vulkan validation layer is active.
+//
+// Why:
+//   - Every other GPU test passes when the layer reports nothing, which is also what a layer that never loaded reports.
+//
+// How it works:
+//   - This program makes the layer report two deliberate faults and checks that GetValidationMessageCount grows.
+//   - It also checks that a correct use of the same calls adds nothing.
+//
+// The two faults:
+//   - A core validation error (a buffer of size 0), proving the layer and the message callback.
+//   - A synchronization hazard: two transfer writes to one buffer in one command buffer with no barrier between them.
+//     It proves synchronization validation. The control is the same two writes with a barrier between them.
+//
+// Environment:
+//   - It sets the validation environment itself, so every run of it checks the layer.
+//   - With --use-environment it sets nothing and checks the environment it was started with.
+//     The CTest entry gives it PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT.
+//
+// It skips (exit code 77) when the layer is not installed, so a machine without it never counts this program as passed.
 
 #include <cstdio>
 #include <cstring>
