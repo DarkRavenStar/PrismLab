@@ -1,52 +1,164 @@
 # Tools/Check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I Tools/Check.py [--fast] [--everything] [--skip-missing] [--clean-after] [--no-enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
-                                [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
-       python -I Tools/Check.py --selftest    # checks this script's own judgements; starts nothing
-       python -I Tools/Check.py --function-baseline    # prints the rows of Tools/FunctionLengthBaseline.tsv for today's tree
-                                                       # (Tools/Lint.py --update-baseline rewrites it, only ever shrinking it)
+"""Usage:
+  python -I Tools/Check.py --fast             while you work: one compiler, plus the format step
+  python -I Tools/Check.py                    the default compiler
+  python -I Tools/Check.py --compilers all    once before committing
+  python -I Tools/Check.py --everything       all that this machine can test
 
-Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
---everything tests all this machine can: every installed compiler, the sanitizers, the Android emulator and three benchmarks.
-What is not installed is listed under "Not tested" and is no failure (--skip-missing does that for any run).
-Run --compilers all once before committing. "all" is every preset except zig (rarely used; run it by name: --compilers zig).
+Options:
+  --compilers a,b
+      The compilers to test (see "Compilers").
 
-Compilers (CMake presets, see Tools/Toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
-linux-gcc linux-clang (the Android and OpenHarmony/HarmonyOS presets only configure and build the native libraries; their configure
-builds Tools/Metagen for this machine first (Tools/Toolchains.py host-metagen), and their smoke step checks that the built
-material library holds the generated node catalogue).
-  default   window on Windows (MinGW GCC + Ninja + ccache, the main tree Build/Window), linux-gcc elsewhere
-  all       every preset except zig
-A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
-A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSKIP and the skipped names are listed; with
---require gpu (default with --compilers all without --skip-missing; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
-step; --require dxc (same default) makes a missing DXC fail the shader step, and makes the spirv step fail when spirv-val is not
-found or a built Windows preset holds no SPIR-V blobs; --require extension (same default) fails the tools step when the VS Code
-extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/VSCode and `npm ci --offline` cannot fill it from the npm cache). WSL and Android presets may skip GPU
-tests.
-Every test runs under a 1 GB per-process commit cap (Tools/TestMemoryCap.py as CMAKE_TEST_LAUNCHER, Windows presets): a test
-that commits more, or that Windows would not put under the cap, fails and is named; so does the test step when the command of a
-registered test lacks the launcher (CMake before 3.29 ignores it; UNCAPPED_TESTS names the known exceptions). After a passing
-test step the sample-model import is checked again when Deps.local.tsv has a gltf_samples row: a row naming a missing folder, or
-a run that does not import the samples, fails the step; without the row it is only noted. A Linux test step run through WSL (and the sanitizer step) fails when one of its
-programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and deleted (Tools/WSLCrashDumps.py).
-Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
-killed, with everything it started, and fails. --sanitizers also runs Tools/Sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
---tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
-Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, TestCLI.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), windows (FAIL if a build or test child process opened a visible window on the
-desktop: the checks run in the background only, see Tools/WindowWatch.py; skip it with --skip windows).
-format: files the formatter would change are a FAIL (default; --no-enforce-format makes them a WARN), and then a format step that could not
-check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/Toolchains.py
-find_clang_format. A formatter or clang-tidy batch that crashed fails the step whatever the other batches returned.
-lint: the rules of Tools/LintRules.toml run by Tools/Lint.py (python -IB Tools/Lint.py runs them alone): banned containers and
-mutexes in the hot modules, functions over [function_length] max_lines that Tools/FunctionLengthBaseline.tsv does not list or
-that grew past their row, function-local struct/class/union types, control flow nested deeper than [control_nesting] max_depth,
-title-case acronyms in new PascalCase names (UiPanel; Tools/AcronymBaseline.tsv lists the old ones), the [[regex_rules]], and
-more .cpp files with an anonymous namespace inside a named one than [nested_anonymous_namespaces] max_allowed (a number that only goes
-down; without a compiler for codeformat that part is only noted). Baselines only shrink; a row that is too generous is a note.
-Logs of every step: Build/CheckLogs/<compiler>-<step>.log. A second table prints the seconds of every step.
-The tables and texts at the end of a run are also in Build/CheckLogs/Report.txt.
-Exit code = number of failed steps. A failed step prints the last lines of its output.
+  --config Debug
+      The build configuration.
+
+  --skip step,...
+      Leaves these steps out.
+
+  --skip-missing
+      Lists what is not installed under "Not tested" instead of failing.
+      --everything does this too.
+
+  --allow-missing a,b
+      These compilers may be missing without a failure.
+
+  --require gpu,dxc,extension
+      A skip of these fails the run (see "Skipped tests").
+      Default with --compilers all: all three, unless --skip-missing is given.
+      "--require none" turns it off.
+
+  --no-enforce-format
+      A file with another format is a WARN instead of a FAIL.
+
+  --clean-after
+      Deletes a compiler's build folder when all its steps passed.
+
+  --sanitizers
+      Also runs Tools/Sanitize.py: ASan, UBSan and TSan on the stress and fuzz tests.
+      Slow, so never a default. --everything turns it on.
+
+  --tidy
+      Also runs clang-tidy over Source/ with the checks in .clang-tidy.
+      What it finds is a WARN. Never a default.
+
+  --selftest
+      Checks this script's own judgements. Starts nothing.
+
+  --function-baseline
+      Prints the rows of Tools/FunctionLengthBaseline.tsv for today's sources.
+      "Tools/Lint.py --update-baseline" rewrites that file, and only ever shrinks it.
+
+  --help
+      Lists every option.
+
+Compilers:
+  The names are CMake presets (Tools/Toolchains.py).
+
+  - Windows: window, msvc, clang-cl, clang, zig
+  - Linux: linux-gcc, linux-clang
+  - Android: android-arm64, android-x86_64
+  - OpenHarmony/HarmonyOS: ohos-arm64 (short name: ohos), ohos-x86_64
+
+  Default on Windows:
+      window (MinGW GCC, Ninja and ccache, in Build/Window).
+      With --fast: msvc.
+
+  Default elsewhere:
+      linux-gcc
+
+  "all":
+      Every preset except zig, which is rarely used. Run that one by name: --compilers zig.
+
+  Not installed:
+      A compiler that you ask for and that is missing fails the run. Its cell reads MISSING.
+
+  Android and OpenHarmony/HarmonyOS:
+      These only configure and build the native libraries.
+      Configure first builds Tools/Metagen for this machine (Tools/Toolchains.py host-metagen).
+      The smoke step checks that the material library holds the generated list of nodes.
+
+Steps for each compiler:
+  configure, build, test, smoke, manifest
+
+Steps once per run:
+  format
+      Uses the clang-format that Tools/Toolchains.py finds.
+      Fails when the formatter would change a file.
+      Fails when it could check nothing: no clang-format, or no compiler for codeformat.
+      Fails when the formatter crashed on one batch of files, whatever the other batches returned.
+
+  lint
+      Runs the rules of Tools/LintRules.toml. "python -IB Tools/Lint.py" runs them alone.
+      They look for:
+      - banned containers and mutexes in the hot modules
+      - functions over the line limit that grew, or that Tools/FunctionLengthBaseline.tsv does not list
+      - a struct, class or union inside a function
+      - control flow that is nested too deep
+      - acronyms in title case in new names, like UiPanel (Tools/AcronymBaseline.tsv lists the old ones)
+      - the patterns under [[regex_rules]]
+      - more .cpp files than allowed with an anonymous namespace inside a named one
+      The last one is only noted without a compiler for codeformat.
+      The baselines may only shrink. A row that is too generous is a note.
+
+  tools
+      The unit tests of codeformat, and TestCLI.py.
+      The unit tests of the VS Code extension, when Node is installed.
+
+  spirv
+      Runs spirv-val on the SPIR-V shaders of the built presets. SKIP without the Vulkan SDK.
+
+  windows
+      Fails when a build or a test opened a visible window on the desktop.
+      The checks run in the background only (Tools/WindowWatch.py).
+      "--skip windows" turns it off.
+
+Skipped tests:
+  A test that skips (exit code 77) is not a pass.
+  Its cell reads PASS+nSKIP, and the names are listed.
+
+  With --require gpu:
+      A skipped GPU test on a Windows preset fails the step.
+      The Linux presets in WSL and the Android presets may skip GPU tests.
+
+  With --require dxc:
+      The shader step fails without DXC.
+      The spirv step fails without spirv-val, or when a built Windows preset holds no SPIR-V shaders.
+
+  With --require extension:
+      The tools step fails when the tests of the VS Code extension cannot run.
+      They need node and npm, and node_modules in Tools/CodeFormat/VSCode.
+      "npm ci --offline" fills that folder when the npm cache has the packages.
+
+Limits:
+  Time:
+      Every step has a limit (STEP_TIMEOUT_SECONDS).
+      A step that runs over is stopped with everything it started, and fails.
+
+  Memory (Windows presets):
+      No process of a test may commit more than 1 GB (Tools/TestMemoryCap.py).
+      A test that commits more, or that Windows would not put under the limit, fails and is named.
+      The test step also fails when a registered test runs without the limit.
+      CMake before 3.29 ignores the setting. UNCAPPED_TESTS names the known exceptions.
+
+  Crash dumps (Linux presets in WSL, and the sanitizers):
+      The step fails when one of its programs leaves a dump in %TEMP%/wsl-crashes.
+      The dump is named and deleted (Tools/WSLCrashDumps.py).
+
+  Sample models:
+      Checked again after a passing test step, when Deps.local.tsv has a gltf_samples row.
+      Fails when the folder of that row is missing, or when the run did not import the samples.
+      Without the row it is only noted.
+
+Output:
+  Build/CheckLogs/<compiler>-<step>.log    the log of every step
+  Build/CheckLogs/Report.txt               the tables and texts from the end of the run
+
+  A second table prints the seconds of every step.
+  A failed step prints the last lines of its output.
+
+Exit code:
+  The number of failed steps.
 """
 
 import argparse
