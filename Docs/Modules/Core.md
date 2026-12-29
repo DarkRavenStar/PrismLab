@@ -1,6 +1,6 @@
 # engine::core
 
-[`Source/Core`](../../Source/Core) is the lowest layer of the engine: the types, memory, containers, handles, hashing and math that everything else uses.
+[Source/Core](../../Source/Core) is the lowest layer of the engine: the types, memory, containers, handles, hashing and math that everything else uses.
 The stack allocator, block pool, fixed pool and string pool are example code in `engine::core_study` (see "Used by").
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <Core/<header>.h>`.
@@ -141,7 +141,7 @@ In GLOBAL mode every allocation is a C runtime heap block, and its owner frees i
 
 Scratch memory works with the job system like this.
 The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::CurrentScratchSlot()` (0 is the main thread).
-[`Source/Jobs`](../../Source/Jobs) does not know about the table.
+[Source/Jobs](../../Source/Jobs) does not know about the table.
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
 
@@ -150,7 +150,7 @@ It then takes the thread's other arena, so its rewind cannot free what it return
 Overloads without an allocator use the heap.
 Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
 
-The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) ([`ThirdParty/mimalloc`](../../ThirdParty/mimalloc), MIT, commit pinned in [`Deps.tsv`](../../Deps.tsv)).
+The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) ([ThirdParty/mimalloc](../../ThirdParty/mimalloc), MIT, commit pinned in [Deps.tsv](../../Deps.tsv)).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
 Source/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
 `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
@@ -209,7 +209,7 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 
 ## How the memory pieces work
 
-The allocator and `Array` times in this section come from [`Source/Material/Bench/AllocatorModesBench.cpp`](../../Source/Material/Bench/AllocatorModesBench.cpp) (target `PrismLabMaterialAllocatorBench`), an MSVC Release build on an Intel Core i7-14700KF.
+The allocator and `Array` times in this section come from [Source/Material/Bench/AllocatorModesBench.cpp](../../Source/Material/Bench/AllocatorModesBench.cpp) (target `PrismLabMaterialAllocatorBench`), an MSVC Release build on an Intel Core i7-14700KF.
 [Benchmarks/Core.md](../Benchmarks/Core.md) has the full results.
 
 ### The Allocator interface
@@ -389,7 +389,7 @@ Allocation and free stay O(1) through the free list and each flips one bit (and 
 `ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros, so they skip 64 empty slots per zero word and 4,096 per zero summary bit instead of reading every row.
 Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
 The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
-Source: [`Source/Core/Bench/ContainerBench.cpp`](../../Source/Core/Bench/ContainerBench.cpp) (target `EngineCoreContainerBench`).
+Source: [Source/Core/Bench/ContainerBench.cpp](../../Source/Core/Bench/ContainerBench.cpp) (target `EngineCoreContainerBench`).
 
 ```cpp
 core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
@@ -527,7 +527,7 @@ flowchart TD
   The items left over after the last full block use the scalar formula.
 - Cost:
   measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
-  Source: [`Source/Core/Bench/SIMDMathBench.cpp`](../../Source/Core/Bench/SIMDMathBench.cpp) (target `EngineCoreSIMDMathBench`).
+  Source: [Source/Core/Bench/SIMDMathBench.cpp](../../Source/Core/Bench/SIMDMathBench.cpp) (target `EngineCoreSIMDMathBench`).
 
 ### Accuracy
 

@@ -1,6 +1,6 @@
 # Android
 
-PrismLab on Android is the same editor source ([`Source/Editor`](../../Source/Editor)) built as `libmain.so` and started by SDL3's Java host.
+PrismLab on Android is the same editor source ([Source/Editor](../../Source/Editor)) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `Build/AndroidHost/<abi>/org.prismlab.editor/`.
 Everything is driven by [Tools/Android.py](../../Tools/Android.py).
 Nothing machine specific is stored in the repository.
@@ -36,10 +36,10 @@ For the emulator ABI, use `android-x86_64` in both places.
 
 ## What `host` does
 
-1. Runs SDL's `build-scripts/create-android-project.py` from the pinned SDL submodule ([`ThirdParty/sdl`](../../ThirdParty/sdl)) for package `org.prismlab.editor`.
+1. Runs SDL's `build-scripts/create-android-project.py` from the pinned SDL submodule ([ThirdParty/sdl](../../ThirdParty/sdl)) for package `org.prismlab.editor`.
 2. Patches the generated `app/build.gradle`.
    It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
-   It also points the CMake root at this repository's [`CMakeLists.txt`](../../CMakeLists.txt).
+   It also points the CMake root at this repository's [CMakeLists.txt](../../CMakeLists.txt).
    The NDK, minimum SDK and CMake argument replacements are checked, so a changed SDL template fails the build; the compile and target SDK substitutions are not checked.
 3. Lets SDL's `openFileDescriptor` return -1 for a `content://` file Android refuses to open, as it does for a missing one.
    Without this the refusal stays pending as a Java exception and ends the app later.
@@ -76,7 +76,7 @@ Commands, results and limits of the runs on an emulator and on a phone are in [P
 - On a Pixel 6 Pro (Android 16, arm64-v8a) the editor ran on native Vulkan, as a debug APK started from `adb`, with simulated touch input only.
   Frame times are in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
 
-[`Tools/Android.py`](../../Tools/Android.py) starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
+[Tools/Android.py](../../Tools/Android.py) starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
 The emulator results above are from API 36 x86_64 images, although the baseline is API 29.
 The API 29 x86_64 image runs the editor on the host GPU (`--gpu host`: three frames on native Vulkan).
 With the software GPU (`swiftshader_indirect`) it freezes the emulator on the first Vulkan frame, so `Tools/Android.py run` and `render` use the host GPU on an API 29 image unless `--gpu` is given.
@@ -113,22 +113,22 @@ python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
 - A plain native executable cannot use SDL on Android, because SDL needs the Java VM.
   The renderer tool therefore needs an app process.
 - Android system-bar insets:
-  `ReserveSystemBars` in [`Source/Editor/EditorHostEvents.cpp`](../../Source/Editor/EditorHostEvents.cpp) queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` ([`Source/Editor/EditorInput.cpp`](../../Source/Editor/EditorInput.cpp)).
+  `ReserveSystemBars` in [Source/Editor/EditorHostEvents.cpp](../../Source/Editor/EditorHostEvents.cpp) queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` ([Source/Editor/EditorInput.cpp](../../Source/Editor/EditorInput.cpp)).
   That adds them to the work area of the main ImGui viewport, so the menu bar and the status bar start at the insets and the dock space gets what the two bars leave (test `TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges`).
   On a Pixel 6 Pro (Android 16, native Vulkan, landscape) the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
   The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`).
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs:
-  [`Source/Platform/ContentURI.h`](../../Source/Platform/ContentURI.h) plugs an Android `SDL_IOFromFile` handler (registered in [`Source/Editor/EditorHost.cpp`](../../Source/Editor/EditorHost.cpp)) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and the editor makes no sibling `.bak` file and no absolute path for a `content://` URI ([`Source/Editor/DocumentSave.cpp`](../../Source/Editor/DocumentSave.cpp), `FileHandling.cpp`).
-  [`Platform/Android/EditorActivity.java`](../../Platform/Android/EditorActivity.java) keeps the access to a picked document (`takePersistableUriPermission`), so that Open Recent and a recovered autosave still reach it after the app was closed.
+  [Source/Platform/ContentURI.h](../../Source/Platform/ContentURI.h) plugs an Android `SDL_IOFromFile` handler (registered in [Source/Editor/EditorHost.cpp](../../Source/Editor/EditorHost.cpp)) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and the editor makes no sibling `.bak` file and no absolute path for a `content://` URI ([Source/Editor/DocumentSave.cpp](../../Source/Editor/DocumentSave.cpp), `FileHandling.cpp`).
+  [Platform/Android/EditorActivity.java](../../Platform/Android/EditorActivity.java) keeps the access to a picked document (`takePersistableUriPermission`), so that Open Recent and a recovered autosave still reach it after the app was closed.
   Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
 
 ## Android touch mapping
 
-Source: [`Source/Editor/TouchGestures.cpp`](../../Source/Editor/TouchGestures.cpp) (pure maths, tests in [`Tests/TouchGestureTests.cpp`](../../Tests/TouchGestureTests.cpp)) and the glue (`HandleTouch`) in [`Source/Editor/EditorInput.cpp`](../../Source/Editor/EditorInput.cpp).
+Source: [Source/Editor/TouchGestures.cpp](../../Source/Editor/TouchGestures.cpp) (pure maths, tests in [Tests/TouchGestureTests.cpp](../../Tests/TouchGestureTests.cpp)) and the glue (`HandleTouch`) in [Source/Editor/EditorInput.cpp](../../Source/Editor/EditorInput.cpp).
 One finger keeps SDL's touch-to-mouse mapping.
 The left button selects, moves nodes and box selects.
-A swipe up or down in a panel, menu or popup with more rows than room scrolls it ([`Source/UI/FingerScroll.cpp`](../../Source/UI/FingerScroll.cpp)); the item under the finger does not run, while a tap runs it.
+A swipe up or down in a panel, menu or popup with more rows than room scrolls it ([Source/UI/FingerScroll.cpp](../../Source/UI/FingerScroll.cpp)); the item under the finger does not run, while a tap runs it.
 Two fingers do two things:
 
 - SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector.
@@ -141,10 +141,10 @@ A one-finger long press (500 ms, less than 12 pixels of movement at UI scale 1, 
 SDL's synthesized mouse events are dropped while a two-finger gesture or a long press runs.
 
 Command line:
-the intent extra `args` is split into the arguments of `main()` by [`Platform/Android/CommandLine.java`](../../Platform/Android/CommandLine.java): white space separates them, and quotes keep an argument with spaces whole.
+the intent extra `args` is split into the arguments of `main()` by [Platform/Android/CommandLine.java](../../Platform/Android/CommandLine.java): white space separates them, and quotes keep an argument with spaces whole.
 
 Emulator test:
-[`Platform/Android/EditorActivity.java`](../../Platform/Android/EditorActivity.java) injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
+[Platform/Android/EditorActivity.java](../../Platform/Android/EditorActivity.java) injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas.
 The app logs each canvas view change.
 The log shows `pinch out zoom <start> -> <end> (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.

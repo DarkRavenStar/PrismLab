@@ -16,7 +16,7 @@ Every build goes through a preset of [CMakePresets.json](../CMakePresets.json) i
 
 ## Check your change
 
-[`Tools/Check.py`](../Tools/Check.py) configures, builds and tests, starts the editor headless, and runs the format and lint checks.
+[Tools/Check.py](../Tools/Check.py) configures, builds and tests, starts the editor headless, and runs the format and lint checks.
 Use it in two steps:
 
 1. While you work, run it on one compiler (`msvc` on Windows, `linux-gcc` elsewhere):
@@ -32,8 +32,8 @@ Use it in two steps:
    ```
 
 The exit code is the number of failed steps.
-`--compilers all` runs every preset of [`Tools/Toolchains.py`](../Tools/Toolchains.py) except `zig`, which you run by name (`--compilers zig`).
-The Android and OpenHarmony/HarmonyOS presets only build, because their tests are off, and the sanitizer presets run through [`Tools/Sanitize.py`](../Tools/Sanitize.py).
+`--compilers all` runs every preset of [Tools/Toolchains.py](../Tools/Toolchains.py) except `zig`, which you run by name (`--compilers zig`).
+The Android and OpenHarmony/HarmonyOS presets only build, because their tests are off, and the sanitizer presets run through [Tools/Sanitize.py](../Tools/Sanitize.py).
 A preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it, or pass `--skip-missing` to skip whatever is missing.
 `--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
 [TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
@@ -43,7 +43,7 @@ A preset whose toolchain is not installed fails as `MISSING`; name it in `--allo
 The `format` step of `Check.py` runs `clang-format`, then `CodeFormat`, in check mode.
 It fails on a difference; pass `--no-enforce-format` to report differences as warnings.
 
-To check or format single files, use [`Tools/Format.py`](../Tools/Format.py):
+To check or format single files, use [Tools/Format.py](../Tools/Format.py):
 
 ```powershell
 python -IB Tools/Format.py --file Source/Editor/Main.cpp            # format a file in place
@@ -64,7 +64,7 @@ The rules are in the [coding standard](Style/README.md), and [TOOLS.md](TOOLS.md
 
 ## Hot modules
 
-All of [`Source/`](../Source) keeps its data in flat arrays and dense tables.
+All of [Source/](../Source) keeps its data in flat arrays and dense tables.
 Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 
 - `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
@@ -87,7 +87,7 @@ Per-frame or per-edit work in these modules does not allocate: reuse member buff
 ## Commits
 
 A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed).
-Run `git config core.hooksPath .githooks` once per clone: [`.githooks/commit-msg`](../.githooks/commit-msg) then warns when the trailer is missing, and the checks of [`.githooks/pre-commit`](../.githooks/pre-commit) run too.
+Run `git config core.hooksPath .githooks` once per clone: [.githooks/commit-msg](../.githooks/commit-msg) then warns when the trailer is missing, and the checks of [.githooks/pre-commit](../.githooks/pre-commit) run too.
 `git config prismlab.enforceTestTrailer true` makes the hook refuse the commit, and `python -I Tools/CheckRepository.py --rule test-trailer --range <base>..HEAD` checks a branch.
 
 - One change per commit, and every commit builds.
@@ -97,5 +97,5 @@ Run `git config core.hooksPath .githooks` once per clone: [`.githooks/commit-msg
 
 ## CI and releases
 
-The workflows in [`.github/workflows`](../.github/workflows) run build, test and lint jobs on every pull request and build the release archives on a tag.
+The workflows in [.github/workflows](../.github/workflows) run build, test and lint jobs on every pull request and build the release archives on a tag.
 [TESTING.md](TESTING.md#ci-and-releases) also covers testing the workflows offline with `act` and a self-hosted GPU runner; the VS Code and Zed setup is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).

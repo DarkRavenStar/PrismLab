@@ -1,13 +1,13 @@
 # Source/Scene (`scene::`)
 
-[`Source/Scene`](../../Source/Scene) stores the editor scene as data-oriented tables.
+[Source/Scene](../../Source/Scene) stores the editor scene as data-oriented tables.
 The scene holds:
 
 - Nodes in a hierarchy with local and world transforms.
 - Visibility and selection.
 - An undo history.
 - Links to glTF nodes and to the drawn parts of the model.
-- A JSON file, written and read through [`Source/Reflect`](../../Source/Reflect).
+- A JSON file, written and read through [Source/Reflect](../../Source/Reflect).
 
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`, all publicly.
 It is host-free, so it builds with every preset.

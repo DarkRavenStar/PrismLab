@@ -1,16 +1,16 @@
 # engine::platform
 
 SDL gives the application its window, input, audio and lifecycle.
-[`Source/Platform`](../../Source/Platform) is a thin layer for what SDL has no equivalent for on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles, trace markers, thermal state, frame pacing, files and crash files.
+[Source/Platform](../../Source/Platform) is a thin layer for what SDL has no equivalent for on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles, trace markers, thermal state, frame pacing, files and crash files.
 
 ## Used by
 
 `used` has a caller in an application or another library; `study` is working code that only tests exercise.
 
-- **`Assets` and `PlatformContext`** (used): the editor ([`Source/Editor/EditorHostWindow.cpp`](../../Source/Editor/EditorHostWindow.cpp)).
+- **`Assets` and `PlatformContext`** (used): the editor ([Source/Editor/EditorHostWindow.cpp](../../Source/Editor/EditorHostWindow.cpp)).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
-- **`ConsoleWindow`** (used): the editor ([`Source/Editor/EditorHostFrameLoop.cpp`](../../Source/Editor/EditorHostFrameLoop.cpp)); lets go of the console window a double-click opens on Windows, and opens and closes one again for View > Toggle system console.
-- **`ProcessArguments`** (used): the CLI ([`Source/CLI/Main.cpp`](../../Source/CLI/Main.cpp)); the command line as UTF-8 on Windows.
+- **`ConsoleWindow`** (used): the editor ([Source/Editor/EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp)); lets go of the console window a double-click opens on Windows, and opens and closes one again for View > Toggle system console.
+- **`ProcessArguments`** (used): the CLI ([Source/CLI/Main.cpp](../../Source/CLI/Main.cpp)); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`FilePath`** (used):
@@ -21,8 +21,8 @@ SDL gives the application its window, input, audio and lifecycle.
 - **`FileLock`** (used):
   the editor's settings; keeps running copies apart while one reads the settings file, changes it and writes it again.
 - **`ThreadQos`** (used):
-  the editor's job-worker start hook (`StartEditorWorker` in [`Source/Editor/EditorHost.cpp`](../../Source/Editor/EditorHost.cpp)) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` ([`Source/Jobs/JobSystemSetup.cpp`](../../Source/Jobs/JobSystemSetup.cpp)).
-- **`Trace`** (used): [`Source/Profile/Profile.h`](../../Source/Profile/Profile.h); built as its own small target, `engine::trace`.
+  the editor's job-worker start hook (`StartEditorWorker` in [Source/Editor/EditorHost.cpp](../../Source/Editor/EditorHost.cpp)) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` ([Source/Jobs/JobSystemSetup.cpp](../../Source/Jobs/JobSystemSetup.cpp)).
+- **`Trace`** (used): [Source/Profile/Profile.h](../../Source/Profile/Profile.h); built as its own small target, `engine::trace`.
 - **`VirtualMemory`** (study):
   tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.
 - **`CrashHandler`** (used): the editor (`Source/Editor/EditorHostWindow.cpp`; crash files in its preferences folder).
@@ -46,7 +46,7 @@ There are no globals, with one exception described under [Crash files](#crash-fi
 > **Status:** the Android and OpenHarmony/HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
 > The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 > The hint session, thermal polling, file watching and crash files have not been tried on a device.
-> The desktop paths and all pure logic have unit tests ([`Source/Platform/Tests/`](../../Source/Platform/Tests)).
+> The desktop paths and all pure logic have unit tests ([Source/Platform/Tests/](../../Source/Platform/Tests)).
 > The file watcher and crash files work on Windows and Linux.
 > They also compile for Android and OpenHarmony/HarmonyOS.
 
@@ -123,7 +123,7 @@ jobs::JobSystem system({ .m_WorkerThreadCount = 8,
 Each worker applies `ThreadRole::JOB_WORKER` to itself and registers its thread id for the hint session.
 The editor wraps the callback in its own `StartEditorWorker`, which also registers the worker with the crash handler, so a stack overflow on a worker is still written down.
 The creating thread is not a worker and does not run the callback.
-Only the `JOB_WORKER` role is applied by application code; the other roles, `CreateFrameHintSession` and `ReportFrameDuration` have callers only in the tests ([`Source/Platform/Tests/PlatformTests.cpp`](../../Source/Platform/Tests/PlatformTests.cpp)).
+Only the `JOB_WORKER` role is applied by application code; the other roles, `CreateFrameHintSession` and `ReportFrameDuration` have callers only in the tests ([Source/Platform/Tests/PlatformTests.cpp](../../Source/Platform/Tests/PlatformTests.cpp)).
 
 **Frame hint session (Android 13, API 33 and later).** `APerformanceHint` lets the system pick core and frequency from the frame time the app reports.
 
@@ -143,7 +143,7 @@ Other platforms return `NOT_SUPPORTED` for the session calls (`RegisterHintThrea
 ### Trace markers (`Trace.h`)
 
 `platform::TraceBegin(name)`, `TraceEnd()`, `TraceBeginAsync/EndAsync(name, cookie)`, `TraceCounter(name, value)`.
-[`Source/Profile`](../../Source/Profile) calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
+[Source/Profile](../../Source/Profile) calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
 
 - **Android**: `ATrace_beginSection` / `ATrace_endSection` (API 23), `ATrace_beginAsyncSection` / `endAsyncSection` / `ATrace_setCounter` (API 29); view in Perfetto.
 - **HarmonyOS**: `OH_HiTrace_StartTrace` / `FinishTrace`, `StartAsyncTrace` / `FinishAsyncTrace`, `CountTrace`.
@@ -411,5 +411,5 @@ Tests: `EnginePlatformTests` (built when `ENGINE_BUILD_TESTS` is on, which `PRIS
 1. Build `EnginePlatformTests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
 2. Run `EnginePlatformCrashChild <folder> access` by hand.
    On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`.
-   On Linux, run [`Tools/SymbolizeCrash.py`](../../Tools/SymbolizeCrash.py) on the `.txt`: frame 0 names `CrashWithBadPointer`.
+   On Linux, run [Tools/SymbolizeCrash.py](../../Tools/SymbolizeCrash.py) on the `.txt`: frame 0 names `CrashWithBadPointer`.
 3. Run a program that polls a watcher on a folder and save a file there from an editor: one `MODIFIED` after `CollapseFileChanges` per poll.

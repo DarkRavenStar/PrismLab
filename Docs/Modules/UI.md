@@ -1,6 +1,6 @@
 # Source/UI
 
-[`Source/UI`](../../Source/UI) holds the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
+[Source/UI](../../Source/UI) holds the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
 It is built as two targets:
 
 - **`engine::ui_text`**:
@@ -235,12 +235,12 @@ The canvas uses the backend automatically when `ui::Fonts::m_MSDFRegular`, `m_MS
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
-The editor does this on two renderers ([`Source/Editor/MSDFTextHost.h`](../../Source/Editor/MSDFTextHost.h)):
+The editor does this on two renderers ([Source/Editor/MSDFTextHost.h](../../Source/Editor/MSDFTextHost.h)):
 
-- Native Vulkan (`--renderer vulkan-native`, [`Source/Editor/MSDFTextVulkan.h`](../../Source/Editor/MSDFTextVulkan.h)) is the default of every window that is not headless.
+- Native Vulkan (`--renderer vulkan-native`, [Source/Editor/MSDFTextVulkan.h](../../Source/Editor/MSDFTextVulkan.h)) is the default of every window that is not headless.
   The callbacks switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
-- SDL's GPU renderer ([`Source/Editor/MSDFTextHost.cpp`](../../Source/Editor/MSDFTextHost.cpp)) is asked for with `PrismLabEditor --renderer gpu`, and is the SDL fallback on Android when native Vulkan cannot start.
-  The callbacks switch SDL to `PSMSDFTextSDL` of [`Source/Render/Shaders/MSDFText.hlsl`](../../Source/Render/Shaders/MSDFText.hlsl) through `SDL_GPURenderState` and back.
+- SDL's GPU renderer ([Source/Editor/MSDFTextHost.cpp](../../Source/Editor/MSDFTextHost.cpp)) is asked for with `PrismLabEditor --renderer gpu`, and is the SDL fallback on Android when native Vulkan cannot start.
+  The callbacks switch SDL to `PSMSDFTextSDL` of [Source/Render/Shaders/MSDFText.hlsl](../../Source/Render/Shaders/MSDFText.hlsl) through `SDL_GPURenderState` and back.
 
 `ui::BuildTextUniforms` fills the constant buffer.
 Every other renderer (software, or SDL's default renderer) cannot run the shader, so it draws with the bitmap fonts.
@@ -254,7 +254,7 @@ ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u,
 ```
 
 `render::MSDFTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
-It lives in [`Source/Render/UI/MSDFTextRenderer.h`](../../Source/Render/UI/MSDFTextRenderer.h).
+It lives in [Source/Render/UI/MSDFTextRenderer.h](../../Source/Render/UI/MSDFTextRenderer.h).
 `ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMSDFPixel`), for tests and tools without a GPU.
 
 ### Style
@@ -286,7 +286,7 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
   It also checks that the atlas is the same with and without jobs.
 - `EngineUIInspectorAllocationTests` draws the inspector headless:
   a frame without an edit allocates nothing, and an edit carries the whole field.
-- `PrismLabRenderTextGPUTests` ([`Source/Render/Tests`](../../Source/Render/Tests)):
+- `PrismLabRenderTextGPUTests` ([Source/Render/Tests](../../Source/Render/Tests)):
   the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/MSDFTextZoom*.png`.
   `PrismLabRenderTextGPUTests --write` writes the images from the CPU reference.
   Exit code 77 means skipped (no GPU or no compiled shaders).

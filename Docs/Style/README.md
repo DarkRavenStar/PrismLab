@@ -8,8 +8,8 @@ Related pages:
 
 ## The rules
 
-- **indentation:** tabs of width 4 ([`.editorconfig`](../../.editorconfig) tells GitHub the width)
-  Enforced by: [`.clang-format`](../../.clang-format), `.editorconfig`.
+- **indentation:** tabs of width 4 ([.editorconfig](../../.editorconfig) tells GitHub the width)
+  Enforced by: [.clang-format](../../.clang-format), `.editorconfig`.
 - **braces:** Allman everywhere
   Enforced by: `.clang-format`.
 - **members:**
@@ -30,7 +30,7 @@ Related pages:
 - **short functions:**
   only an empty body shares its line; getters only when they contain logic worth containing
   Enforced by: `.clang-format`.
-- **`ListSpan<T>`:** a read-only span that also takes a braced list, for by-value parameters ([`Source/Core/ListSpan.h`](../../Source/Core/ListSpan.h))
+- **`ListSpan<T>`:** a read-only span that also takes a braced list, for by-value parameters ([Source/Core/ListSpan.h](../../Source/Core/ListSpan.h))
   Enforced by: nothing.
 - **column limit:** 128
   Enforced by: `.clang-format`.
@@ -49,15 +49,15 @@ Related pages:
   Enforced by: `.clang-format`.
 - **reflection tags:**
   comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working
-  Enforced by: metagen ([`Docs/Metagen/README.md`](../Metagen/README.md)), Code Formatter extension colouring.
+  Enforced by: metagen ([Docs/Metagen/README.md](../Metagen/README.md)), Code Formatter extension colouring.
 - **field order:**
   completion in declaration order offering only later fields, plus safe reorder on save, plus a command that updates every initializer when a struct's declaration order changes
   Enforced by: Code Formatter extension (and its `reorder-initializers` command line).
 - **file header:**
   the first line is the file's path from the repository root (`// Source/Core/Hash.h`; `#` in Python, TOML and CMake); a one-line summary may follow
-  Enforced by: lint rules `path_header_slashes` and `path_header_hash` ([`Tools/LintRules.toml`](../../Tools/LintRules.toml)).
+  Enforced by: lint rules `path_header_slashes` and `path_header_hash` ([Tools/LintRules.toml](../../Tools/LintRules.toml)).
 
-Layout produced by the project [`Tools/CodeFormat`](../../Tools/CodeFormat) ([`.codeformat`](../../.codeformat)) and `.clang-format`:
+Layout produced by the project [Tools/CodeFormat](../../Tools/CodeFormat) ([.codeformat](../../.codeformat)) and `.clang-format`:
 
 ```cpp
 Texture shadowMap = CreateTexture

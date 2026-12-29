@@ -1,7 +1,7 @@
 # Metagen and reflection
 
 C++ cannot tell a program what fields a struct has.
-The engine gets this information at build time from a small generator in [`Tools/Metagen`](../../Tools/Metagen).
+The engine gets this information at build time from a small generator in [Tools/Metagen](../../Tools/Metagen).
 
 ## The problem
 
@@ -18,7 +18,7 @@ Run-time parsing of the C++ is not an option, and C++26 reflection is not in the
 ## The idea
 
 1. Mark a struct with a tag.
-2. At build time [`Tools/Metagen`](../../Tools/Metagen) reads the tagged headers and writes a `.meta.cpp` file that holds **plain arrays of data**: one `TypeInfo` per type, one `FieldInfo` per field with its name, hash, offset and size.
+2. At build time [Tools/Metagen](../../Tools/Metagen) reads the tagged headers and writes a `.meta.cpp` file that holds **plain arrays of data**: one `TypeInfo` per type, one `FieldInfo` per field with its name, hash, offset and size.
    The offsets come from `offsetof`, so the compiler computes them.
 3. At start-up one explicit call registers those tables in a `reflect::Registry`.
    Everything that needs the shape (inspector, JSON, binary, flags, GPU layout checks) walks the same tables.
@@ -81,7 +81,7 @@ The comment form uses designators in any order, and the generated check assigns 
 - [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2872) runs per file and has no preprocessor and no AST.
   A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2852) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed.
-  Templates, base classes and nested tagged types are rejected; [`Tools/Metagen/Tests/Malformed`](../../Tools/Metagen/Tests/Malformed) has a test file for each.
+  Templates, base classes and nested tagged types are rejected; [Tools/Metagen/Tests/Malformed](../../Tools/Metagen/Tests/Malformed) has a test file for each.
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L242) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L272) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L173) writes the compile-time check of comment tags.

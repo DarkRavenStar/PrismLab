@@ -1,6 +1,6 @@
 # Source/Reflect
 
-[`Source/Reflect`](../../Source/Reflect) holds the runtime type tables that [Tools/Metagen](../Metagen/README.md) generates from tagged headers.
+[Source/Reflect](../../Source/Reflect) holds the runtime type tables that [Tools/Metagen](../Metagen/README.md) generates from tagged headers.
 They describe types, enum values and `.meta` table records.
 Each field has its offset, size, element type, container, flags and attributes.
 A registry holds the tables, and JSON is written and read through them with only the standard library.
@@ -260,10 +260,10 @@ The cross build therefore needs a second, small build first: metagen compiled fo
                                                             the NDK compiles the generated .meta.cpp files
 ```
 
-- `python -I Tools/Toolchains.py host-metagen` builds [`Tools/Metagen`](../../Tools/Metagen) (Release, Ninja, no tests) into `Build/HostTools/Metagen/<compiler preset>`, copies the program to `Tools/Bin/Metagen` (`Metagen.exe` on Windows) and prints that path.
+- `python -I Tools/Toolchains.py host-metagen` builds [Tools/Metagen](../../Tools/Metagen) (Release, Ninja, no tests) into `Build/HostTools/Metagen/<compiler preset>`, copies the program to `Tools/Bin/Metagen` (`Metagen.exe` on Windows) and prints that path.
   It tries MSVC, then clang++, then MinGW g++ on Windows (`c++` elsewhere), and uses the first that builds.
   A second call returns the `Tools/Bin` copy without building when it was built from the sources of this checkout (`Metagen --source-hash`, [the built tools](../TOOLS.md#toolsbin-the-built-tools)); a downloaded one counts too.
-- [`Tools/Check.py`](../../Tools/Check.py), `Tools/Toolchains.py run <cross preset> -- ...` and [`Tools/Android.py`](../../Tools/Android.py) call it before they configure.
+- [Tools/Check.py](../../Tools/Check.py), `Tools/Toolchains.py run <cross preset> -- ...` and [Tools/Android.py](../../Tools/Android.py) call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
 - Without it, and without a `Tools/Bin/Metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`.
@@ -272,7 +272,7 @@ The cross build therefore needs a second, small build first: metagen compiled fo
   its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_MaterialNodes`).
 
 LLVM cross-compiles the same way, with a native TableGen passed in `LLVM_TABLEGEN` ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)).
-[`Tools/Toolchains.py`](../../Tools/Toolchains.py) builds ours outside CMake, so every cross preset and the Gradle build share one host binary.
+[Tools/Toolchains.py](../../Tools/Toolchains.py) builds ours outside CMake, so every cross preset and the Gradle build share one host binary.
 
 ## Tests and benchmark
 
@@ -280,7 +280,7 @@ LLVM cross-compiles the same way, with a native TableGen passed in `LLVM_TABLEGE
   [Tests/ReflectBinaryTests.cpp](../../Source/Reflect/Tests/ReflectBinaryTests.cpp) tests the binary format, including every truncation and single-bit change of a file.
   Schema changes go through the `Before` / `After` types of [Tests/ReflectBinaryTestTypes.h](../../Source/Reflect/Tests/ReflectBinaryTestTypes.h).
   Run with `ctest`.
-- `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without [`Tools/Metagen`](../../Tools/Metagen).
+- `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without [Tools/Metagen](../../Tools/Metagen).
   Each configure must fail with the message that says how to get a metagen.
 - `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `EngineReflectMakeFixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)).
   An unchanged fixture is not rewritten, so it does not rebuild the benchmark.

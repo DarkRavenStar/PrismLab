@@ -1,7 +1,7 @@
 # PrismLab examples
 
 [Examples/](../../Examples) holds five self-contained MaterialX 1.39 OpenPBR material graphs.
-Pair them with the bundled CC0 1.0 showcase assets in [`Assets/`](../../Assets) (`Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`).
+Pair them with the bundled CC0 1.0 showcase assets in [Assets/](../../Assets) (`Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`).
 
 ## The examples
 

@@ -1,7 +1,7 @@
 # PrismLabLint
 
-`PrismLabLint` is the C++ engine of the rules in [`Tools/LintRules.toml`](../../Tools/LintRules.toml).
-[`Tools/Lint.py`](../../Tools/Lint.py) builds it when needed and passes every option on to it.
+`PrismLabLint` is the C++ engine of the rules in [Tools/LintRules.toml](../../Tools/LintRules.toml).
+[Tools/Lint.py](../../Tools/Lint.py) builds it when needed and passes every option on to it.
 
 Rules it runs:
 
@@ -91,7 +91,7 @@ Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --config other.toml --root C:\pat
 - The file is rewritten, through a temporary file renamed over it, only when a run changed it (a file analysed anew or gone), so repeated warm runs write nothing.
 - The header carries:
   - a magic, the cache format version and `PROTOCOL_VERSION`;
-  - FNV-1a hashes of [`Tools/LintRules.toml`](../../Tools/LintRules.toml) and of every `.codeformat` the run can find (those in the walked folders and above them, by path and bytes);
+  - FNV-1a hashes of [Tools/LintRules.toml](../../Tools/LintRules.toml) and of every `.codeformat` the run can find (those in the walked folders and above them, by path and bytes);
   - a stamp of the engine binary and the hash of its sources.
   Any difference drops the whole cache.
 - A record that does not decode, or a truncated file, is a miss, never an error.
@@ -127,7 +127,7 @@ python -IB Tools\Lint\Tests\CLITests.py --timing      # the real programs; media
 ```
 
 - `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.
-- doctest comes from [`ThirdParty/doctest`](../../ThirdParty/doctest).
+- doctest comes from [ThirdParty/doctest](../../ThirdParty/doctest).
 - `Tests/LintTests.cpp` pins every rule's judgement, the SIMD scans against their scalar references, the anonymous-namespace pre-filter and the baseline options.
 - `Tests/CLITests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 
@@ -137,7 +137,7 @@ python -IB Tools\Lint\Tests\CLITests.py --timing      # the real programs; media
   - `../Common/FastRead.h`: one-call file read.
     Both have one `Lanes` struct per instruction set, a scalar reference and a scalar tail.
 - `Src/TOMLLite.*`: the strict TOML subset reader.
-  - `Src/LintConfig.*`: the schema of [`Tools/LintRules.toml`](../../Tools/LintRules.toml) as data.
+  - `Src/LintConfig.*`: the schema of [Tools/LintRules.toml](../../Tools/LintRules.toml) as data.
 - `Src/CppText.*`:
   a file as structure of arrays (text, blanked code, directive-blanked code, newline and `{}();` offsets).
 - `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens.
@@ -146,5 +146,5 @@ python -IB Tools\Lint\Tests\CLITests.py --timing      # the real programs; media
 - `Src/AnonymousNamespaces.*`:
   `nested_anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat` honoured).
 
-When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/LintEngine.h` together with `ENGINE_PROTOCOL` in [`Tools/Lint.py`](../../Tools/Lint.py).
+When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/LintEngine.h` together with `ENGINE_PROTOCOL` in [Tools/Lint.py](../../Tools/Lint.py).
 An older binary then refuses the run until it is rebuilt.

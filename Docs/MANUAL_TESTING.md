@@ -17,7 +17,7 @@ Pictures that show what to expect are in [Docs/Screenshots](Screenshots); they m
    python -I Tools/Toolchains.py list
    ```
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
-3. IntelliSense (clangd) reads `compile_commands.json` in the repository root ([`.clangd`](../.clangd) sets `CompilationDatabase: .`).
+3. IntelliSense (clangd) reads `compile_commands.json` in the repository root ([.clangd](../.clangd) sets `CompilationDatabase: .`).
    The first build task or F5 writes it when it is missing; run `prismlab: generate compile_commands.json` to write it again.
    The task `prismlab: ensure compile_commands.json` also writes it when the folder opens, if automatic tasks are allowed (**Tasks: Manage Automatic Tasks**).
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
@@ -37,7 +37,7 @@ VS Code offers to install these when you open the folder (or run **Extensions: S
 - `ms-vscode.cmake-tools`: CMake support.
 - `ms-vscode.cpptools`:
   Microsoft C/C++, which provides the `cppdbg` and `cppvsdbg` debuggers used by `launch.json`.
-  [`.vscode/settings.json`](../.vscode/settings.json) already sets `C_Cpp.intelliSenseEngine` to `disabled`, so clangd does the IntelliSense.
+  [.vscode/settings.json](../.vscode/settings.json) already sets `C_Cpp.intelliSenseEngine` to `disabled`, so clangd does the IntelliSense.
 - `TimGJones.hlsltools`: highlighting and navigation in the `.hlsl` shaders.
 
 The project's formatter extension, `codeformat-cpp`, is not in this list; see [TOOLS.md](TOOLS.md#the-vs-code-extension) and [its manual test](#formatter-and-vs-code-extension).
@@ -207,7 +207,7 @@ python -I Tools/SceneScreenshots.py --compilers window
 The editor does not create the folder of a screenshot; `mkdir` reports an error when the folder is already there, which is fine.
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [Showcase.png](Screenshots/Showcase.png).
-[`Tools/SceneScreenshots.py`](../Tools/SceneScreenshots.py) renders all six scenes for the listed compilers into `Build/Screenshots/<compiler>-<scene>.png` and prints a PASS row each.
+[Tools/SceneScreenshots.py](../Tools/SceneScreenshots.py) renders all six scenes for the listed compilers into `Build/Screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 The interaction demos need no input: the app fakes the pointer for one frame.
 Compare each result with its committed picture.
 
@@ -274,7 +274,7 @@ In the editor (`--scene pbr`):
 The copper checker material comes back with the same nodes, values and layout.
 The log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
 
-File > Import MaterialX... with [`Source/Material/Tests/Mtlx/UnsupportedNodes.mtlx`](../Source/Material/Tests/Mtlx/UnsupportedNodes.mtlx) shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
+File > Import MaterialX... with [Source/Material/Tests/Mtlx/UnsupportedNodes.mtlx](../Source/Material/Tests/Mtlx/UnsupportedNodes.mtlx) shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
 It still opens the rest.
 Export is greyed out when the open document is not a material graph.
 Command line (no window):
@@ -550,7 +550,7 @@ By hand, with a window (check by eye).
 
 ## Formatter and VS Code extension
 
-Run the steps in order from [`Tools/CodeFormat`](../Tools/CodeFormat), for example before a release.
+Run the steps in order from [Tools/CodeFormat](../Tools/CodeFormat), for example before a release.
 Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, formatting on save and the editor features.
 
 1. Run `.\CodeFormat.bat build`.

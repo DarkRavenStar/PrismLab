@@ -14,7 +14,7 @@ You build physically based (OpenPBR) materials as node graphs and see them live 
   It has a frame graph, GPU culling with indirect drawing, image-based lighting and GPU particles.
 - A data-oriented C++20 engine under both:
   caller-supplied allocators, generational handles, a work-stealing job system with lock-free queues and compile-time reflection with `Metagen`.
-- A set of build, test and formatting tools in [`Tools/`](Tools), and the benchmarks.
+- A set of build, test and formatting tools in [Tools/](Tools), and the benchmarks.
 
 ## How data flows
 
@@ -53,7 +53,7 @@ This part builds PrismLab from its source code.
 The short way:
 
 - Get the source: choose **Code > Download ZIP** on the GitHub page and unzip it, or clone it as in step 2 below.
-- Double-click [`Setup.bat`](Setup.bat) on Windows, or run [`./Setup.sh`](Setup.sh) on Ubuntu 24.04.
+- Double-click [Setup.bat](Setup.bat) on Windows, or run [./Setup.sh](Setup.sh) on Ubuntu 24.04.
   It shows what is missing, asks before it installs anything, then builds the editor and starts it.
 
 The same by hand:
@@ -120,7 +120,7 @@ The main ones:
 - [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `PrismLabRender`, `PrismLabCLI`, profiling.
 - [Shortcuts](Docs/EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures):
   the keyboard shortcuts, gestures and command-palette actions of the editor.
-- [Testing](Docs/TESTING.md): [`Tools/Check.py`](Tools/Check.py), CTest, GPU tests, golden images, sanitizers, benchmarks.
+- [Testing](Docs/TESTING.md): [Tools/Check.py](Tools/Check.py), CTest, GPU tests, golden images, sanitizers, benchmarks.
 - [Troubleshooting](Docs/TROUBLESHOOTING.md): common GPU, shader and toolchain problems.
 - [Architecture](Docs/ARCHITECTURE.md):
   layers, ownership, jobs, reflection, profiling and the frame graph.
@@ -168,27 +168,27 @@ In the editor: Renderer Stress, 3D, Particles.
 
 ![GPU particles](Docs/Screenshots/RenderShowcaseParticles.png)
 
-Bundled CC0 1.0 showcase assets are in [`Assets/`](Assets) (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`).
+Bundled CC0 1.0 showcase assets are in [Assets/](Assets) (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`).
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
-Five example material graphs are in [`Examples/`](Examples) ([Docs/Examples/README.md](Docs/Examples/README.md)).
-Six saved documents to open in the editor are in [`Samples/`](Samples) ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
+Five example material graphs are in [Examples/](Examples) ([Docs/Examples/README.md](Docs/Examples/README.md)).
+Six saved documents to open in the editor are in [Samples/](Samples) ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
 
 ## What is in the repository
 
-- **Node editor** ([`Source/Editor`](Source/Editor)):
+- **Node editor** ([Source/Editor](Source/Editor)):
   - A pan-and-zoom canvas, a searchable node library, a reflection-driven inspector, a branching undo tree with a History panel, a minimap and a headless `--screenshot` capture.
-- **Material compiler and MaterialX** ([`Source/Material`](Source/Material)):
+- **Material compiler and MaterialX** ([Source/Material](Source/Material)):
   - Compiles OpenPBR node graphs to HLSL with constant folding, common-subexpression elimination, dead-code elimination and a CPU reference interpreter.
   - Imports and exports MaterialX 1.39 `.mtlx` files (`open_pbr_surface`, `standard_surface`, `gltf_pbr`) through the official MaterialX library, in the editor and with `PrismLabCLI --import-mtlx` and `--export-mtlx`.
-- **Renderer** ([`Source/Render`](Source/Render)):
+- **Renderer** ([Source/Render](Source/Render)):
   - Native Vulkan 1.3 and SDL GPU backends behind one device API.
   - glTF 2.0 import with alpha mask, sorted alpha blending, `KHR_texture_transform`, samplers, emissive strength, IOR, specular, clearcoat, `KHR_materials_transmission` and `KHR_materials_volume`.
   - An HDR `RGBA16F` forward pipeline with optional bloom, filmic tone mapping and parallel image-based lighting.
   - A frame graph with render, compute and transfer passes, automatic barrier planning and transient texture aliasing.
   - CPU and GPU frustum culling, two-phase Hi-Z occlusion culling, indirect drawing, GPU particles and offscreen golden-image checks.
-- **Engine modules** ([`Source/Core`](Source/Core), [`Source/Platform`](Source/Platform), [`Source/Profile`](Source/Profile), [`Source/Jobs`](Source/Jobs), [`Source/Reflect`](Source/Reflect), [`Source/Undo`](Source/Undo), [`Source/Compression`](Source/Compression), [`Source/Graph`](Source/Graph), [`Source/UI`](Source/UI), [`Source/Scene`](Source/Scene)):
+- **Engine modules** ([Source/Core](Source/Core), [Source/Platform](Source/Platform), [Source/Profile](Source/Profile), [Source/Jobs](Source/Jobs), [Source/Reflect](Source/Reflect), [Source/Undo](Source/Undo), [Source/Compression](Source/Compression), [Source/Graph](Source/Graph), [Source/UI](Source/UI), [Source/Scene](Source/Scene)):
   - Core types, allocators, generational handles, SIMD math, the job system, reflection tables, the undo tree, the typed node graph, an MSDF immediate-mode UI canvas, and Tracy and native profiling.
-- **Tools** ([`Tools/`](Tools)):
+- **Tools** ([Tools/](Tools)):
   - `Metagen` (the reflection code generator), `CodeFormat` (the C++ formatter), the linter, and cross-platform build, test and packaging scripts.
 
 PrismLab follows data-oriented design.
@@ -202,7 +202,7 @@ Modules sit in strict layers, and `Tools/CheckSource.py --rule layers` rejects a
 
 Versions:
 
-- CMake 3.22 or newer to build; 3.25 or newer to use [`CMakePresets.json`](CMakePresets.json) (`CMakeLists.txt`, `CMakePresets.json`).
+- CMake 3.22 or newer to build; 3.25 or newer to use [CMakePresets.json](CMakePresets.json) (`CMakeLists.txt`, `CMakePresets.json`).
 - Compilers:
   MSVC 2022, clang-cl, Clang, GCC, MinGW GCC and `zig c++` on Windows; GCC and Clang on Linux; the Android NDK; the OpenHarmony SDK.
 

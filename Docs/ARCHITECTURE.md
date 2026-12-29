@@ -29,26 +29,26 @@ For a short tour of each layer with code, read [A tour of the layers](#a-tour-of
 - **C-like C++20.**
   Aggregates with default member values, designated initializers, `std::span`, no exceptions in core code, explicit error values.
   No inheritance hierarchies, with one exception: the editor's documents.
-  The panels work on whichever document is open through one virtual interface, [`IDocument`](../Source/Editor/Document.h).
+  The panels work on whichever document is open through one virtual interface, [IDocument](../Source/Editor/Document.h).
   `GraphDocument` implements it, `MaterialDocument` extends `GraphDocument`, and `MockDocument` implements it on plain arrays for comparison and tests.
 
 ## Layers
 
 | Layer | Modules | Responsibility |
 |---|---|---|
-| 0 | [`Source/Core`](../Source/Core) | fixed-width types, assertions, logging, arenas and pools, generational handles, hashing, vector and matrix math |
-| 0 | [`Source/Platform`](../Source/Platform) | what SDL does not cover on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, atomic file writes and crash files (virtual memory and file watching are written but only tests use them) |
-| 0 | [`Source/Profile`](../Source/Profile) | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Source/Platform` trace markers |
-| 0 | [`Source/App`](../Source/App) | `app::EngineContext` (non-owning pointers to the services the application hands down) and the version string; only the editor and the CLI include it |
-| 2 | [`Source/Jobs`](../Source/Jobs) | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
-| 3a | [`Source/Reflect`](../Source/Reflect) | generated type tables, attributes, JSON and binary files, command-line flags, cache-line report |
-| 3b | [`Source/Undo`](../Source/Undo) | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
-| 3c | [`Source/Compression`](../Source/Compression) | block-parallel zstd compression on top of the job system |
-| 4 | [`Source/Graph`](../Source/Graph), [`Source/UI`](../Source/UI) | typed node graph recording its edits in the undo tree; immediate-mode node canvas, theme and the reflected inspector |
-| 5 | [`Source/Material`](../Source/Material), [`Source/Render`](../Source/Render) (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
-| 6 | `Source/Render` (GPU), [`Source/Scene`](../Source/Scene) | the editor scene as data-oriented tables; GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
-| 7 | [`Source/Editor`](../Source/Editor), [`Source/CLI`](../Source/CLI) | the applications: they create the services, wire the systems together and own the main loop |
-| build time | [`Tools/Metagen`](../Tools/Metagen), [`Tools/CodeFormat`](../Tools/CodeFormat) | code generation from tagged headers and `.meta` tables; formatting |
+| 0 | [Source/Core](../Source/Core) | fixed-width types, assertions, logging, arenas and pools, generational handles, hashing, vector and matrix math |
+| 0 | [Source/Platform](../Source/Platform) | what SDL does not cover on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, atomic file writes and crash files (virtual memory and file watching are written but only tests use them) |
+| 0 | [Source/Profile](../Source/Profile) | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Source/Platform` trace markers |
+| 0 | [Source/App](../Source/App) | `app::EngineContext` (non-owning pointers to the services the application hands down) and the version string; only the editor and the CLI include it |
+| 2 | [Source/Jobs](../Source/Jobs) | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
+| 3a | [Source/Reflect](../Source/Reflect) | generated type tables, attributes, JSON and binary files, command-line flags, cache-line report |
+| 3b | [Source/Undo](../Source/Undo) | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
+| 3c | [Source/Compression](../Source/Compression) | block-parallel zstd compression on top of the job system |
+| 4 | [Source/Graph](../Source/Graph), [Source/UI](../Source/UI) | typed node graph recording its edits in the undo tree; immediate-mode node canvas, theme and the reflected inspector |
+| 5 | [Source/Material](../Source/Material), [Source/Render](../Source/Render) (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
+| 6 | `Source/Render` (GPU), [Source/Scene](../Source/Scene) | the editor scene as data-oriented tables; GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
+| 7 | [Source/Editor](../Source/Editor), [Source/CLI](../Source/CLI) | the applications: they create the services, wire the systems together and own the main loop |
+| build time | [Tools/Metagen](../Tools/Metagen), [Tools/CodeFormat](../Tools/CodeFormat) | code generation from tagged headers and `.meta` tables; formatting |
 
 `Source/Render` is split into a host-free core and a GPU half.
 Everything that can be tested without a GPU (planning, culling, packing, light math) lives in the core library and runs in every compiler's test suite.
@@ -117,20 +117,20 @@ Every module may also use the layers below the ones it points at.
 
 ### The dependency rule
 
-1. A module may link only to modules in the same or a lower layer ([`Tools/Layers.toml`](../Tools/Layers.toml)).
-   Links inside one layer exist ([`Source/Undo`](../Source/Undo) uses [`Source/Reflect`](../Source/Reflect)) and must not form a cycle.
-2. The library code of engine modules ([`Source/Core`](../Source/Core), [`Source/Jobs`](../Source/Jobs), `Source/Reflect`, [`Source/UI`](../Source/UI), ...) never includes a header from the application modules ([`Source/App`](../Source/App), [`Source/Editor`](../Source/Editor), [`Source/CLI`](../Source/CLI), [`Source/Material`](../Source/Material), [`Source/Render`](../Source/Render) and [`Source/Scene`](../Source/Scene)).
+1. A module may link only to modules in the same or a lower layer ([Tools/Layers.toml](../Tools/Layers.toml)).
+   Links inside one layer exist ([Source/Undo](../Source/Undo) uses [Source/Reflect](../Source/Reflect)) and must not form a cycle.
+2. The library code of engine modules ([Source/Core](../Source/Core), [Source/Jobs](../Source/Jobs), `Source/Reflect`, [Source/UI](../Source/UI), ...) never includes a header from the application modules ([Source/App](../Source/App), [Source/Editor](../Source/Editor), [Source/CLI](../Source/CLI), [Source/Material](../Source/Material), [Source/Render](../Source/Render) and [Source/Scene](../Source/Scene)).
    One UI test includes an editor header.
 3. Only layer 6 and above include SDL GPU or Vulkan headers.
-   The calls are in the `Device*.cpp` files, `MaterialProgram.cpp`, [`Source/Render/Vulkan`](../Source/Render/Vulkan) and the editor's rendering files.
+   The calls are in the `Device*.cpp` files, `MaterialProgram.cpp`, [Source/Render/Vulkan](../Source/Render/Vulkan) and the editor's rendering files.
    Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
-`Tools/CheckSource.py --rule layers` inspects CMake files and compares recognized library links with the layer table; [`Tools/Check.py`](../Tools/Check.py) and CTest run it.
+`Tools/CheckSource.py --rule layers` inspects CMake files and compares recognized library links with the layer table; [Tools/Check.py](../Tools/Check.py) and CTest run it.
 It also reports a library that is in neither the layer table nor its unlayered list.
 It reads the CMake files as text, so it can miss an unusual way of writing a link.
 It reads only CMake links, so it does not check rules 2 to 4, which are about what a file includes.
-`Tools/CheckSource.py --rule integration` enforces some related rules by pattern ([`Tools/IntegrationRules`](../Tools/IntegrationRules)).
+`Tools/CheckSource.py --rule integration` enforces some related rules by pattern ([Tools/IntegrationRules](../Tools/IntegrationRules)).
 Among them: no threads outside `Source/Jobs`, no `GlobalRegistry`, no hand-parsed flags, and no direct calls of the serial culling and sorting functions that tests and benchmarks use as references.
 
 ## The reusable engine modules
@@ -209,7 +209,7 @@ Options:
 - `ENGINE_BUILD_TESTS`: follows `PRISMLAB_BUILD_TESTS`.
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
 - `ENGINE_PROFILER`:
-  `tracy` (default, the Tracy client vendored in [`ThirdParty/tracy`](../ThirdParty/tracy)), `native` (system tracer and zone statistics only; what OpenHarmony/HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile.md](Modules/Profile.md).
+  `tracy` (default, the Tracy client vendored in [ThirdParty/tracy](../ThirdParty/tracy)), `native` (system tracer and zone statistics only; what OpenHarmony/HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile.md](Modules/Profile.md).
 - `ENGINE_TRACY_DIR`: the Tracy folder, default `ThirdParty/tracy`.
 - `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
 
@@ -220,7 +220,7 @@ A `std` container that cannot allocate therefore ends the program; code that nee
 To run it by hand: `cmake --build --preset <preset> --target engine_no_exceptions_check`.
 GCC accepts a `throw` in a template that nothing instantiates; the clang presets (`clang`, `clang-cl`, `zig`) reject it.
 
-[`Cmake/EngineUtil.cmake`](../Cmake/EngineUtil.cmake) gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
+[Cmake/EngineUtil.cmake](../Cmake/EngineUtil.cmake) gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
 Style: [Docs/Style/README.md](Style/README.md).
 
 ## A tour of the layers
@@ -398,7 +398,7 @@ Read: [UI module page](Modules/UI.md).
 
 ### render: device, Vulkan and frame graph (layers 5 and 6)
 
-[`Source/Render`](../Source/Render) has a core library that needs no GPU (scene tables, culling, sort keys, draw streams, frame graph planning, glTF, lights) and a GPU half.
+[Source/Render](../Source/Render) has a core library that needs no GPU (scene tables, culling, sort keys, draw streams, frame graph planning, glTF, lights) and a GPU half.
 The GPU half is one device API over two backends: native Vulkan 1.3 and SDL GPU (Direct3D 12 or Vulkan).
 
 ```cpp
@@ -415,7 +415,7 @@ render::RenderPreview(preview, rgba);                    // 256 x 256 x 4
 ```
 
 **Vulkan.**
-The native backend is in [`Source/Render/Vulkan`](../Source/Render/Vulkan).
+The native backend is in [Source/Render/Vulkan](../Source/Render/Vulkan).
 Optional features are tiers (`bindless`, `indirect-count`, transient aliasing and others), each with a fallback; `PrismLabRender --caps` prints them and `--disable-tier` forces a fallback.
 `PRISMLAB_VULKAN_VALIDATION=1` loads the validation layer.
 
@@ -461,14 +461,14 @@ Read: [Scene module page](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmar
 
 ### The applications (layer 7)
 
-[`Source/Editor`](../Source/Editor) creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext` ([`Source/App`](../Source/App), layer 0), and owns the main loop; [`Source/CLI`](../Source/CLI) is a one-shot tool that builds only a reflection registry.
+[Source/Editor](../Source/Editor) creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext` ([Source/App](../Source/App), layer 0), and owns the main loop; [Source/CLI](../Source/CLI) is a one-shot tool that builds only a reflection registry.
 Nothing below them knows about them.
 [Adding a system](#adding-a-system) explains how to add a system that fits this structure.
 
 ## Map of the main systems
 
 Numbers come from [PERFORMANCE.md](PERFORMANCE.md) unless a page is named.
-The benchmark programs are `JobsBench` ([`Source/Jobs/Bench/JobsBench.cpp`](../Source/Jobs/Bench/JobsBench.cpp)), `PrismLabMaterialBench`, `PrismLabMaterialDXCBench` and `PrismLabMaterialAllocatorBench` ([`Source/Material/Bench`](../Source/Material/Bench)).
+The benchmark programs are `JobsBench` ([Source/Jobs/Bench/JobsBench.cpp](../Source/Jobs/Bench/JobsBench.cpp)), `PrismLabMaterialBench`, `PrismLabMaterialDXCBench` and `PrismLabMaterialAllocatorBench` ([Source/Material/Bench](../Source/Material/Bench)).
 
 - **Jobs** ([page](Modules/Jobs.md)).
   One work-stealing job system for all CPU parallelism.
@@ -600,7 +600,7 @@ Consequences:
 ## Jobs
 
 All CPU parallelism goes through the one `jobs::JobSystem`.
-No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside [`Source/Jobs`](../Source/Jobs), apart from the exceptions in [`Tools/IntegrationAllowlist.toml`](../Tools/IntegrationAllowlist.toml) (such as the crash handler and tests).
+No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside [Source/Jobs](../Source/Jobs), apart from the exceptions in [Tools/IntegrationAllowlist.toml](../Tools/IntegrationAllowlist.toml) (such as the crash handler and tests).
 The build-time tools (`Metagen`, `CodeFormat`) are standalone programs with no engine dependency and keep their own worker threads.
 ### What runs as jobs
 
@@ -629,7 +629,7 @@ All of this is implemented, except where an item says planned.
   This covers source mips, prefiltering, SH projection and the BRDF table, in [IBL.cpp](../Source/Render/IBL.cpp).
 - **Graph evaluation and topological work in large graphs** (graph layer):
   level-by-level: nodes of one level run in parallel, levels in order.
-  A library so far ([`Source/Graph/GraphJobs.h`](../Source/Graph/GraphJobs.h), tested in `LevelTests.cpp`); no application calls it yet.
+  A library so far ([Source/Graph/GraphJobs.h](../Source/Graph/GraphJobs.h), tested in `LevelTests.cpp`); no application calls it yet.
 - **Material lowering and optimisation of several materials** (material layer):
   one job per material.
   `CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h) does this and has tests; no application calls it yet, and the editor lowers its one material on the calling thread.
@@ -709,8 +709,8 @@ A captured trace therefore shows, per worker, which system's chunks ran where, a
 
 ## Reflection
 
-[`Tools/Metagen`](../Tools/Metagen) reads tagged headers and `.meta` table files at build time and generates type tables.
-[`Source/Reflect`](../Source/Reflect) holds them at run time.
+[Tools/Metagen](../Tools/Metagen) reads tagged headers and `.meta` table files at build time and generates type tables.
+[Source/Reflect](../Source/Reflect) holds them at run time.
 The [Reflect module page](Modules/Reflect.md#how-it-works-from-a-tagged-header-to-a-lookup) explains what metagen writes, what start-up does with it, what a lookup costs and why the tables are generated at build time.
 Every type a user can see, edit, save, pass on the command line, exchange with another tool or upload to the GPU is reflected.
 
@@ -735,8 +735,8 @@ struct RenderSettings
 The designators are fields of plain structs in `Reflect/MetaTags.h`, and the generated code compiles each tag against them.
 A misspelt designator or a value of the wrong type is therefore a compile error.
 Types of the layers below reflection (`core`, `profile`, `jobs`) are not tagged yet.
-The plan for them is a separate library per module (`<module>_reflect`) that holds the generated table, so that the lower module never links [`Source/Reflect`](../Source/Reflect); no such target exists yet.
-[`Tools/ReflectedTypesAllow.toml`](../Tools/ReflectedTypesAllow.toml) lists the types that are not reflected, among them `JobSystemDesc` and `JobStats`.
+The plan for them is a separate library per module (`<module>_reflect`) that holds the generated table, so that the lower module never links [Source/Reflect](../Source/Reflect); no such target exists yet.
+[Tools/ReflectedTypesAllow.toml](../Tools/ReflectedTypesAllow.toml) lists the types that are not reflected, among them `JobSystemDesc` and `JobStats`.
 
 ### What is reflected
 
@@ -767,7 +767,7 @@ The plan for them is a separate library per module (`<module>_reflect`) that hol
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code.
   The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1352)).
 - **Command-line flags.**
-  The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, [`Source/Editor/AppOptions.h`](../Source/Editor/AppOptions.h)).
+  The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, [Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
 - **MaterialX mapping.**
   Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs.
@@ -908,7 +908,7 @@ the native Vulkan UI host uses a Vulkan 1.3 device and swapchain for the editor 
 When native Vulkan cannot start (no Vulkan 1.3, or no usable driver) the window is made again without Vulkan and draws through an SDL renderer: `gpu` on Android (SDL's default if `gpu` cannot be created), SDL's own default on desktop.
 `--renderer vulkan-native` never falls back, and `--renderer gpu` or `software` selects an SDL renderer directly.
 Headless runs default to SDL's software renderer.
-[`Docs/RUNNING.md`](RUNNING.md) lists the flag.
+[Docs/RUNNING.md](RUNNING.md) lists the flag.
 
 ## Adding a system
 
@@ -923,7 +923,7 @@ A new system fits the layers when it does the following:
 
 ## Porting
 
-The renderer talks to the GPU only through `render::Device` ([`Source/Render/Device.h`](../Source/Render/Device.h)), a thin layer over two backends: native Vulkan 1.3 and SDL GPU.
+The renderer talks to the GPU only through `render::Device` ([Source/Render/Device.h](../Source/Render/Device.h)), a thin layer over two backends: native Vulkan 1.3 and SDL GPU.
 `DeviceDesc::m_Backend` picks one at run time; the default probes native Vulkan and falls back to SDL GPU.
 SDL GPU maps to these drivers:
 
@@ -950,19 +950,19 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 
 ## Status
 
-- **Layers 0 to 6 as libraries with tests, plus [`Source/Compression`](../Source/Compression) and [`Source/Scene`](../Source/Scene)**: implemented.
+- **Layers 0 to 6 as libraries with tests, plus [Source/Compression](../Source/Compression) and [Source/Scene](../Source/Scene)**: implemented.
 - **Dependency check**:
-  `Tools/CheckSource.py --rule layers` (table in [`Tools/Layers.toml`](../Tools/Layers.toml)) runs in [`Tools/Check.py`](../Tools/Check.py) and CTest; fails on a link to a higher layer.
+  `Tools/CheckSource.py --rule layers` (table in [Tools/Layers.toml](../Tools/Layers.toml)) runs in [Tools/Check.py](../Tools/Check.py) and CTest; fails on a link to a higher layer.
 - **Context structs instead of the global registry**:
   in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; a lint keeps `GlobalRegistry` out.
   The material node library of the editor still builds its own registry.
 - **Job system with work stealing, `ParallelFor`, counters, inline mode**:
   implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service.
-- **Platform layer ([`Source/Platform`](../Source/Platform)):
+- **Platform layer ([Source/Platform](../Source/Platform)):
   thread roles, trace markers, thermal state, bundled assets, atomic file writes**: written for Windows, Linux, Android and OpenHarmony/HarmonyOS.
   Tests cover the desktop paths, the Android paths ran on a Pixel 6 Pro, and the OpenHarmony/HarmonyOS paths ran in an emulator, never on a device.
 - **Fork-join tuning, fiber-based waits**:
-  implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in [`Docs/Benchmarks/Jobs.md`](Benchmarks/Jobs.md).
+  implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
 - **Blocking-work lane; shader service on it**:
   implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it.
   File reads do not use it yet.
@@ -973,16 +973,16 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
   implemented: each job records a zone named after `Job::m_Name` while a capture runs (`m_ShouldRecordJobZones`, on by default).
 - **Reflection of the material node catalogue and node settings**: implemented.
 - **Comment-tag syntax with compile-time checked designators**:
-  implemented in [`Tools/Metagen`](../Tools/Metagen); some stored attributes are not read by any consumer yet ([Metagen](Metagen/README.md)).
+  implemented in [Tools/Metagen](../Tools/Metagen); some stored attributes are not read by any consumer yet ([Metagen](Metagen/README.md)).
 - **Generic inspector for all reflected types**:
-  partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in [`Source/UI`](../Source/UI) drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets.
+  partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in [Source/UI](../Source/UI) drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets.
 - **Binary files and the cache-line report through reflection**:
   implemented ([Source/Reflect](Modules/Reflect.md)); no application file uses the binary format yet.
 - **JSON documents and settings through reflection**:
   partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJSON` / `ReadJSON` (`DocumentFile.cpp`, `SceneJSON.cpp`).
 - **Field-level undo through reflection**:
-  implemented in [`Source/Undo`](../Source/Undo), not called by the editor yet: `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)).
-  Node settings use [`Source/Editor/NodeFieldEdit.cpp`](../Source/Editor/NodeFieldEdit.cpp) and scene edits use [`Source/Scene/SceneHistory.cpp`](../Source/Scene/SceneHistory.cpp).
+  implemented in [Source/Undo](../Source/Undo), not called by the editor yet: `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)).
+  Node settings use [Source/Editor/NodeFieldEdit.cpp](../Source/Editor/NodeFieldEdit.cpp) and scene edits use [Source/Scene/SceneHistory.cpp](../Source/Scene/SceneHistory.cpp).
 - **Command-line flags from reflected options**:
   in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, flag aliases).
   `PrismLabCLI` uses `reflect::ParseCommandLine` too.

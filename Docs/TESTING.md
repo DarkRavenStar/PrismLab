@@ -30,7 +30,7 @@ python -I Tools/Check.py --fast --skip-missing  # on any machine: one installed 
 python -I Tools/Check.py --everything           # all this machine can test, see below
 ```
 
-[`Check.bat`](../Check.bat) in the repository root runs the same script with the same flags.
+[Check.bat](../Check.bat) in the repository root runs the same script with the same flags.
 The default `window` preset needs MinGW GCC and otherwise reports `MISSING`; with only Visual Studio installed, use `--fast`.
 
 ### What one run does
@@ -53,7 +53,7 @@ With `msvc` selected (not with `--fast`) a second row, `msvc-rel`, configures an
 Then, once per run:
 
 1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [LintRules.toml](../Tools/LintRules.toml).
-   These are `Source`, `Tests`, [`Tools/Metagen`](../Tools/Metagen), [`Tools/Common`](../Tools/Common), the formatter's own sources, tests and benchmark, the sources and tests of [`Tools/Lint`](../Tools/Lint), and [`Docs/Style`](Style).
+   These are `Source`, `Tests`, [Tools/Metagen](../Tools/Metagen), [Tools/Common](../Tools/Common), the formatter's own sources, tests and benchmark, the sources and tests of [Tools/Lint](../Tools/Lint), and [Docs/Style](Style).
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
    A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format` or `--skip-missing`; a formatter that cannot be built is always a FAIL.
    The tree is formatted with clang-format 19; `--skip-missing` treats another version as not installed.
@@ -62,19 +62,19 @@ Then, once per run:
    - [CheckSource.py](../Tools/CheckSource.py) `--rule integration`: no bypass of the shared job system or registry.
    - [CheckSource.py](../Tools/CheckSource.py) `--rule comments`: member names in comments exist.
    - [CheckSource.py](../Tools/CheckSource.py) `--rule reflected`: `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of the lint scripts and of several other Python tools, the command-line tests of the lint engine ([`Tools/Lint/Tests/CLITests.py`](../Tools/Lint/Tests/CLITests.py)), then `IncludeOrder.py --check`.
+   - The selftests of the lint scripts and of several other Python tools, the command-line tests of the lint engine ([Tools/Lint/Tests/CLITests.py](../Tools/Lint/Tests/CLITests.py)), then `IncludeOrder.py --check`.
    - [CheckRepository.py](../Tools/CheckRepository.py) `--rule links`:
-     every link of the Markdown files under [`Docs/`](.) and of `README.md`, and the `// Guide:` comments of the learning guides.
+     every link of the Markdown files under [Docs/](.) and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [LintRules.toml](../Tools/LintRules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
    the tests of the tools themselves.
-   - The formatter: the codeformat tests, `TestCLI.py` and [`Tools/Style/TestGolden.py`](../Tools/Style/TestGolden.py).
+   - The formatter: the codeformat tests, `TestCLI.py` and [Tools/Style/TestGolden.py](../Tools/Style/TestGolden.py).
    - The lint rules: `LintTests`, built from `Tools/Lint` with its own preset.
    - The Python scripts: `Toolchains.py selftest`, `Check.py --selftest`, `TestAndroid.py`, `TestOHOS.py`, `TestTools.py` and `TestToolSources.py`.
-   - The VS Code extension in [`Tools/CodeFormat/VSCode`](../Tools/CodeFormat/VSCode), when Node, npm and its installed packages are present.
+   - The VS Code extension in [Tools/CodeFormat/VSCode](../Tools/CodeFormat/VSCode), when Node, npm and its installed packages are present.
 
-   Without a compiler for them the step skips the codeformat tests and `LintTests`, which also needs [`ThirdParty/doctest`](../ThirdParty/doctest).
+   Without a compiler for them the step skips the codeformat tests and `LintTests`, which also needs [ThirdParty/doctest](../ThirdParty/doctest).
    Without clang-format, `TestCLI.py` and `TestGolden.py` fail, or are skipped with `--skip-missing`.
    The step names what it skipped and runs the rest.
 4. `spirv`:
@@ -90,7 +90,7 @@ Then, once per run:
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
 | `--everything` | [test everything](#test-everything); not together with `--fast` |
 | `--skip-missing` | a compiler or tool that is not installed is listed under `Not tested` and is no failure; with `--fast` the first installed compiler is taken (`msvc`, `window`, `clang-cl`, `clang`, `zig`; on Linux `linux-gcc`, `linux-clang`) |
-| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in [`Tools/Toolchains.py`](../Tools/Toolchains.py) except the sanitizer ones and `zig` (run it by name) |
+| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in [Tools/Toolchains.py](../Tools/Toolchains.py) except the sanitizer ones and `zig` (run it by name) |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
 | `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `android`, `speed`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |
@@ -111,7 +111,7 @@ The end of the run (failures, tables, what was not tested and the result) is als
 Limits that protect the machine:
 
 - Every test program runs under a 1 GB per-process commit cap on the Windows presets ([TestMemoryCap.py](../Tools/TestMemoryCap.py) is the CTest launcher); a test that commits more fails and is named.
-  Only the natvis checks and one configure test of [`Source/Reflect`](../Source/Reflect) run without the cap.
+  Only the natvis checks and one configure test of [Source/Reflect](../Source/Reflect) run without the cap.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
 
@@ -192,7 +192,7 @@ ctest --preset msvc -N                        # list the tests without running t
 ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
-Most engine modules have a test program, named `Engine<Module>Tests` (for example `EngineCoreTests`, CTest name `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and [`Tests/`](../Tests).
+Most engine modules have a test program, named `Engine<Module>Tests` (for example `EngineCoreTests`, CTest name `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and [Tests/](../Tests).
 Ten lint rules have a CTest entry too, for example `prismlab_check_layers` and `prismlab_check_notices`.
 
 A test program can run on its own, which is the fastest way to step through one test.
@@ -245,7 +245,7 @@ A failing input is kept as a `crash-*`, `timeout-*` or `oom-*` file in the curre
 
 ## Writing tests
 
-All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the [`Deps.tsv`](../Deps.tsv) of this repository); the GPU test programs have their own `main`.
+All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the [Deps.tsv](../Deps.tsv) of this repository); the GPU test programs have their own `main`.
 PrismLab has no test registry of its own: the `engine::test` namespace holds only `MarkTestSkipped` and `EXIT_SKIPPED` ([TestSkip.h](../Source/Test/TestSkip.h)).
 
 1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(EngineXTests TEST engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
@@ -254,7 +254,7 @@ PrismLab has no test registry of its own: the `engine::test` namespace holds onl
    A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
    Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
 3. Build with `PRISMLAB_BUILD_TESTS` on:
-   the root [`CMakeLists.txt`](../CMakeLists.txt) then sets `ENGINE_DOCTEST_DIR` to the [`ThirdParty/doctest`](../ThirdParty/doctest) folder of `Deps.tsv`, the copy the application build uses too.
+   the root [CMakeLists.txt](../CMakeLists.txt) then sets `ENGINE_DOCTEST_DIR` to the [ThirdParty/doctest](../ThirdParty/doctest) folder of `Deps.tsv`, the copy the application build uses too.
 4. Run the executable: it prints the number of test cases and assertions.
    `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
@@ -267,11 +267,11 @@ PrismLab has no test registry of its own: the `engine::test` namespace holds onl
    `PRISMLAB_TIMING_CHECKS=1` makes `OverlappingPatchesOfOneDragCostPerRecordAndPerDropCheck` also run its largest case (1000 frames) in an optimized build, with a generous time limit.
    Without it the timings are only printed, because on a loaded machine the check fails at random.
    `EditorMicrobenchmarkAt2000Nodes` only prints its timings.
-8. Standalone tools ([`Tools/Metagen`](../Tools/Metagen), [`Tools/CodeFormat`](../Tools/CodeFormat)) build their tests against the same copy through `TOOLS_DOCTEST_DIR` and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
+8. Standalone tools ([Tools/Metagen](../Tools/Metagen), [Tools/CodeFormat](../Tools/CodeFormat)) build their tests against the same copy through `TOOLS_DOCTEST_DIR` and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 
 ### Where doctest comes from
 
-[`ThirdParty/doctest`](../ThirdParty/doctest) is a submodule of https://github.com/doctest/doctest.git, pinned to commit `2d0a9359a60c51affe2a9bebb1be1dca47868151` in [`Deps.tsv`](../Deps.tsv).
+[ThirdParty/doctest](../ThirdParty/doctest) is a submodule of https://github.com/doctest/doctest.git, pinned to commit `2d0a9359a60c51affe2a9bebb1be1dca47868151` in [Deps.tsv](../Deps.tsv).
 
 ## GPU tests
 
@@ -357,13 +357,13 @@ How to read the result pages:
 
 ## CI and releases
 
-GitHub Actions runs the workflows in [`.github/workflows/`](../.github/workflows).
+GitHub Actions runs the workflows in [.github/workflows/](../.github/workflows).
 
 ### Workflows
 
 - [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
   Its jobs:
-  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then [`Tools/Lint.py`](../Tools/Lint.py), `Tools/Format.py --all --check` and `Tools/CheckRepository.py --rule links`.
+  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then [Tools/Lint.py](../Tools/Lint.py), `Tools/Format.py --all --check` and `Tools/CheckRepository.py --rule links`.
   - `linux-asan-ubsan`:
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
@@ -378,7 +378,7 @@ GitHub Actions runs the workflows in [`.github/workflows/`](../.github/workflows
   - Every run keeps the archives, the VS Code extension file (`.vsix`) and the checksum files as workflow artifacts.
     A run for a tag also makes a draft GitHub Release with them (`draft-release` job); when the tag has a release already, its files stay as they are.
 
-To cut a release, set its number in the `project()` line of the root [`CMakeLists.txt`](../CMakeLists.txt) (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony/HarmonyOS apps take it from there.
+To cut a release, set its number in the `project()` line of the root [CMakeLists.txt](../CMakeLists.txt) (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony/HarmonyOS apps take it from there.
 Then tag the commit with the same number and push the tag:
 
 ```powershell
@@ -388,7 +388,7 @@ git push origin v1.0.0
 
 ### Release archives
 
-[`Tools/PackageRelease.py`](../Tools/PackageRelease.py) builds and packs the archives:
+[Tools/PackageRelease.py](../Tools/PackageRelease.py) builds and packs the archives:
 
 ```powershell
 python -IB Tools/PackageRelease.py --out Dist --smoke-test     # build, pack, then run from a clean temp folder
@@ -398,15 +398,15 @@ python -IB Tools/PackageRelease.py --out Dist --skip-build     # pack what is al
 The `Dist/` folder at the repository root holds the release downloads and is git-ignored.
 The archives:
 
-- `PrismLabTools-Win-x64.zip`: `PrismLabLint.exe`, `CodeFormat.exe`, `Metagen.exe`, `clang-format.exe`, the Visual C++ runtime DLLs that they import, the VS Code extension (not with `--tools-only`), `README.txt`, `LICENSE.txt`, [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
+- `PrismLabTools-Win-x64.zip`: `PrismLabLint.exe`, `CodeFormat.exe`, `Metagen.exe`, `clang-format.exe`, the Visual C++ runtime DLLs that they import, the VS Code extension (not with `--tools-only`), `README.txt`, `LICENSE.txt`, [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
 - `PrismLabEditor-Win-x64.zip`:
-  everything that the tools archive holds, and `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs; packing stops without them), `Fonts/`, `Tours/`, compiled `Shaders/`, [`Assets/`](../Assets), [`Examples/`](../Examples), `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
+  everything that the tools archive holds, and `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs; packing stops without them), `Fonts/`, `Tours/`, compiled `Shaders/`, [Assets/](../Assets), [Examples/](../Examples), `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
 - `PrismLabTools-Linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
   On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`.
 
-Both zips also contain [`GettingStarted.md`](GettingStarted.md), and the editor zip contains [`Samples/`](../Samples).
+Both zips also contain [GettingStarted.md](GettingStarted.md), and the editor zip contains [Samples/](../Samples).
 That folder may hold only `.prismdoc` files; another file there, such as the `.undo` that `--save-document` writes, stops the packing.
 
 Packaging rules:

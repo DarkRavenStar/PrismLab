@@ -267,7 +267,7 @@ It exits 77 when it cannot check: no frame drawn (no GPU device, or the three `-
 Environment variables the editor reads:
 
 - `PRISMLAB_MODELS`, `PRISMLAB_ENVIRONMENTS`:
-  start folders of the Model Viewer's model (`.gltf`, `.glb`) and environment (`.hdr`, `.exr`) lists; an unset one starts as the bundled [`Assets/`](../Assets) folder, found above the program or the current directory.
+  start folders of the Model Viewer's model (`.gltf`, `.glb`) and environment (`.hdr`, `.exr`) lists; an unset one starts as the bundled [Assets/](../Assets) folder, found above the program or the current directory.
 - `PRISMLAB_CPU_CANVAS`: draw the node canvas on the CPU.
 - `PRISMLAB_FAIL_DEVICE_RECOVERY`:
   a test's switch: after a lost Vulkan device every attempt to make it again fails; `crash` ends the process inside the recovery.
@@ -301,7 +301,7 @@ Build/MSVC/Bin/Debug/PrismLabRender.exe --golden-check Source/Render/Tests/Golde
 | `--preview FILE`, `--shape S`, `--size N`, `--color r,g,b`, `--metallic M`, `--roughness R` | the material preview written as a PNG |
 | `--screenshot FILE` | the picture of the viewer or the stress scene |
 | `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|transmission\|FILE` | the model viewer's scene |
-| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment (default `studio`, the procedural sky when [`Assets/Studio.exr`](../Assets/Studio.exr) is not found) and camera of the viewer (angles in radians); its picture is square, N pixels a side |
+| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment (default `studio`, the procedural sky when [Assets/Studio.exr](../Assets/Studio.exr) is not found) and camera of the viewer (angles in radians); its picture is square, N pixels a side |
 | `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L`, `--hdr-format auto\|rgba16f\|rg11b10f` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop, HDR target format |
 | `--viewer M --turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
 | `--ibl-bench` | bake the environment on one thread and on the job system, print both times and compare the bytes |

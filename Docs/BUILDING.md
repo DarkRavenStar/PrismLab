@@ -1,7 +1,7 @@
 # Building PrismLab
 
 PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmony/HarmonyOS.
-The short way is one script: get the source ([section 2](#2-get-the-source), or **Code > Download ZIP** on the GitHub page), then double-click [`Setup.bat`](../Setup.bat) on Windows, or run [`./Setup.sh`](../Setup.sh) on Ubuntu 24.04.
+The short way is one script: get the source ([section 2](#2-get-the-source), or **Code > Download ZIP** on the GitHub page), then double-click [Setup.bat](../Setup.bat) on Windows, or run [./Setup.sh](../Setup.sh) on Ubuntu 24.04.
 It shows which programs are missing, asks before it installs them (with `winget` or `apt-get`), then builds the editor and starts it.
 `Setup.bat --check` or `./Setup.sh --check` only looks.
 It does not install the Android and OpenHarmony SDKs, and on Linux not the Vulkan SDK.
@@ -30,7 +30,7 @@ Every platform needs:
 - CMake 3.25 or newer, because the presets file is version 6.
   The Android SDK's CMake 3.22 is enough for the Android native build.
 - Ninja, on `PATH`.
-  Every preset in the root [`CMakePresets.json`](../CMakePresets.json) uses it; the separate tool projects under [`Tools/`](../Tools) have their own presets.
+  Every preset in the root [CMakePresets.json](../CMakePresets.json) uses it; the separate tool projects under [Tools/](../Tools) have their own presets.
 - Python 3.11 or newer, for the build, test and Android scripts in `Tools/`.
 - Git, for the five submodules: SDL3, Dear ImGui, doctest, mimalloc and glslang.
 - A C++20 compiler.
@@ -39,7 +39,7 @@ Every platform needs:
 On Windows, install one of these compilers.
 If you only want one, take Visual Studio and use the `msvc` preset.
 F5 and Ctrl+Shift+B in VS Code use `msvc`.
-[`Tools/Check.py`](../Tools/Check.py) defaults to `window` (MinGW-w64); `Tools/Check.py --fast --skip-missing` takes a compiler that is installed.
+[Tools/Check.py](../Tools/Check.py) defaults to `window` (MinGW-w64); `Tools/Check.py --fast --skip-missing` takes a compiler that is installed.
 
 - Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022.
   This is the reference compiler (`msvc`), and `clang-cl` and `clang` use its libraries.
@@ -105,7 +105,7 @@ A normal build, which includes the tests, still compiles metagen.
    On Windows this runs the launch configuration `msvc: editor (Debug)`: it fetches missing submodules, configures and builds the `msvc` preset, then starts the editor in the debugger.
 
 You do not need a Visual Studio developer prompt.
-The `msvc`, `clang-cl` and `window` tasks run their commands through [`Tools/Toolchains.py`](../Tools/Toolchains.py), directly or through [`Tools/RunEditor.py`](../Tools/RunEditor.py).
+The `msvc`, `clang-cl` and `window` tasks run their commands through [Tools/Toolchains.py](../Tools/Toolchains.py), directly or through [Tools/RunEditor.py](../Tools/RunEditor.py).
 `Toolchains.py` finds Visual Studio with `vswhere` and loads its environment for that one command, so F5 works from a plain VS Code window.
 
 Other useful entries:
@@ -149,7 +149,7 @@ Some names are only build and test presets, not configure presets:
 - `msvc-unity-release`:
   configure `msvc-unity`, then build and test with `msvc-unity-release` (`msvc-unity` itself has a build preset but no test preset).
 
-The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are ordinary configure, build and test presets, driven by [`Tools/Sanitize.py`](../Tools/Sanitize.py).
+The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are ordinary configure, build and test presets, driven by [Tools/Sanitize.py](../Tools/Sanitize.py).
 The Android and OpenHarmony/HarmonyOS presets have configure and build presets but no test preset.
 
 ### When Windows needs the Visual Studio environment
@@ -199,7 +199,7 @@ python -I Tools/Toolchains.py run window -- ctest --preset window
 Build/Window/Bin/Debug/PrismLabEditor.exe
 ```
 
-`window` is the default compiler of [`Tools/Check.py`](../Tools/Check.py) on Windows.
+`window` is the default compiler of [Tools/Check.py](../Tools/Check.py) on Windows.
 Set `MINGW_ROOT` to the folder that holds `bin/gcc.exe` when it is not found.
 ccache is used when `CCACHE` names it or it is on `PATH`.
 
@@ -210,7 +210,7 @@ python -I Tools/Toolchains.py run zig -- cmake --preset zig
 python -I Tools/Toolchains.py run zig -- cmake --build --preset zig
 ```
 
-The `zig` preset ([`Cmake/Toolchain/Zig.cmake`](../Cmake/Toolchain/Zig.cmake)) targets `x86_64-windows-gnu`:
+The `zig` preset ([Cmake/Toolchain/Zig.cmake](../Cmake/Toolchain/Zig.cmake)) targets `x86_64-windows-gnu`:
 a Windows build with zig's clang and no Visual Studio or MinGW install.
 Set `ZIG_ROOT` to the folder with `zig.exe` when it is not on `PATH`.
 It builds the libraries, the tests and the editor.
@@ -230,7 +230,7 @@ Zig's bundled MinGW does not ship it, and every function SDL calls from it also 
 
 ##### Regenerate
 
-From [`Cmake/Toolchain/ZigStubLibs`](../Cmake/Toolchain/ZigStubLibs), this produces the same bytes.
+From [Cmake/Toolchain/ZigStubLibs](../Cmake/Toolchain/ZigStubLibs), this produces the same bytes.
 The six header fields are the archive member header: name, date, user, group, mode, size.
 
 ```
@@ -289,7 +289,7 @@ The script takes the first WSL distribution that has the compiler, `cmake` and `
    python -I Tools/Android.py run --abi x86_64
    ```
 
-[`Tools/Android.py`](../Tools/Android.py) finds the tools through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` (else the newest NDK under the SDK) and `JAVA_HOME`.
+[Tools/Android.py](../Tools/Android.py) finds the tools through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` (else the newest NDK under the SDK) and `JAVA_HOME`.
 Its other commands:
 
 - `build --abi arm64-v8a`: build the APK only.
@@ -334,7 +334,7 @@ python -I Tools/Toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B Bui
 python -I Tools/Toolchains.py run ohos-arm64 -- cmake --build Build/OHOSApps --target PrismLabRender
 ```
 
-[`Tools/OHOS.py`](../Tools/OHOS.py) picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
+[Tools/OHOS.py](../Tools/OHOS.py) picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
 
 ### Running on the x86_64 emulator
 
@@ -346,7 +346,7 @@ One command starts the emulator without a window (or uses a running one), copies
 python -I Tools/OHOS.py run --build <build folder> --shaders <shaders folder of a desktop build>
 ```
 
-The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of [`Tools/OHOS.py`](../Tools/OHOS.py).
+The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of [Tools/OHOS.py](../Tools/OHOS.py).
 The command:
 
 - copies the program, `libc++_shared.so` from the NDK, the compiled shaders and the golden images to the guest;
@@ -366,7 +366,7 @@ python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folde
 - It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor` (`PRISMLAB_DEVECO` names the DevEco Studio folder), and saves the guest's screen beside the package.
 - `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` keeps the emulator's own size.
   The two cannot be combined, and an emulator that is already running keeps its display.
-- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of [`Tools/OHOS.py`](../Tools/OHOS.py)).
+- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of [Tools/OHOS.py](../Tools/OHOS.py)).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
   the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws slowly ([PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmonyharmonyos)).
@@ -386,9 +386,9 @@ python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folde
 | `zig` | `zig c++`, target `x86_64-windows-gnu` | Ninja | Windows | no |
 | `linux-gcc` | GCC | Ninja | Linux, or WSL from Windows | no |
 | `linux-clang` | clang | Ninja | Linux, or WSL from Windows | no |
-| `android-arm64`, `android-x86_64` | Android NDK clang, native targets only ([`Tools/Android.py`](../Tools/Android.py) builds the APK) | Ninja | any | no |
+| `android-arm64`, `android-x86_64` | Android NDK clang, native targets only ([Tools/Android.py](../Tools/Android.py) builds the APK) | Ninja | any | no |
 | `ohos-arm64`, `ohos-x86_64` | OpenHarmony NDK clang, cross builds | Ninja | any | no |
-| `msvc-asan` | MSVC with AddressSanitizer, driven by [`Tools/Sanitize.py`](../Tools/Sanitize.py) | Ninja Multi-Config | Windows | yes |
+| `msvc-asan` | MSVC with AddressSanitizer, driven by [Tools/Sanitize.py](../Tools/Sanitize.py) | Ninja Multi-Config | Windows | yes |
 | `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan, driven by `Tools/Sanitize.py` | Ninja | Linux or WSL | no |
 
 Every preset sets `ENGINE_WARNINGS_AS_ERRORS=ON` and writes `compile_commands.json` for clangd.
@@ -400,7 +400,7 @@ PrismLab does not ship a compiler, the Vulkan SDK or a platform SDK.
 Every program is found in this order:
 
 1. the environment variable named in [Environment variables](#environment-variables) (the Vulkan SDK installer sets `VULKAN_SDK` for you);
-2. your per-user file `CMakeUserPresets.json`, CMake's own untracked file for settings of one machine (it is in [`.gitignore`](../.gitignore));
+2. your per-user file `CMakeUserPresets.json`, CMake's own untracked file for settings of one machine (it is in [.gitignore](../.gitignore));
 3. `PATH`;
 4. for ccache, the folder its installer uses below `%ChocolateyInstall%`; LLVM is looked for in the Visual Studio copy and `%ProgramFiles%\LLVM` before `PATH`.
 
@@ -424,7 +424,7 @@ The values sit in the `environment` of the hidden preset `prismlab-local`:
 
 Shader compilers:
 
-- [`Tools/CompileShaders.py`](../Tools/CompileShaders.py) looks for DXC in this order: `--dxc`, `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
+- [Tools/CompileShaders.py](../Tools/CompileShaders.py) looks for DXC in this order: `--dxc`, `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
 - The editor compiles material shaders at run time and looks for DXC through `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
   For SPIR-V without DXC, or with one built without SPIR-V such as the Windows SDK's, it uses the bundled glslang HLSL compiler after checking its caches.
   DXIL always needs DXC.
@@ -457,7 +457,7 @@ These names belong to the platform SDKs and tools and are shared with other proj
 | `PRISMLAB_HOST_METAGEN` | a host `Metagen` for cross builds | Android and OpenHarmony/HarmonyOS presets | without engine tests a `Tools/Bin/Metagen` that fits the checkout is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
 | `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `Deps.py init` | the network (or the untracked file `Deps.local.tsv`, lines `name<TAB>folder`) |
-| `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony emulator's launcher script (Oniro's `run.sh`) | [`Tools/OHOS.py`](../Tools/OHOS.py) | the command stops and names the variable |
+| `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony emulator's launcher script (Oniro's `run.sh`) | [Tools/OHOS.py](../Tools/OHOS.py) | the command stops and names the variable |
 | `PRISMLAB_QEMU_DIR` | the folder with `qemu-system-x86_64` | `Tools/OHOS.py` | `PATH` |
 | `PRISMLAB_BASH` | the `bash` that runs the launcher | `Tools/OHOS.py` | the `bash` the tool finds |
 | `PRISMLAB_DEVECO` | the DevEco Studio folder (`hvigor`, node, Java) | `Tools/OHOS.py app` | the command stops and names the variable |
@@ -510,7 +510,7 @@ All programs go to `Build/<PresetFolder>/Bin/<config>/` (`Debug` for single-conf
 | `PrismLabCLI` | MaterialX import and export, HLSL output ([RUNNING.md](RUNNING.md)) |
 | `*Tests`, `*Test` | test programs run by CTest ([TESTING.md](TESTING.md)) |
 | `*Bench` | benchmarks ([TESTING.md](TESTING.md)) |
-| `Shaders/` | DXIL and SPIR-V blobs written by [`Tools/CompileShaders.py`](../Tools/CompileShaders.py) next to the programs |
+| `Shaders/` | DXIL and SPIR-V blobs written by [Tools/CompileShaders.py](../Tools/CompileShaders.py) next to the programs |
 
 Windows programs carry an embedded `asInvoker` manifest, so they never ask for administrator rights; the check script verifies it.
 Only the programs of the `zig` preset carry none; there the `manifest` step reads `n/a`.
@@ -518,11 +518,11 @@ Only the programs of the `zig` preset carry none; there the `manifest` step read
 ### Dependencies and engine modules
 
 - The pins of the five submodules are in [Deps.tsv](../Deps.tsv):
-  [`ThirdParty/sdl`](../ThirdParty/sdl), [`ThirdParty/imgui`](../ThirdParty/imgui), [`ThirdParty/doctest`](../ThirdParty/doctest), [`ThirdParty/mimalloc`](../ThirdParty/mimalloc) and [`ThirdParty/glslang`](../ThirdParty/glslang).
+  [ThirdParty/sdl](../ThirdParty/sdl), [ThirdParty/imgui](../ThirdParty/imgui), [ThirdParty/doctest](../ThirdParty/doctest), [ThirdParty/mimalloc](../ThirdParty/mimalloc) and [ThirdParty/glslang](../ThirdParty/glslang).
   SDL is pinned to a commit of SDL main (dedb925) on every platform, because the OpenHarmony/HarmonyOS port is on SDL main.
-- The project's C++ formatter lives in [`Tools/CodeFormat`](../Tools/CodeFormat); it is not a submodule.
-- The engine modules ([`Source/Core`](../Source/Core), [`Source/Platform`](../Source/Platform), [`Source/Profile`](../Source/Profile), [`Source/Jobs`](../Source/Jobs), [`Source/Reflect`](../Source/Reflect), [`Source/Undo`](../Source/Undo), [`Source/Compression`](../Source/Compression), [`Source/Graph`](../Source/Graph), [`Source/UI`](../Source/UI), [`Source/Test`](../Source/Test)) share the [`Source/`](../Source) include root with the application modules and are built by the same presets.
-  They never include an application header; `Tools/CheckSource.py --rule layers` and [`Tools/Layers.toml`](../Tools/Layers.toml) enforce that.
+- The project's C++ formatter lives in [Tools/CodeFormat](../Tools/CodeFormat); it is not a submodule.
+- The engine modules ([Source/Core](../Source/Core), [Source/Platform](../Source/Platform), [Source/Profile](../Source/Profile), [Source/Jobs](../Source/Jobs), [Source/Reflect](../Source/Reflect), [Source/Undo](../Source/Undo), [Source/Compression](../Source/Compression), [Source/Graph](../Source/Graph), [Source/UI](../Source/UI), [Source/Test](../Source/Test)) share the [Source/](../Source) include root with the application modules and are built by the same presets.
+  They never include an application header; `Tools/CheckSource.py --rule layers` and [Tools/Layers.toml](../Tools/Layers.toml) enforce that.
 
 ## 10. Editor setup: VS Code and Zed
 
@@ -531,11 +531,11 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
 
 ### What both editors share
 
-- Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [`.clangd`](../.clangd).
+- Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [.clangd](../.clangd).
   Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build, and fetches the submodules first when they are missing.
-- Every build task calls [`Tools/RunEditor.py`](../Tools/RunEditor.py) or [`Tools/Toolchains.py`](../Tools/Toolchains.py), the same commands as in the sections above.
+- Every build task calls [Tools/RunEditor.py](../Tools/RunEditor.py) or [Tools/Toolchains.py](../Tools/Toolchains.py), the same commands as in the sections above.
   You do not need a Visual Studio developer prompt.
-- The repository style is [`.clang-format`](../.clang-format) followed by [`.codeformat`](../.codeformat); [`Tools/Format.py`](../Tools/Format.py) runs both, the same way [`Tools/Check.py`](../Tools/Check.py) checks them.
+- The repository style is [.clang-format](../.clang-format) followed by [.codeformat](../.codeformat); [Tools/Format.py](../Tools/Format.py) runs both, the same way [Tools/Check.py](../Tools/Check.py) checks them.
   See [TOOLS.md](TOOLS.md) for the formatter itself.
 
 ### VS Code
@@ -549,18 +549,18 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
    If you dismiss or disallow it, nothing breaks, because the first build writes the same file.
    To change the choice later, run **Tasks: Manage Automatic Tasks** from the Command Palette.
 2. Install the recommended extensions.
-   VS Code shows a prompt to install the list in [`.vscode/extensions.json`](../.vscode/extensions.json) the first time the folder opens; it never installs them by itself.
+   VS Code shows a prompt to install the list in [.vscode/extensions.json](../.vscode/extensions.json) the first time the folder opens; it never installs them by itself.
    If you dismissed the prompt, run the task `prismlab: install recommended extensions` (*Terminal > Run Task*), or open the Extensions view and search `@recommended`.
    - **clangd** (`llvm-vs-code-extensions.vscode-clangd`): completion, hover and diagnostics.
    - **C/C++** (`ms-vscode.cpptools`):
      the debuggers (`cppvsdbg` for Visual Studio builds, `cppdbg` with gdb for MinGW builds).
-     Its own IntelliSense is turned off in [`.vscode/settings.json`](../.vscode/settings.json) so it does not fight clangd.
+     Its own IntelliSense is turned off in [.vscode/settings.json](../.vscode/settings.json) so it does not fight clangd.
    - **CMake Tools** (`ms-vscode.cmake-tools`):
      the CMake presets in the status bar.
      Configure on open is off; the tasks configure when they need to.
    - **HLSL Tools** (`TimGJones.hlsltools`): highlighting and navigation in the `.hlsl` shaders.
 3. Install the formatter extension.
-   It is not on the Marketplace: it is built from [`Tools/CodeFormat/VSCode`](../Tools/CodeFormat/VSCode).
+   It is not on the Marketplace: it is built from [Tools/CodeFormat/VSCode](../Tools/CodeFormat/VSCode).
    Run the task `prismlab: build and install the formatter extension` (needs Node.js and npm).
    It runs `npm ci`, packages `Tools/CodeFormat/VSCode/Dist/codeformat-cpp.vsix` and installs it with `code --install-extension`.
    Until it is installed, saving a C++ file does not format it; use the task `prismlab: format active file` instead.
@@ -569,7 +569,7 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
 #### Build, run and debug
 
 - **F5** starts `msvc: editor (Debug)`:
-  it builds the `msvc` preset through [`Tools/RunEditor.py`](../Tools/RunEditor.py) and starts the editor in the Visual Studio debugger.
+  it builds the `msvc` preset through [Tools/RunEditor.py](../Tools/RunEditor.py) and starts the editor in the Visual Studio debugger.
 - The other launch configurations, in the *Run and Debug* list:
   - `msvc: editor (Release)`, `msvc: tests (cppvsdbg)`, `msvc: cli --version (cppvsdbg)`;
   - `clang-cl: editor (Debug)`;
@@ -588,12 +588,12 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
 
 #### The files
 
-- [`.vscode/settings.json`](../.vscode/settings.json):
+- [.vscode/settings.json](../.vscode/settings.json):
   clangd on, C/C++ IntelliSense off, the formatter, tabs, and the folders search and file watching skip.
-- [`.vscode/tasks.json`](../.vscode/tasks.json): the tasks above.
-- [`.vscode/launch.json`](../.vscode/launch.json): the debug configurations above.
-- [`.vscode/extensions.json`](../.vscode/extensions.json): the recommended extensions.
-- [`.vscode/c_cpp_properties.json`](../.vscode/c_cpp_properties.json): language standards for the C/C++ extension's navigation.
+- [.vscode/tasks.json](../.vscode/tasks.json): the tasks above.
+- [.vscode/launch.json](../.vscode/launch.json): the debug configurations above.
+- [.vscode/extensions.json](../.vscode/extensions.json): the recommended extensions.
+- [.vscode/c_cpp_properties.json](../.vscode/c_cpp_properties.json): language standards for the C/C++ extension's navigation.
 
 Put machine-specific values (a gdb path, a different clangd) in your user settings, not in these files.
 
@@ -602,7 +602,7 @@ Put machine-specific values (a gdb path, a different clangd) in your user settin
 #### First open
 
 1. Open the repository folder.
-   Zed reads [`.zed/settings.json`](../.zed/settings.json), [`.zed/tasks.json`](../.zed/tasks.json) and [`.zed/debug.json`](../.zed/debug.json).
+   Zed reads [.zed/settings.json](../.zed/settings.json), [.zed/tasks.json](../.zed/tasks.json) and [.zed/debug.json](../.zed/debug.json).
 2. C and C++ support, with clangd, is built into Zed.
    The settings ask Zed to install the `hlsl` extension (`auto_install_extensions`); if it does not appear, install **HLSL** from the extensions page (`zed: extensions`).
 3. Run the task `prismlab: generate compile_commands.json` (`task: spawn`).
@@ -619,18 +619,18 @@ Put machine-specific values (a gdb path, a different clangd) in your user settin
   - Formatting: `prismlab: format current file`, `prismlab: format all (check)`.
   - Android: `android: doctor`, `android: build (arm64-v8a)`, `android: run headless`.
 - Debugging (`debugger: start`):
-  [`.zed/debug.json`](../.zed/debug.json) has `window: editor (gdb)` and `window: tests (gdb)`, which build the MinGW tree first and debug it with Zed's GDB adapter.
+  [.zed/debug.json](../.zed/debug.json) has `window: editor (gdb)` and `window: tests (gdb)`, which build the MinGW tree first and debug it with Zed's GDB adapter.
   Zed documents no adapter for the Visual Studio debugger, so debug `msvc` and `clang-cl` builds in VS Code or Visual Studio.
 
 #### Formatting in Zed
 
-Saving a C++ file formats it with `Tools/Bin/CodeFormat` in its stdin mode, which runs clang-format first and then codeformat, the pipeline of [`Tools/Format.py`](../Tools/Format.py).
-The program comes from the [tools archive](TOOLS.md#toolsbin-the-built-tools) of a release, or it is built the first time `Tools/Format.py` or [`Tools/Check.py`](../Tools/Check.py) formats or checks files; until then Zed reports that it cannot start the formatter, and the task `prismlab: format current file` does the same job.
+Saving a C++ file formats it with `Tools/Bin/CodeFormat` in its stdin mode, which runs clang-format first and then codeformat, the pipeline of [Tools/Format.py](../Tools/Format.py).
+The program comes from the [tools archive](TOOLS.md#toolsbin-the-built-tools) of a release, or it is built the first time `Tools/Format.py` or [Tools/Check.py](../Tools/Check.py) formats or checks files; until then Zed reports that it cannot start the formatter, and the task `prismlab: format current file` does the same job.
 Run `prismlab: format all (check)` before you commit.
 
 ### Visual Studio
 
-Visual Studio can open the folder as a CMake project (*File > Open > Folder*) and reads [`CMakePresets.json`](../CMakePresets.json).
+Visual Studio can open the folder as a CMake project (*File > Open > Folder*) and reads [CMakePresets.json](../CMakePresets.json).
 The repository keeps no Visual Studio-specific settings; VS Code and Zed are the supported editors.
 
 ### Check your setup
@@ -638,7 +638,7 @@ The repository keeps no Visual Studio-specific settings; VS Code and Zed are the
 For each editor:
 
 - [ ] Open the repository folder; clangd shows it indexing, with no "compile_commands.json not found".
-- [ ] Open [`Source/UI/Theme.cpp`](../Source/UI/Theme.cpp):
+- [ ] Open [Source/UI/Theme.cpp](../Source/UI/Theme.cpp):
       hover shows a type, go to definition on a `core::` name opens its header, a deliberate typo shows a diagnostic.
 - [ ] Run configure, build, test, lint and the format check from the task list; each ends with exit code 0.
 - [ ] Format the current file on a messy copy of a `.cpp` file: it changes the file; on a clean file it changes nothing.

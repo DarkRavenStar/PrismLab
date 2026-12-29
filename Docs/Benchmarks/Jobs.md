@@ -304,7 +304,7 @@ Every variant scales the same way and differs only by a constant cost per job.
 A plain loop on one thread takes 5.95 ms.
 Times are ms per pass, best of 7, on the machine above with MSVC Release, 2026-11-08.
 `gN` is a minimumItemsPerJob of N items.
-No benchmark in [`Source/Jobs/Bench`](../../Source/Jobs/Bench) runs this test; the table was measured once.
+No benchmark in [Source/Jobs/Bench](../../Source/Jobs/Bench) runs this test; the table was measured once.
 
 | Type, threads | g16 | g64 | g256 | g1024 | g4096 | g16384 | g65536 | g262144 |
 |---|---|---|---|---|---|---|---|---|

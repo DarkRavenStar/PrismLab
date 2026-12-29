@@ -1,6 +1,6 @@
 # How metagen works
 
-metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for [`Source/Reflect`](../../Source/Reflect).
+metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for [Source/Reflect](../../Source/Reflect).
 How to use it is in [README.md](README.md); its speed is in [BENCHMARKS.md](BENCHMARKS.md).
 
 Summary:
@@ -110,7 +110,7 @@ The tags are therefore comments or macros that expand to nothing.
   - With Ninja `restat`, touching a header reruns metagen in milliseconds and recompiles only what changed.
   - A depfile is used with supported generators.
   - The inputs go through a response file, written only when the list changes.
-- metagen is built in the same tree with the same compiler, through `add_subdirectory` from [`Source/Reflect`](../../Source/Reflect).
+- metagen is built in the same tree with the same compiler, through `add_subdirectory` from [Source/Reflect](../../Source/Reflect).
   Host builds can build it and run its tests.
 - A cross build to another OS, such as the `android-*` presets, cannot run a target binary.
   It needs a host `METAGEN_EXECUTABLE`, which `Tools/Toolchains.py host-metagen` builds and the cross presets receive.

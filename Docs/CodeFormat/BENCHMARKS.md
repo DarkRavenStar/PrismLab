@@ -6,7 +6,7 @@ How the formatter works and how to use it: [Formatter.md](Formatter.md).
 
 Setup of the measurements:
 
-- Run: `CodeFormatBench ../../Style/Expected <folder with a large C++ code base> --reps=400` from [`Tools/CodeFormat/Formatter`](../../Tools/CodeFormat/Formatter) (source: `Bench/Bench.cpp`).
+- Run: `CodeFormatBench ../../Style/Expected <folder with a large C++ code base> --reps=400` from [Tools/CodeFormat/Formatter](../../Tools/CodeFormat/Formatter) (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
   It holds a large C++ code base that is not part of this repository, and `Tools/Style/Expected/*.cpp`.
 - Machine:

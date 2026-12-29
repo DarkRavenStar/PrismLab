@@ -270,7 +270,7 @@ Edit = one header gains a field, rebuild.
 | **16 (default)** | **63** | **3.3 s** | **0.74 s** |
 | 64 | 16 | 1.9 s | 0.92 s |
 
-- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, [`Source/Reflect/Cmake/Metagen.cmake`](../../Source/Reflect/Cmake/Metagen.cmake)).
+- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, [Source/Reflect/Cmake/Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
 - The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.

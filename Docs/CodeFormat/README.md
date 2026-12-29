@@ -2,7 +2,7 @@
 
 PrismLab's C and C++ is formatted in two steps: clang-format first, then `CodeFormat` (`(` on its own line, trailing commas, optional layout passes).
 Any other project can opt in with one `.codeformat` file.
-The formatter and the extension are in [`Tools/CodeFormat`](../../Tools/CodeFormat).
+The formatter and the extension are in [Tools/CodeFormat](../../Tools/CodeFormat).
 
 Contents:
 
@@ -18,7 +18,7 @@ Contents:
 
 ## Enable it for a project
 
-1. Once per machine, from [`Tools/CodeFormat`](../../Tools/CodeFormat): run `.\CodeFormat.bat build`, then `.\CodeFormat.bat --install-extension`.
+1. Once per machine, from [Tools/CodeFormat](../../Tools/CodeFormat): run `.\CodeFormat.bat build`, then `.\CodeFormat.bat --install-extension`.
    The second command installs `Tools/CodeFormat/VSCode/Dist/codeformat-cpp.vsix`; reload VS Code afterwards.
 2. Make `CodeFormat.exe` findable.
    Put `Tools/Bin` on `PATH`, or set `codeformat.codeformatPath` in the user settings to `Tools/Bin/CodeFormat.exe`.
@@ -44,8 +44,8 @@ If the extension is the default formatter, setting `codeformat.format.enabled` t
 
 ## Runner
 
-Run it from [`Tools/CodeFormat`](../../Tools/CodeFormat) (from elsewhere, give the path to `CodeFormat.bat`).
-`CodeFormat.bat` calls [`Tools/Format.py`](../../Tools/Format.py), the formatter driver used by [`Tools/Check.py`](../../Tools/Check.py); the `build`, `init`, `format`, `check` and `install` subcommands remain available, alongside `--file`, `--staged`, `--all`, `--check` and `--install-extension`.
+Run it from [Tools/CodeFormat](../../Tools/CodeFormat) (from elsewhere, give the path to `CodeFormat.bat`).
+`CodeFormat.bat` calls [Tools/Format.py](../../Tools/Format.py), the formatter driver used by [Tools/Check.py](../../Tools/Check.py); the `build`, `init`, `format`, `check` and `install` subcommands remain available, alongside `--file`, `--staged`, `--all`, `--check` and `--install-extension`.
 
 ```powershell
 .\CodeFormat.bat format src\a.cpp include\
@@ -97,7 +97,7 @@ Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer` an
 
 ## Style options of this repository
 
-The configuration is the [`.clang-format`](../../.clang-format) and [`.codeformat`](../../.codeformat) at the repository root; edit them there.
+The configuration is the [.clang-format](../../.clang-format) and [.codeformat](../../.codeformat) at the repository root; edit them there.
 The root `.clang-format` is the machine-readable half of the code style in [Docs/Style/README.md](../Style/README.md).
 It targets clang-format 19.1.5.
 `CodeFormat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
@@ -122,13 +122,13 @@ The coding standard files use a variant indented with four spaces, described und
 | `AlignOperands: DontAlign`, `BreakBeforeBinaryOperators: None` | a long chain ends each line with the operator and continues one tab in |
 | `Cpp11BracedListStyle: false` | `{ 1, 2, 3 }` |
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
-| `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | six include groups: own header, std, other `<>`, third party `""`, same folder `""`, project `""` ([`Tools/IncludeOrder.py`](../../Tools/IncludeOrder.py) does the angle-to-quote part) |
+| `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | six include groups: own header, std, other `<>`, third party `""`, same folder `""`, project `""` ([Tools/IncludeOrder.py](../../Tools/IncludeOrder.py) does the angle-to-quote part) |
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
 | `IndentCaseLabels: true`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine`, `IndentRequiresClause: true` | layout details of the project style |
 
 ### What codeformat adds
 
-These layouts come from the keys in the root [`.codeformat`](../../.codeformat).
+These layouts come from the keys in the root [.codeformat](../../.codeformat).
 The [formatter documentation](Formatter.md) explains each key.
 
 | Key | Layout |
@@ -169,14 +169,14 @@ python -I Tools/Style/TestGolden.py --update   # regenerate Expected/ after a de
 ### The 4-space layout variant: Tools/Style/Standard
 
 The root [.clang-format](../../.clang-format) is the current layout.
-[`Tools/Style/Standard`](../../Tools/Style/Standard) holds a variant indented with spaces: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
+[Tools/Style/Standard](../../Tools/Style/Standard) holds a variant indented with spaces: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
 [CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) are written in this variant (four spaces, `clang-format off`), but the text of each rule states what the root files and the repository do.
 The rules in short form are in [README.md](../Style/README.md).
 The two configurations differ in many options; some are listed below.
 
 #### clang-format options that differ
 
-| Option | Root file | [`Tools/Style/Standard`](../../Tools/Style/Standard) | Effect |
+| Option | Root file | [Tools/Style/Standard](../../Tools/Style/Standard) | Effect |
 |---|---|---|---|
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | a long condition ends each line with `&&` or `\|\|` (root and the repository) or breaks before them (`Tools/Style/Standard`) |
 | `UseTab` | `ForContinuationAndIndentation` | `Never` | tabs (root) or four spaces |
@@ -229,7 +229,7 @@ CodeFormat --config=Tools/Style/Standard/.codeformat -i <file>   # without --con
 
 | Folder or file | What |
 |---|---|
-| `Formatter/` | The C++ formatter ([documentation](Formatter.md): passes, CLI, how to add a pass), CMake presets and golden tests. It builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and PrismLabLint), added as `../../Common` unless a `tools_common` target exists. |
+| `Formatter/` | The C++ formatter ([documentation](Formatter.md): passes, CLI, how to add a pass), CMake presets and golden tests. It builds against the header-only helpers of [Tools/Common](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and PrismLabLint), added as `../../Common` unless a `tools_common` target exists. |
 | `VSCode/` | The extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring). |
 | `Templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `IncludeGroups.clang-format.snippet`. |
 | `../Format.py`, `CodeFormat.bat` | Shared build / init / format / check / install driver; `--selftest` checks tool results without starting tools. |

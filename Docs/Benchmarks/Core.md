@@ -102,7 +102,7 @@ Other variants in the same loop, in ns per call with SSE2:
 - Holding the matrix columns in registers in the caller took 0.95 to 1.00, level with the plain loop.
 - The same column form over an array of `Vec4` took 1.15 against 2.45 for the plain loop over an array (x2.1).
 
-The variants above were measured once and are not in [`Source/Core/Bench/SIMDMathBench.cpp`](../../Source/Core/Bench/SIMDMathBench.cpp).
+The variants above were measured once and are not in [Source/Core/Bench/SIMDMathBench.cpp](../../Source/Core/Bench/SIMDMathBench.cpp).
 The plain loop wins for one call.
 The compiler overlaps the independent products of neighbouring calls.
 A row-major matrix also cannot be used as columns without a transpose.
