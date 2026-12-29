@@ -15,6 +15,18 @@
 
 #include "Platform/CrashHandler.h"
 
+// AddressSanitizer reports these signals itself and then ends the program with exit code 1.
+// The crashes here are on purpose, and the test looks for the signal and for the report of our own handler.
+// The sanitizer calls this function by its name at start.
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD) && !defined(_WIN32)
+extern "C" const char* __asan_default_options();
+
+extern "C" const char* __asan_default_options()
+{
+	return "handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0";
+}
+#endif
+
 namespace
 {
 	constexpr int EXIT_BAD_ARGUMENTS = 40;
@@ -37,8 +49,8 @@ namespace
 #endif
 	}
 
-	// The null store below is the crash under test. Under UBSan the sanitizer aborts on it before the SIGSEGV the crash handler
-	// must report, so the check for it is switched off for this one function.
+	// The null store and the division below are the crashes under test. UBSan ends the program at them before the signal that the
+	// crash handler must report, so its checks are switched off for these two functions.
 #if defined(__clang__) || defined(__GNUC__)
 #define CRASH_CHILD_NO_UBSAN __attribute__((no_sanitize("undefined")))
 #else
@@ -51,7 +63,7 @@ namespace
 		*target = 1;
 	}
 
-	void CrashWithDivision()
+	CRASH_CHILD_NO_UBSAN void CrashWithDivision()
 	{
 		// a literal 1 here lets GCC compute 1 / x with a comparison, which does not trap
 		volatile int dividend = 7;
