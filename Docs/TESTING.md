@@ -362,12 +362,14 @@ GitHub Actions runs the workflows in [.github/workflows/](../.github/workflows).
 ### Workflows
 
 - [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
+  A push and a pull request use fixed versions: Ubuntu 24.04, CMake 3.25.2 (the oldest that the presets support), Windows Server 2022 and one Android NDK.
+  Every Monday, and by hand with the option `newest`, the Linux and Android jobs run with the newest versions that GitHub offers, which shows early what a new version breaks.
   Its jobs:
   - `linux-gcc`: configure, build and test the `linux-gcc` preset, then [Tools/Lint.py](../Tools/Lint.py), `Tools/Format.py --all --check` and `Tools/CheckRepository.py --rule links`.
   - `linux-asan-ubsan`:
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
-    compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
+    compile only, the native `android-arm64` build with NDK 27.3; no APK and no tests.
   - There is no OpenHarmony/HarmonyOS job.
     OpenHarmony/HarmonyOS is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmonyharmonyos)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmonyharmonyos) lists what was run.
   - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckRepository.py --rule links`.
@@ -444,7 +446,7 @@ It runs Linux jobs only: `windows-msvc` and the Windows job of `release.yml` nee
    ```powershell
    act --list -W .github/workflows/ci.yml          # parses the file; needs no Docker
    act -n -W .github/workflows/ci.yml -j linux-gcc # dry run
-   act -W .github/workflows/ci.yml -j linux-gcc -P ubuntu-latest=catthehacker/ubuntu:act-latest
+   act -W .github/workflows/ci.yml -j linux-gcc -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
    ```
 
 `act` reads the Git repository of the folder it runs in, so run it from the repository root.

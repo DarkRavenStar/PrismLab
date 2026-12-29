@@ -1,16 +1,29 @@
 # .github/workflows/ci.yml
 # CPU / headless CI on GitHub-hosted runners. GPU tests skip themselves (exit code 77) without a GPU;
 # Docs/TESTING.md explains running this file offline with `act` and attaching a self-hosted Windows runner for the GPU tests.
+#
+# A push and a pull request use fixed versions (Ubuntu 24.04, the oldest supported CMake, one Android NDK), so a failure comes from
+# the change. Every Monday, and by hand with `newest`, the Linux and Android jobs use the newest versions GitHub offers instead.
 name: ci
 
 on:
     push:
         branches: [main]
     pull_request:
+    schedule:
+        - cron: "17 5 * * 1"
     workflow_dispatch:
+        inputs:
+            newest:
+                description: Use the newest Ubuntu, CMake and Android NDK
+                type: boolean
+                default: false
+
+env:
+    NEWEST: ${{ github.event_name == 'schedule' || inputs.newest == true }}
 
 concurrency:
-    group: ci-${{ github.workflow }}-${{ github.ref }}
+    group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
     cancel-in-progress: true
 
 permissions:
@@ -18,7 +31,7 @@ permissions:
 
 jobs:
     linux-gcc:
-        runs-on: ubuntu-latest
+        runs-on: ${{ (github.event_name == 'schedule' || inputs.newest == true) && 'ubuntu-latest' || 'ubuntu-24.04' }}
         timeout-minutes: 90
         env:
             SDL_VIDEODRIVER: dummy # headless window tests
@@ -37,6 +50,12 @@ jobs:
                   sudo apt-get install -y cmake ninja-build g++ libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
                       libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev \
                       libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
+            - name: Install the oldest supported CMake
+              # the version Docs/BUILDING.md promises, with the checksum PyPI shows for the Linux x86-64 file
+              if: ${{ env.NEWEST != 'true' }}
+              run: |
+                  echo "cmake==3.25.2 --hash=sha256:f9587645cea5298d5eb20649f58a83cc53c9efa7d57b0716449a39f366a74986" > "$RUNNER_TEMP/cmake.txt"
+                  python -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/cmake.txt"
             - name: Install the pinned clang-format
               # pinned: the format step must give the same output as a local run (19.1.5 is the version the tree is formatted with)
               # with the checksum PyPI shows for the Linux x86-64 file
@@ -58,7 +77,7 @@ jobs:
 
     linux-asan-ubsan:
         # CPU unit tests under AddressSanitizer + UBSan: the preset sets PRISMLAB_SANITIZE="address;undefined" (Cmake/Sanitizers.cmake).
-        runs-on: ubuntu-latest
+        runs-on: ${{ (github.event_name == 'schedule' || inputs.newest == true) && 'ubuntu-latest' || 'ubuntu-24.04' }}
         timeout-minutes: 120
         env:
             SDL_VIDEODRIVER: dummy
@@ -80,6 +99,12 @@ jobs:
                       libxcursor-dev libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev \
                       libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libdrm-dev libgbm-dev \
                       libudev-dev
+            - name: Install the oldest supported CMake
+              # the version Docs/BUILDING.md promises, with the checksum PyPI shows for the Linux x86-64 file
+              if: ${{ env.NEWEST != 'true' }}
+              run: |
+                  echo "cmake==3.25.2 --hash=sha256:f9587645cea5298d5eb20649f58a83cc53c9efa7d57b0716449a39f366a74986" > "$RUNNER_TEMP/cmake.txt"
+                  python -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/cmake.txt"
             - name: Configure (linux-clang-asan-ubsan)
               run: cmake --preset linux-clang-asan-ubsan
             - name: Build
@@ -88,9 +113,9 @@ jobs:
               run: ctest --preset linux-clang-asan-ubsan -E "gpu" --output-on-failure
 
     android-arm64:
-        # Compile only: the native arm64-v8a build with the runner's NDK (ANDROID_NDK_HOME) and a host metagen that
+        # Compile only: the native arm64-v8a build with the NDK in ANDROID_NDK_HOME and a host metagen that
         # Tools/Toolchains.py builds first. No APK and no tests (the preset turns tests off); Tools/Android.py builds the APK.
-        runs-on: ubuntu-latest
+        runs-on: ${{ (github.event_name == 'schedule' || inputs.newest == true) && 'ubuntu-latest' || 'ubuntu-24.04' }}
         timeout-minutes: 90
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -104,6 +129,27 @@ jobs:
               run: |
                   sudo apt-get update
                   sudo apt-get install -y cmake ninja-build g++
+            - name: Install the oldest supported CMake
+              # the version Docs/BUILDING.md promises, with the checksum PyPI shows for the Linux x86-64 file
+              if: ${{ env.NEWEST != 'true' }}
+              run: |
+                  echo "cmake==3.25.2 --hash=sha256:f9587645cea5298d5eb20649f58a83cc53c9efa7d57b0716449a39f366a74986" > "$RUNNER_TEMP/cmake.txt"
+                  python -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/cmake.txt"
+            - name: Choose the Android NDK
+              # GitHub removes old NDKs from its machines; the Android SDK's own tool then downloads this one
+              env:
+                  NDK_VERSION: "27.3.13750724"
+              run: |
+                  if [ "$NEWEST" = "true" ]; then
+                      folder="$ANDROID_NDK_LATEST_HOME"
+                  else
+                      folder="$ANDROID_HOME/ndk/$NDK_VERSION"
+                      if [ ! -d "$folder" ]; then
+                          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+                      fi
+                  fi
+                  test -d "$folder"
+                  echo "ANDROID_NDK_HOME=$folder" >> "$GITHUB_ENV"
             - name: Configure (android-arm64)
               run: python -IB Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64
             - name: Build
@@ -112,6 +158,8 @@ jobs:
     windows-msvc:
         runs-on: windows-2022 # pinned: the presets use the "Visual Studio 17 2022" generator
         timeout-minutes: 120
+        # The newest Windows image has no Visual Studio 2022, so the weekly run leaves this job out.
+        if: ${{ github.event_name != 'schedule' && inputs.newest != true }}
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
