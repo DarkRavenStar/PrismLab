@@ -13,8 +13,8 @@
 //   - GPU particles: with the wave-ops tier, the wave simulate kernel keeps the same live list as the per-particle one.
 //   - Devices limited to one draw per indirect call, and to three, draw the CPU path's picture.
 //   - They draw it with only the buckets that exist.
+//   - They also do so after meshes with simplified levels are added and removed.
 //   - One draw per call is the Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1.
-//   - The same holds after meshes with simplified levels are added and removed.
 //
 // Usage:
 //   PrismLabRenderGPUCullGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--instances N] [--max-draw-indirect N]

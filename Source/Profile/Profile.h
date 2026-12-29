@@ -21,7 +21,7 @@
 //
 // Build options:
 //   - ENGINE_PROFILER=native builds no Tracy. The system tracer and the statistics remain.
-//     It is the default on OpenHarmony/HarmonyOS.
+//     ENGINE_PROFILER=native is the default on OpenHarmony/HarmonyOS.
 //   - ENGINE_PROFILER=off defines PROFILE_DISABLE: every macro compiles to nothing and Tracy is not built.
 
 #pragma once

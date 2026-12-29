@@ -6,7 +6,8 @@
 //   - The glTF importer (GLTFImport.h) produces it.
 //   - The model viewer (ViewerSetModel) uploads it into its own buffers, textures and draw list.
 //   - CreateModelShowcase copies it into the renderer's mesh, material and instance tables.
-//   - Nothing here knows about glTF or the GPU.
+//
+// Nothing here knows about glTF or the GPU.
 
 #pragma once
 

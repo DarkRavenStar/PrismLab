@@ -539,8 +539,8 @@ namespace
 
 	// ------------------------------------------------------------------------------------------------ free pool slots
 	//
-	// Compile gives each transient, in the order of first use, a free slot of its size and format:
-	//   - The lowest-numbered free slot, else the lowest-numbered released slot, else a new one.
+	// Compile gives each transient, in the order of first use, a pool slot:
+	//   - The lowest-numbered free slot of its size and format, else the lowest-numbered released slot, else a new one.
 	//   - First uses only move forward, so a slot that is free stays free until it is taken.
 	//   - The free slots are kept in one min-heap per size and format.
 	//   - The taken ones are in a heap ordered by the compiled pass they are busy until.

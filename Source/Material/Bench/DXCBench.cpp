@@ -4,7 +4,8 @@
 // What is compiled:
 //   - The 200-node material, DXIL and SPIR-V, cold and warm.
 //   - With 1, 2 and 4 compiles at the same time (blocking threads of the job system).
-//   - Results: Docs/Benchmarks/Material.md.
+//
+// Results: Docs/Benchmarks/Material.md.
 //
 // USAGE: PrismLabMaterialDXCBench [--repeat N] [--batch K]
 // N repeats of the warm batch, best taken; K compiles per batch.

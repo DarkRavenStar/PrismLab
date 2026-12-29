@@ -8,7 +8,7 @@
 // Why this file exists:
 //   - Validate and TopologicalOrder in Graph.cpp are single-threaded.
 //     GraphJobs.h only runs a caller's node work level by level.
-//   - It re-implements the read-only passes in this file, reading the same public columns.
+//   - This file re-implements the read-only passes, reading the same public columns.
 //   - So the cost of making them parallel can be measured and compared with the library's own serial functions.
 //
 // validate:

@@ -3,7 +3,7 @@
 #
 # Why not the CTest properties:
 #   - A test that expects a failing exit code cannot use CTest's WILL_FAIL: that passes for any non-zero code, a crash included.
-#   - It also replaces PASS_REGULAR_EXPRESSION, which makes CTest ignore the exit code.
+#   - This script also replaces PASS_REGULAR_EXPRESSION, which makes CTest ignore the exit code.
 #   - With that, a tool that prints the line and then crashes would pass.
 #   - Here both the exit code and, when EXPECTED_OUTPUT is given, a regular expression on the text must match.
 #

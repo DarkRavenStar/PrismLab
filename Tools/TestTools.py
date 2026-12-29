@@ -226,7 +226,7 @@ struct_layout = tool_common.load_tool("StructLayout")
 
 # What clang 19 prints for the records of this source.
 # u8, u32, u64 and f32 are the project's aliases.
-# The source also has a use of each.
+# The source also has a use of each record.
 #
 #   namespace render { struct DrawItem { u64 m_Key; u32 m_InstanceRow; }; struct Gap { char m_A; int m_B; char m_C; };
 #     struct Inner { char m_Flag; int m_Value; }; struct Outer { Inner m_Inner; double m_Scale; u32 m_Count; };

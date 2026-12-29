@@ -83,7 +83,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
   Each task writes only its own image and warning slot, so the result is identical with or without jobs.
 - [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1602) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
-- The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L96), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
+- The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L97), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
   The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewerModel.cpp#L737) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
   [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L509) is the path into the [mesh, material and instance tables](01-DODTablesAndHandles.md): a mesh per primitive and materials with the glTF factors plus image numbers; `UploadShowcaseTextures` (`ModelImages.cpp`) uploads the images and turns the numbers into bindless heap indices, so the stress scene samples the real textures on native Vulkan.
 - The showcase textures have limits:

@@ -427,7 +427,7 @@ namespace
 	//   - MAX is optional in VK_KHR_depth_stencil_resolve (core in 1.2), hence Capabilities::m_SupportsDepthResolveMax.
 	//   - Only SAMPLE_ZERO is required there. Sample 0 may hold a nearer surface than the others, so it is never used here.
 	//
-	// Where the view culls by the frustum alone:
+	// Where, with more samples, the view culls by the frustum alone:
 	//   - On SDL GPU: it can neither sample a multisampled texture nor resolve a depth target (SDL_gpu.c refuses both).
 	//   - On some devices, which lack MAX.
 	//
@@ -1371,7 +1371,7 @@ namespace
 	//   - That memory is lazily allocated (FrameGraphExecutor.h). Only the resolved picture is written to memory.
 	//
 	// With occlusion (AllowsOcclusion):
-	//   - The second phase loads them, so they are stored.
+	//   - The second phase loads both multisampled textures, so they are stored.
 	//   - The first phase also resolves its depth with MAX into a single-sample depth that the Hi-Z build samples.
 	void DeclareForwardAttachments(SceneFrame& frame, render::FrameGraphPassBuilder& builder, bool isFirst)
 	{
@@ -2343,7 +2343,7 @@ namespace render
 	//   1. Choose the culling path.
 	//      It is the DOD CPU path (CullInstances + sort + draw stream) or the GPU-driven tier (GPUCuller.cpp).
 	//   2. Sync the GPU mirror of the tables, uploading only what changed.
-	//      That is geometry/material version numbers and dirty row blocks.
+	//      Changes are found by geometry/material version numbers and dirty row blocks.
 	//
 	//   3. Build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it.
 	//      On the CPU path the Forward pass's prepare job does the cull, sort and stream.

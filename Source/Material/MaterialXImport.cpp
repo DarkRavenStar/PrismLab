@@ -8,7 +8,7 @@
 //   - Create one description node per mapped element.
 //   - Then read inputs, links and values per node.
 //
-// Errors:
+// Unmapped input:
 //   - A node, input, output or value that cannot be mapped is reported (WARNING) and left at its default.
 //   - Inputs no step reads are listed by ReportUnreadInputs.
 

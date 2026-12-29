@@ -14,7 +14,7 @@ A window counts as a "culprit" only when:
 
 The WSLg bridge:
   It is msrdc.exe: a Linux GUI window shown on the Windows desktop.
-  It is not our child, so without that evidence it is unrelated.
+  It is not our child, so unless a descendant wsl.exe was seen it is unrelated.
   The bridge's own "Input Capture Window" never counts.
   toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
 

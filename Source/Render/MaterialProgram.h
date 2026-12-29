@@ -1,5 +1,5 @@
 // Source/Render/MaterialProgram.h
-// Compiled materials on the GPU. A material graph is lowered to IR (Source/Material), the IR becomes HLSL, this file wraps
+// Compiled materials on the GPU.
 //
 // How it works:
 //   - A material graph is lowered to IR (Source/Material) and the IR becomes HLSL.

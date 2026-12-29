@@ -77,7 +77,7 @@
 //   - --ibl-bench [--env studio|sky|file]
 //     Bakes the environment on one thread and on the job system: both times, bytes compared.
 //
-// Device and capture:
+// Detail levels, device and capture:
 //   - --lods N
 //     Simplified levels (meshoptimizer) per primitive of an imported model. The viewer picks one per draw.
 //   - --frame-slots 1|2

@@ -16,7 +16,7 @@
 #   - --panel NAME opens that panel at the start.
 #   - With --instance N it uses its own emulator (port 55555+N) and leaves any other one alone.
 #
-# It also needs:
+# `app` also needs:
 #   PRISMLAB_DEVECO            DevEco Studio's folder (hvigor, node, Java); its first run fetches pnpm from the npm registry
 #   PRISMLAB_OHOS_SIGNER       a Python script run as: <script> sign --hap <unsigned> --bundle <name> --out <signed>
 #

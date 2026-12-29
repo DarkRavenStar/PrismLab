@@ -5,7 +5,7 @@
 //   - Where the build cannot fuse multiply-adds (x86 without FMA, simd::IS_BITWISE_EXACT) the results are equal.
 //   - Elsewhere (NEON, FMA builds) each result is within MAX_ULP_OF_MAGNITUDE * FLT_EPSILON * S.
 //     S is the sum of the absolute values of the terms of its dot product.
-//     It is the bound a single changed rounding of the last addition cannot exceed.
+//     That product is the bound a single changed rounding of the last addition cannot exceed.
 
 #include <cfloat>
 #include <cmath>

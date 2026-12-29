@@ -5,7 +5,8 @@
 # Finding the compiler, in this order:
 #   - The environment variable MINGW_ROOT, the folder that contains bin/gcc.exe.
 #   - Then PATH.
-#   - Tools/Toolchains.py sets these up for Check.py and the VS Code tasks.
+#
+# Tools/Toolchains.py sets these up for Check.py and the VS Code tasks.
 #
 # ccache:
 #   - It is used when found: the environment variable CCACHE, else PATH.

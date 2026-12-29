@@ -24,7 +24,7 @@
 //   - It feeds Dear ImGui the clicks, drags and keys a user would make.
 //
 // Input safety:
-//   - It feeds the editor's own ImGui input queue, never the operating system's.
+//   - The tour's virtual pointer feeds the editor's own ImGui input queue, never the operating system's.
 //
 // USAGE:
 //   editor::TourFile file;

@@ -4,7 +4,7 @@
   python -I Tools/Check.py --fast             while you work: one compiler, plus the format step
   python -I Tools/Check.py                    the default compiler
   python -I Tools/Check.py --compilers all    once before committing
-  python -I Tools/Check.py --everything       all that this machine can test
+  python -I Tools/Check.py --everything       every installed compiler, sanitizers, Android emulator, three benchmarks
 
 Options:
   --compilers a,b
@@ -40,7 +40,7 @@ Options:
 
   --tidy
       Also runs clang-tidy over Source/ with the checks in .clang-tidy.
-      What it finds is a WARN. Never a default.
+      What it finds is a WARN, but a batch of files that clang-tidy crashes on fails. Never a default.
 
   --selftest
       Checks this script's own judgements. Starts nothing.
@@ -48,6 +48,9 @@ Options:
   --function-baseline
       Prints the rows of Tools/FunctionLengthBaseline.tsv for today's sources.
       "Tools/Lint.py --update-baseline" rewrites that file, and only ever shrinks it.
+
+  -v, --verbose
+      Also prints the full output of the steps that pass.
 
   --help
       Lists every option.
@@ -86,6 +89,7 @@ Steps once per run:
       Uses the clang-format that Tools/Toolchains.py finds.
       Fails when the formatter would change a file.
       Fails when it could check nothing: no clang-format, or no compiler for codeformat.
+      With --no-enforce-format that is a SKIP.
       Fails when the formatter crashed on one batch of files, whatever the other batches returned.
 
   lint
@@ -97,7 +101,7 @@ Steps once per run:
       - control flow that is nested too deep
       - acronyms in title case in new names, like UiPanel (Tools/AcronymBaseline.tsv lists the old ones)
       - the patterns under [[regex_rules]]
-      - more .cpp files than allowed with an anonymous namespace inside a named one
+      - more .cpp files with an anonymous namespace inside a named one than allowed (that number only goes down)
       The last one is only noted without a compiler for codeformat.
       The baselines may only shrink. A row that is too generous is a note.
 
@@ -1257,7 +1261,7 @@ def lint_step(skip_missing=False):
         containers in the hot modules, function length, local types, control nesting, acronyms, patterns
       - the count of anonymous namespaces
 
-    Without a compiler for the lint program, or without Git data, those parts are skipped only with skip_missing.
+    Without a compiler for the lint program, or without Git data, the parts that need them are skipped only with skip_missing.
 
     Returns (number of failed parts, output).
     The first line of the output says which parts ran and which were skipped.

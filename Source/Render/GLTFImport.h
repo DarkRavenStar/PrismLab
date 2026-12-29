@@ -48,8 +48,8 @@
 // Tangents:
 //   - A TANGENT attribute (VEC4) is imported as is.
 //   - A primitive with a normal texture on its material and no tangents gets MikkTSpace tangents.
-//   - That is GLTFImportOptions::m_AreTangentsGenerated.
-//   - It splits vertices at seams before the mesh optimisation.
+//   - GLTFImportOptions::m_AreTangentsGenerated switches this on.
+//   - Generating tangents splits vertices at seams before the mesh optimisation.
 //
 // Mesh optimisation (unless GLTFImportOptions::m_IsMeshOptimized is false):
 //   - Every primitive gets its triangles reordered for the GPU vertex cache and its vertices for the vertex fetch.

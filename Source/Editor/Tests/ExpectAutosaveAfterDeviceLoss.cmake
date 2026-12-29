@@ -1,7 +1,7 @@
 # Source/Editor/Tests/ExpectAutosaveAfterDeviceLoss.cmake
 # A lost Vulkan device that cannot be made again ends the editor without a question.
 #
-# Why:
+# What must be safe:
 #   - The recovery itself may take the process down.
 #   - Unsaved work must be in an autosave file by then.
 #

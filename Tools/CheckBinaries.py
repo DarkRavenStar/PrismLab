@@ -136,7 +136,7 @@ def run_paths(arguments):
 #
 # Who calls it:
 #   - Tools/Android.py runs it on the APK it has built.
-#   - It prints a warning, not an error, when it finds a problem.
+#   - Android.py prints a warning, not an error, when a problem is found.
 #
 # Exit codes:
 #   - 0 = all aligned.

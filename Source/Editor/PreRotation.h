@@ -7,12 +7,12 @@
 //   - On the other landscape side it is 270.
 //
 // How it works:
-//   - The swapchain keeps the native size (1080x2340) and its preTransform says the content is already turned.
+//   - In landscape the swapchain keeps the native size (1080x2340); its preTransform says the content is already turned.
 //   - The display then shows it without a composition pass of its own.
 //   - The editor lays its UI out at the size the window has (2340x1080).
 //
 // What gets turned:
-//   - Its vertex shaders turn every position into the swapchain image.
+//   - The editor's vertex shaders turn every position into the swapchain image.
 //   - The scissor rectangles are turned on the CPU (VulkanPreRotation.h), so no extra pass or picture is needed.
 //   - Desktop surfaces report no rotation and draw unchanged.
 //

@@ -462,8 +462,9 @@ def run_test_trailer(arguments):
 #
 # What is reported:
 #   - A cap that is higher than before.
-#   - Each cap is read from this tree's Tools/LintRules.toml and from the same file at the base revision.
 #   - A regex rule that existed at the base and is gone or has `enabled = false`.
+#
+# Each cap is read from this tree's Tools/LintRules.toml and from the same file at the base revision.
 #
 # Allowed:
 #   - A new rule or a new hot_containers entry may start at any value: it is reviewed once.

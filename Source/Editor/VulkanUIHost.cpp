@@ -230,9 +230,9 @@ namespace
 	//   - A fence signal covers the earlier submissions of the same queue.
 	//   - RenderVulkanUIFrame waits for the slot's fence before it reuses the slot.
 	//   - The slot is reused after at most VULKAN_UI_FRAMES_IN_FLIGHT submits.
+	//     The slot only advances after a submit, in PresentVulkanUIFrame.
 	//
 	// Result:
-	//   - The slot only advances after a submit, in PresentVulkanUIFrame.
 	//   - So once m_SubmitCount has grown by more than VULKAN_UI_FRAMES_IN_FLIGHT since the retire, the set is unused.
 	//   - By then submit number (retire count + 1) has finished.
 	//   - Until then the set is kept.

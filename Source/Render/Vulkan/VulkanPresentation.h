@@ -64,7 +64,7 @@ namespace render
 	//
 	// EVERY_EXTERNAL_FRAME_FINISHED as `n`:
 	//   - It means the device was waited idle with no pass being recorded.
-	//   - The ones destroyed since the last pass then go too, because the next pass records its draw data afterwards.
+	//   - Textures, buffers and views destroyed since the last pass go too: the next pass records its draw data afterwards.
 	//
 	// SDL GPU:
 	//   - Both functions are no-ops there.

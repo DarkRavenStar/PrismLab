@@ -26,7 +26,7 @@
 //   - With the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a folder:
 //     the three pictures of the shared run are saved there as .bmp.
 //   - Exit code 0 passed, 1 failed, 77 skipped.
-//     Skipped means no video or GPU device, no compiled shaders or no DXC. A test is marked skipped.
+//     Skipped means no video or GPU device, no compiled shaders or no DXC, or a test marked skipped.
 
 #include <atomic>
 #include <cstdio>

@@ -14,7 +14,7 @@
 //   - It replaces the numbers by bindless heap indices.
 //
 // Limits:
-//   - Both need the native Vulkan bindless tier.
+//   - The textures need the native Vulkan bindless tier.
 //   - Without it the upload fails and the showcase is not drawn (there is no stand-in colour).
 
 #pragma once

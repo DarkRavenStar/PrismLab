@@ -5,7 +5,8 @@
 // Input:
 //   - The functions take a drag in pixels. Right and down are positive, and what is under the pointer follows it.
 //   - Or they take wheel notches. Positive = away from the user, which zooms in.
-//   - No window, GPU or UI library.
+//
+// No window, GPU or UI library.
 //
 // USE:
 //   render::PreviewCamera camera; // the resting view

@@ -10,7 +10,7 @@
 
 Options:
   --staged
-      Re-stage the files afterwards.
+      Re-stage the files yourself afterwards.
 
   --check
       Lists the files that need formatting, and exits 1 if there are any.

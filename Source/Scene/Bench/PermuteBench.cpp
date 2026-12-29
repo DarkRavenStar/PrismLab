@@ -28,7 +28,7 @@
 //
 // Timed region:
 //   - The scratch is allocated once outside it.
-//   - It holds that zero-fill (on the calling thread, also in the chunked variant) and the permutation, nothing else.
+//   - The timed region holds that zero-fill (on the calling thread, also in the chunked variant) and the permutation only.
 //   - The swap of the real flush is O(1) and left out so the input stays the same for every run.
 //
 // Element sizes:

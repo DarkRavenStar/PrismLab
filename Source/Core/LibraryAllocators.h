@@ -19,8 +19,8 @@
 //   - stb_truetype takes the adaptor in stbtt_fontinfo::userdata (STBTT_malloc(size, user) -> CallbackMalloc(user, size)).
 //   - stb_image has only compile-time macros, so Source/Render/ImageDecode.cpp points a thread-local at the adaptor around
 //     each decode.
-//   - libktx, basis_universal, astcenc and SDL's global SDL_SetMemoryFunctions have no runtime allocation callbacks.
-//     They cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
+//   - libktx, basis_universal, astcenc (no runtime allocation callbacks) and SDL (only the global SDL_SetMemoryFunctions)
+//     cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
 
 #pragma once
 

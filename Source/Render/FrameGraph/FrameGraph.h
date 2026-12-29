@@ -338,7 +338,7 @@ namespace render
 	// Hazards:
 	//   - Read after write: the later pass reads what the earlier one wrote.
 	//   - Write after read: the later pass overwrites what the earlier one reads.
-	//   - Write after write: the later pass overwrites what it wrote.
+	//   - Write after write: the later pass overwrites what the earlier one wrote.
 	//
 	// Barriers:
 	//   - SDL GPU inserts the native transitions itself.
@@ -909,9 +909,10 @@ namespace render
 	//   - A UI can tell whether the view it holds is current without building another.
 	//   - It reads the graph's rows in place and allocates nothing.
 	//
-	// Left out of the view and of the number:
-	//   - External handles, callbacks and the planned transitions.
-	//   - m_CompileOperationCount. It measures compile, not the plan, because it differs with what the pool held before.
+	// Not in the number:
+	//   - External handles, callbacks and the planned transitions. They are not in the view either.
+	//   - m_CompileOperationCount, which measures compile and not the plan.
+	//     It differs with what the pool held before.
 	//
 	// Any other field added to the view is added here.
 	u64 HashFrameGraphPlan(const FrameGraph& graph);

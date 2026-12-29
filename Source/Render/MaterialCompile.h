@@ -9,7 +9,8 @@
 //   - Polls them without copying anything until there is news, then hands out the compiled blobs.
 //   - Remembers a build that failed so it is not repeated every frame.
 //   - Keeps the parameter block of the shaders in use apart from the block of the newest submit.
-//   - The caller creates the GPU objects.
+//
+// The caller creates the GPU objects.
 //
 // USAGE:
 //   render::MaterialCompile compile;

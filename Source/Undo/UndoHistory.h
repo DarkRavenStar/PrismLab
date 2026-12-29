@@ -368,7 +368,7 @@ namespace undo
 	//   - Redo then follows the branch it followed before the step was made.
 	//
 	// Domains with their own m_Apply:
-	//   - This is for a domain that takes old bytes that say what REVERT leaves and new bytes that say what APPLY leaves.
+	//   - For such a domain this relies on old bytes that say what REVERT leaves and new bytes that say what APPLY leaves.
 	//   - A change of such a domain without any byte keeps the step.
 	//
 	// Returns true when the step was dropped; otherwise, also while a step is open, nothing changes.
@@ -382,7 +382,7 @@ namespace undo
 	//   - Byte patches (as many old bytes as new ones) may cover another range in each edit.
 	//   - One inside an earlier patch of the target is written into it.
 	//   - One that reaches outside is appended as a patch covering both.
-	//     It stays as it was recorded when the two name different fields.
+	//     When the two name different fields, the new patch is appended as it was recorded instead.
 	//
 	// Order:
 	//   - A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of one row of the same domain and op keep their order.

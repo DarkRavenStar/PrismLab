@@ -51,7 +51,7 @@ flowchart TD
 ## 1. Import: glTF file to ModelAsset
 
 **In:** a `.gltf` or `.glb` file, or its bytes.
-**Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L96) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L82) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
+**Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L97) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L82) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
 **Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2662) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2554).
 The longer story of this stage is in [Learn/06-AssetImport.md](Learn/06-AssetImport.md).
 
@@ -77,11 +77,11 @@ Inside `ImportParsed`:
 - When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L2415) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L2420) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
-A [`ModelAsset`](../Source/Render/ModelAsset.h#L96) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
+A [`ModelAsset`](../Source/Render/ModelAsset.h#L97) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
 Records refer to each other by index, not by pointer.
 A [`Vertex`](../Source/Render/Mesh.h#L15) is 36 bytes: position, normal, uv and a packed tangent.
-A [`ModelPrimitive`](../Source/Render/ModelAsset.h#L57) keeps the second uv set, the tangents and the simplified index ranges in separate arrays beside the vertices.
-A [`ModelInstance`](../Source/Render/ModelAsset.h#L83) is one draw of one primitive at one world transform.
+A [`ModelPrimitive`](../Source/Render/ModelAsset.h#L58) keeps the second uv set, the tangents and the simplified index ranges in separate arrays beside the vertices.
+A [`ModelInstance`](../Source/Render/ModelAsset.h#L84) is one draw of one primitive at one world transform.
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L103), and the model is the same for any worker count.

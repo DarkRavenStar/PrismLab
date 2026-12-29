@@ -3,8 +3,8 @@
 //
 // How it works:
 //   - Tests/LifecycleWatchTests.cpp starts it (Windows only).
-//   - It makes that console send what a terminal sends the programs started from it.
-//   - It ends with EXIT_SAVED from the watch's save.
+//   - This program makes its console send what a terminal sends the programs started from it.
+//   - This program ends with EXIT_SAVED from the watch's save.
 //   - A program that Windows ends without a save has the exit code Windows gives it.
 //
 // Usage:

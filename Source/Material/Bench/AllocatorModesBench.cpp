@@ -14,7 +14,7 @@
 // Per row:
 //   - Median and best time over --repeat runs.
 //   - operator new calls per run, allocator calls per run and peak bytes.
-//   - These counts come from a core::AllocationTracker in a separate counting run, so the timed runs carry no tracking cost.
+//   - Allocator calls and peak bytes come from a core::AllocationTracker in a separate counting run; timed runs track nothing.
 //
 // USAGE: PrismLabMaterialAllocatorBench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 

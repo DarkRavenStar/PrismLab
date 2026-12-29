@@ -16,8 +16,9 @@
 //   - A window that fills its screen (a phone, a tablet) cannot be made larger.
 //   - There the display's scale is lowered until the screen holds MIN_SCREEN_SHORT_SIDE (FitUIScaleToScreen).
 //
+// Host-free: no SDL, no ImGui.
+//
 // Who calls it:
-//   - Host-free: no SDL, no ImGui.
 //   - The host (EditorHostWindow.cpp) asks SDL for the two numbers and applies the result with ui::ApplyScaledStyle.
 //     That function is in UI/Theme.h.
 //   - Tests: Source/Editor/Tests/UIScaleTests.cpp.

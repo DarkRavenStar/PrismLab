@@ -13,7 +13,7 @@
 //   - Intrusive lists of slot indices: no per-node vectors, no allocation on link changes.
 //   - Retire / revive / release (HandlePoolLifecycle.h): undo restores the SAME handle.
 //     This works because a removed row keeps its slot until no change in the history can bring it back.
-//     That is after ClearHistory or a cancelled group.
+//     That happens, for example, at ClearHistory or a cancelled group.
 //
 //   - Undo stores deltas (records in the undo tree, Source/Undo), not snapshots.
 //     So memory grows with the edit, not with the graph.

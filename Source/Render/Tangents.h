@@ -4,7 +4,8 @@
 // Why MikkTSpace:
 //   - It is the tangent basis glTF requires normal maps to be authored against.
 //   - The specification says to use MikkTSpace when a file has no tangents.
-//   - Host-free, tested on every compiler.
+//
+// Host-free, tested on every compiler.
 //
 // Data, one of the engine rules it fits:
 //   - Tangents are one more per-vertex array of the primitive, next to the second UV array.

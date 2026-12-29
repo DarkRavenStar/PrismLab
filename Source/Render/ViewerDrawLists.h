@@ -155,7 +155,7 @@ namespace render
 	// Sorting:
 	//   - By the distance from `eye` to the centre of each instance's bounding sphere, equal distances in model order.
 	//   - Opaque and alpha-masked draws go front to back (the depth test then rejects hidden pixels early).
-	//   - All single-sided ones go before the double-sided ones.
+	//     Among them, all single-sided ones go before the double-sided ones.
 	//   - Alpha-blended draws go back to front (nearest last, so it blends over the farther ones).
 	//   - Transmissive draws go back to front too, in m_TransmissionDraws instead of the blended or opaque list.
 	//

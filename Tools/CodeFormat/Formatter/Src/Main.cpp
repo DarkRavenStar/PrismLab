@@ -1603,7 +1603,7 @@ namespace
 	//   - When KeepAuthorBreaks is on, `KeepAuthorBreaks 1` follows.
 	//
 	// Older servers:
-	//   - An editor sends the fifth number only after seeing that line.
+	//   - An editor sends the fifth number only after seeing the `KeepAuthorBreaks 1` line.
 	//   - So a server older than P, which answers P with E, never receives a request it would misread.
 	//
 	// Document requests:

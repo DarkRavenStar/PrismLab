@@ -51,11 +51,11 @@
 //   - More particles than one dispatch can simulate are refused.
 //   - Skipped when the shader blobs are not built: without them every creation fails.
 //
-// Refused work, all of which moves no image:
+// Refused work:
 //   - A pipeline with a destroyed fragment shader.
 //   - A pass with too many colour attachments.
-//   - Native Vulkan: a render pass with a destroyed attachment.
-//   - Native Vulkan: a compute pass with a destroyed read-write texture.
+//   - Native Vulkan: a render pass with a destroyed attachment, which moves no image.
+//   - Native Vulkan: a compute pass with a destroyed read-write texture, which moves no image.
 //
 // Ordered failures (native Vulkan, VulkanDevice::m_Faults):
 //   - A readback allocation, a graphics submit and an async-compute submit that fail make EndFrame return false.

@@ -396,7 +396,7 @@ float3 SampleSceneColor(float2 uv, float lod)
 // Alpha test:
 //   - Only the entries with `isMasked` contain the alpha test.
 //   - A shader with a discard cannot use early depth testing on tile GPUs (Mali).
-//   - So the opaque and blended draws get PSModel, which has none. The device has no specialisation constants.
+//   - So the opaque and blended draws get PSModel, which has no discard. The device has no specialisation constants.
 float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, bool isMasked)
 {
 	// base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values

@@ -76,11 +76,11 @@ namespace jobs
 	};
 
 	// One deque per thread.
+	// alignas keeps two queues off one cache line, otherwise a thief spinning on one lock slows another thread's push.
 	//
 	// Ends:
 	//   - The owner pushes and pops at the BACK (LIFO: the job it just created is probably still hot in cache).
 	//   - Thieves take from the FRONT (FIFO: the oldest job is usually the biggest, e.g. a system that will fan out).
-	//   - alignas keeps two queues off one cache line, otherwise a thief spinning on one lock slows another thread's push.
 	//
 	// Layouts: two in one row, one used per queue (IsLockedQueue in JobSystemParts.h decides).
 	//

@@ -5,7 +5,8 @@
 //
 // Reading and writing:
 //   - It is read by libktx (ThirdParty/libktx, Khronos, Apache-2.0) and written by TextureKTX2Writer.cpp.
-//   - The vendored part of libktx is the reader only (it still makes the format descriptor and the key/value block).
+//   - We write with our own code, because the vendored part of libktx is the reader only.
+//     It still makes the format descriptor and the key/value block.
 //
 // Contents:
 //   - The VkFormat is the GPU format: BC7 / BC5 / BC4 / ASTC 4x4 unorm or sRGB blocks, or R8G8B8A8 for the fallback.

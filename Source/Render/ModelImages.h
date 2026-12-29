@@ -33,7 +33,7 @@ namespace render
 	//   - Returns false, and changes nothing, when the device has no bindless tier or an upload fails.
 	//   - The caller then does not draw the showcase.
 	//
-	// Who calls it: it opens and submits a frame of its own for the copies, so call it outside a frame.
+	// Frames: it opens and submits a frame of its own for the copies, so call it outside a frame.
 	bool UploadShowcaseTextures
 	(
 		Device& device,

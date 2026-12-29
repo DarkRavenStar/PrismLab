@@ -894,9 +894,9 @@ namespace jobs
 
 	// Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
 	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, with WAIT_ON_ADDRESS,
-	//
-	// the cleared m_IsWakePending). Sleep is timeout-bounded only on the condition-variable path or with a wake backstop;
-	// the default futex path relies on the handshake alone.
+	// the cleared m_IsWakePending).
+	// Sleep is timeout-bounded only on the condition-variable path or with a wake backstop.
+	// The default futex path relies on the handshake alone.
 	void WakeAfterPush(jobs::JobSystem& system)
 	{
 		std::atomic_thread_fence(std::memory_order_seq_cst);

@@ -22,7 +22,7 @@
 //   - Project the eight corners of the axis-aligned box around the sphere (so the box is conservative).
 //   - Take the pixel rectangle they span and their smallest depth.
 //   - The sphere is hidden when that depth lies behind the farthest depth stored for every pixel of the rectangle.
-//   - A small bias is added to that comparison.
+//   - A small bias is added to that farthest depth.
 //   - Anything the projection cannot bound (a corner at or behind the camera plane) counts as visible.
 
 #pragma once

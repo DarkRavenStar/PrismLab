@@ -605,15 +605,15 @@ def run_integration(arguments):
 #   - At any indentation: inside a namespace or another type.
 #   - With or without alignas(...) or [[attributes]] before the name, final, or a base list after it.
 #
-# Not reported or skipped:
+# Special cases:
 #   - A forward declaration is not a definition and is not reported.
 #   - In a tree without git every header on disk is scanned.
 #   - A listed file that is not on disk (deleted, or outside a sparse checkout) is skipped.
 #
-# Such a struct must have one of these:
+# Such a struct needs one of these two:
 #   - META_STRUCT(...) or a //[[meta::struct]] comment on the line above.
-#   - So the inspector, the JSON files, the command line and the profile plots can read it.
-#   - Or be listed in Tools/ReflectedTypesAllow.toml as "path:Name".
+#     With it the inspector, the JSON files, the command line and the profile plots can read the struct.
+#   - A "path:Name" row in Tools/ReflectedTypesAllow.toml.
 #
 # Headers with a tag:
 #   - A tag is META_STRUCT, META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment.
