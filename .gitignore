@@ -23,3 +23,31 @@ node_modules/
 
 # user archives of Tools/PackageRelease.py
 /Dist/
+
+# Python environments and tool caches
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# JetBrains editors (CLion, PyCharm)
+.idea/
+cmake-build-*/
+
+# output of a build that ran outside Build/
+CMakeCache.txt
+CMakeFiles/
+*.obj
+*.pdb
+*.ilk
+*.spv
+*.dxil
+.gradle/
+local.properties
+
+# passwords and signing keys
+.env
+*.keystore
+*.jks
