@@ -19,6 +19,9 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No code here uses C++ modules. SDL's build file lets newer CMake versions scan for them, and CMake 4.5 then compiles the
+# build machine's own standard library modules for Android, which fails.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Bin/$<CONFIG>")
 
 option(PRISMLAB_BUILD_APPS "Build Source/Editor and Source/CLI" ON)
