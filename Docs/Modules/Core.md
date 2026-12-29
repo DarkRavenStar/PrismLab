@@ -494,7 +494,7 @@ The two differ only for a sphere within rounding of a plane.
 | AVX2 | `__AVX2__` (`-mavx2`, `/arch:AVX2`) | x86-64 PCs; `CullSpheres` also runs 8 spheres per step (needs `__AVX__`) |
 | SSE4.1 | `__SSE4_1__` or `__AVX__` | x86-64; adds the blend instruction for `Select` |
 | SSE2 | any x86-64 target (the baseline) | every 64-bit Windows build without extra flags |
-| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. Tried in the editor on one Android phone only. Apple silicon and Windows on ARM have no preset |
+| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and OpenHarmony/HarmonyOS builds. Tried in the editor on one Android phone only. Apple silicon and Windows on ARM have no preset |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
 `TransformVec4s` does many vectors with one matrix and is the SIMD path.

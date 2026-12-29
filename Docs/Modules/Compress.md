@@ -114,7 +114,7 @@ The shader cache passes default options (no `m_Jobs`), so it compresses and deco
 For a large asset, pass `m_Jobs`.
 
 This module is plain byte compression.
-It does not compress textures for the GPU: BC7, BC5 and BC4 on desktop and ASTC 4x4 on Android and HarmonyOS are chosen and encoded in [Source/Render/TextureCompression.h](../../Source/Render/TextureCompression.h), and that code does not call this module.
+It does not compress textures for the GPU: BC7, BC5 and BC4 on desktop and ASTC 4x4 on Android and OpenHarmony/HarmonyOS are chosen and encoded in [Source/Render/TextureCompression.h](../../Source/Render/TextureCompression.h), and that code does not call this module.
 zstd is also linked for the KTX2 reader of libktx, which calls it directly and not through this module ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 ## zstd copy

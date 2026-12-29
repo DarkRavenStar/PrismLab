@@ -76,7 +76,7 @@ The same by hand:
    python -IB Tools/RunEditor.py --run
    ```
 
-   Every other route (plain CMake, each preset, Android, OpenHarmony, clang, MinGW, zig) is in [Docs/BUILDING.md](Docs/BUILDING.md).
+   Every other route (plain CMake, each preset, Android, OpenHarmony/HarmonyOS, clang, MinGW, zig) is in [Docs/BUILDING.md](Docs/BUILDING.md).
 4. Check the build.
    This builds every target with one installed compiler, runs the tests and lists what it could not test on your machine:
 
@@ -211,13 +211,13 @@ Presets in `CMakePresets.json`:
 - Desktop: `window`, `msvc`, `msvc-unity`, `clang-cl`, `clang`, `zig`, `linux-gcc`, `linux-clang`.
 - Sanitizers: `msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`.
 - Mobile: `android-arm64`, `android-x86_64`, `ohos-arm64`, `ohos-x86_64`.
-- OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
+- OpenHarmony/HarmonyOS: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
 
 Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
 - Android: the editor runs on emulators.
   It also runs on a Pixel 6 Pro, where touch is tested only with simulated input.
-- OpenHarmony:
+- OpenHarmony/HarmonyOS:
   `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.
 

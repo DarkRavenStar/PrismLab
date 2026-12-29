@@ -190,8 +190,8 @@ Spheres exactly on a frustum plane are decided by float rounding, since the GPU 
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
 - Mobile:
   measured on a Pixel 6 Pro (ARM Mali GPU, Android 16), textured SciFiHelmet, 10,000 instances: GPU culling 0.14 ms CPU and 41.0 ms GPU per frame, CPU culling 1.23 ms and 41.1 ms.
-  There are no figures for other phones, OpenHarmony or iOS.
-  The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
+  There are no figures for other phones, OpenHarmony/HarmonyOS or iOS.
+  The probe recommends the GPU path on Android, OpenHarmony/HarmonyOS and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
 ### What SDL GPU cannot express (needs a native Vulkan backend)

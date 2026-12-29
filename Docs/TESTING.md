@@ -144,7 +144,7 @@ The report ends with one of these lines:
 No command tests these:
 
 - A phone: [Android on a device](BUILDING.md#7-android).
-- OpenHarmony programs: they are built, not run.
+- OpenHarmony/HarmonyOS programs: they are built, not run.
 - What a person has to look at or try by hand: [MANUAL_TESTING.md](MANUAL_TESTING.md).
 
 ## Reading the result table
@@ -293,7 +293,7 @@ A GPU test exits with 77 when it cannot run:
 no such device, or no compiled shaders (no DXC at build time).
 CTest reports that as skipped, and the check table as `PASS+<n>SKIP`.
 With `--require gpu` (the default of `--compilers all`) a skipped GPU test on a Windows preset fails the run, so a broken GPU path cannot hide behind a skip.
-WSL may skip GPU tests; the Android and OpenHarmony presets build with tests off and run none.
+WSL may skip GPU tests; the Android and OpenHarmony/HarmonyOS presets build with tests off and run none.
 
 To see validation messages, set `PRISMLAB_VULKAN_VALIDATION=1`; `prismlab_render_device_limits_vulkan_validation` runs with it and fails on any message.
 
@@ -368,8 +368,8 @@ GitHub Actions runs the workflows in [`.github/workflows/`](../.github/workflows
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
     compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
-  - There is no OpenHarmony job.
-    OpenHarmony is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmony)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony) lists what was run.
+  - There is no OpenHarmony/HarmonyOS job.
+    OpenHarmony/HarmonyOS is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmonyharmonyos)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmonyharmonyos) lists what was run.
   - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckRepository.py --rule links`.
   - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
@@ -378,7 +378,7 @@ GitHub Actions runs the workflows in [`.github/workflows/`](../.github/workflows
   - Every run keeps the archives, the VS Code extension file (`.vsix`) and the checksum files as workflow artifacts.
     A run for a tag also makes a draft GitHub Release with them (`draft-release` job); when the tag has a release already, its files stay as they are.
 
-To cut a release, set its number in the `project()` line of the root [`CMakeLists.txt`](../CMakeLists.txt) (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony apps take it from there.
+To cut a release, set its number in the `project()` line of the root [`CMakeLists.txt`](../CMakeLists.txt) (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony/HarmonyOS apps take it from there.
 Then tag the commit with the same number and push the tag:
 
 ```powershell

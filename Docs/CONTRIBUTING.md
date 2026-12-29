@@ -33,7 +33,7 @@ Use it in two steps:
 
 The exit code is the number of failed steps.
 `--compilers all` runs every preset of [`Tools/Toolchains.py`](../Tools/Toolchains.py) except `zig`, which you run by name (`--compilers zig`).
-The Android and OpenHarmony presets only build, because their tests are off, and the sanitizer presets run through [`Tools/Sanitize.py`](../Tools/Sanitize.py).
+The Android and OpenHarmony/HarmonyOS presets only build, because their tests are off, and the sanitizer presets run through [`Tools/Sanitize.py`](../Tools/Sanitize.py).
 A preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it, or pass `--skip-missing` to skip whatever is missing.
 `--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
 [TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.

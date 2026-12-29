@@ -206,7 +206,7 @@ Build/MSVC/Bin/Release/PrismLabEditor.exe --scene pbr --reset-layout --renderer 
 The flags are generated from the reflected struct `editor::AppOptions` ([Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
 Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`); the aliases are listed in [Source/Editor/EditorArguments.cpp](../Source/Editor/EditorArguments.cpp).
 An unknown flag is an error.
-The OpenHarmony app also reads extra arguments from an `arguments.txt` in its raw files, one per line; no other build reads one.
+The OpenHarmony/HarmonyOS app also reads extra arguments from an `arguments.txt` in its raw files, one per line; no other build reads one.
 `--size` and `--fullscreen` cannot be combined.
 `--selftest-frames` needs `--selftest` and no other scripted mode.
 `--tour-frames` needs `--tour` and no other scripted mode or `--tour-steps`.
@@ -255,7 +255,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 - `auto` (the default): the device's GPU culling probe decides, as in `PrismLabRender --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
-  On Android and OpenHarmony the GPU culls at any size, based on measurements from one phone, a Pixel 6 Pro (Mali), at 10,000 instances.
+  On Android and OpenHarmony/HarmonyOS the GPU culls at any size, based on measurements from one phone, a Pixel 6 Pro (Mali), at 10,000 instances.
   Other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 

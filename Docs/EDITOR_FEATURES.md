@@ -159,5 +159,5 @@ These work too, but are not in the `F1` list.
 - **Panels**
   - Drag the tab of a panel to move it, split the window or stack it with another panel. The layout is kept in `imgui.ini`; **View > Reset panel layout** restores the default.
   - `Tab`, the arrow keys, `Enter` and `Space` move through the controls of a panel, except in the graph.
-- **Android and HarmonyOS**
+- **Android and OpenHarmony/HarmonyOS**
   - The back key closes the top popup, then an open search, palette or Preferences window, and then asks to quit.

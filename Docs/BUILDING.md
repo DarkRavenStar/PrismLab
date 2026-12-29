@@ -1,6 +1,6 @@
 # Building PrismLab
 
-PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmony.
+PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmony/HarmonyOS.
 The short way is one script: get the source ([section 2](#2-get-the-source), or **Code > Download ZIP** on the GitHub page), then double-click [`Setup.bat`](../Setup.bat) on Windows, or run [`./Setup.sh`](../Setup.sh) on Ubuntu 24.04.
 It shows which programs are missing, asks before it installs them (with `winget` or `apt-get`), then builds the editor and starts it.
 `Setup.bat --check` or `./Setup.sh --check` only looks.
@@ -19,7 +19,7 @@ The check script, which builds and tests several presets in one run, is in [TEST
 - [5. Windows](#5-windows)
 - [6. Linux](#6-linux)
 - [7. Android](#7-android)
-- [8. OpenHarmony](#8-openharmony)
+- [8. OpenHarmony/HarmonyOS](#8-openharmonyharmonyos)
 - [9. Reference](#9-reference)
 - [10. Editor setup: VS Code and Zed](#10-editor-setup-vs-code-and-zed)
 
@@ -66,7 +66,7 @@ Optional:
 - ruff (`python -m pip install ruff`), for the Python checks: the task `prismlab: ruff (check and format --check)` and `Tools/Check.py`.
 - WSL with a Linux distribution that has `g++` or `clang++`, `cmake` and `ninja`, to build the Linux presets from Windows.
 - The Android SDK, NDK and JDK 17 or 21, for Android.
-- The OpenHarmony SDK (its `native` folder), for OpenHarmony.
+- The OpenHarmony SDK (its `native` folder), for OpenHarmony/HarmonyOS.
 - Node.js and npm, for the VS Code extension and its unit tests; `Tools/Check.py --compilers all` needs them.
 - The Tracy profiler, to look at a `--profile` run (the client is built in by default).
 
@@ -150,7 +150,7 @@ Some names are only build and test presets, not configure presets:
   configure `msvc-unity`, then build and test with `msvc-unity-release` (`msvc-unity` itself has a build preset but no test preset).
 
 The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are ordinary configure, build and test presets, driven by [`Tools/Sanitize.py`](../Tools/Sanitize.py).
-The Android and OpenHarmony presets have configure and build presets but no test preset.
+The Android and OpenHarmony/HarmonyOS presets have configure and build presets but no test preset.
 
 ### When Windows needs the Visual Studio environment
 
@@ -160,7 +160,7 @@ So the compiler (`cl.exe`), the linker, the resource compiler and the Windows SD
 Visual Studio's `vcvars64.bat` sets those variables; a "developer prompt" is just a shell where it already ran.
 `clang-cl` and `clang` need it too, because they compile against the Visual Studio and Windows SDK libraries.
 
-The presets `window` (MinGW), `zig`, and the Linux, Android and OpenHarmony presets do not need it.
+The presets `window` (MinGW), `zig`, and the Linux, Android and OpenHarmony/HarmonyOS presets do not need it.
 
 Any one of these provides it:
 
@@ -317,7 +317,7 @@ A cross build therefore builds a host `Metagen` first (`python -I Tools/Toolchai
 `Toolchains.py run` and `Check.py` do this for you.
 A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so, unless `Tools/Bin` holds a host `Metagen` built from the sources of this checkout.
 
-## 8. OpenHarmony
+## 8. OpenHarmony/HarmonyOS
 
 Set `OHOS_SDK_NATIVE` to the `native` folder of the OpenHarmony SDK (the folder that holds `build/cmake/ohos.toolchain.cmake`), then:
 
@@ -338,7 +338,7 @@ python -I Tools/Toolchains.py run ohos-arm64 -- cmake --build Build/OHOSApps --t
 
 ### Running on the x86_64 emulator
 
-The `ohos-x86_64` preset builds `PrismLabRender` for an x86_64 OpenHarmony system (configure with `-DPRISMLAB_BUILD_APPS=ON`).
+The `ohos-x86_64` preset builds `PrismLabRender` for an x86_64 OpenHarmony/HarmonyOS system (configure with `-DPRISMLAB_BUILD_APPS=ON`).
 It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so SwiftShader built with the OpenHarmony NDK is loaded directly.
 One command starts the emulator without a window (or uses a running one), copies the files, runs the capability report and three golden checks, and pulls the rendered images into `<build folder>/ohos-images`:
 
@@ -369,7 +369,7 @@ python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folde
 - The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of [`Tools/OHOS.py`](../Tools/OHOS.py)).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
-  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws slowly ([PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony)).
+  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws slowly ([PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmonyharmonyos)).
 
 ## 9. Reference
 
@@ -454,14 +454,14 @@ These names belong to the platform SDKs and tools and are shared with other proj
 | `PRISMLAB_DXC` | the `dxc` executable, when it is not under `VULKAN_SDK` | `CompileShaders.py`, editor | as above |
 | `PRISMLAB_DXIL_DIR` | the folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, the Windows Kits root in the registry, then `%ProgramFiles(x86)%\Windows Kits\10`; without it Direct3D 12 may reject unsigned DXIL |
 | `PRISMLAB_WSL_DISTRO` | a WSL distribution name | `linux-gcc`, `linux-clang` from Windows | the first distribution that has the compiler |
-| `PRISMLAB_HOST_METAGEN` | a host `Metagen` for cross builds | Android and OpenHarmony presets | without engine tests a `Tools/Bin/Metagen` that fits the checkout is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
+| `PRISMLAB_HOST_METAGEN` | a host `Metagen` for cross builds | Android and OpenHarmony/HarmonyOS presets | without engine tests a `Tools/Bin/Metagen` that fits the checkout is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
 | `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `Deps.py init` | the network (or the untracked file `Deps.local.tsv`, lines `name<TAB>folder`) |
 | `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony emulator's launcher script (Oniro's `run.sh`) | [`Tools/OHOS.py`](../Tools/OHOS.py) | the command stops and names the variable |
 | `PRISMLAB_QEMU_DIR` | the folder with `qemu-system-x86_64` | `Tools/OHOS.py` | `PATH` |
 | `PRISMLAB_BASH` | the `bash` that runs the launcher | `Tools/OHOS.py` | the `bash` the tool finds |
 | `PRISMLAB_DEVECO` | the DevEco Studio folder (`hvigor`, node, Java) | `Tools/OHOS.py app` | the command stops and names the variable |
-| `PRISMLAB_OHOS_SIGNER` | a Python script that signs the OpenHarmony package, run as `<script> sign --hap <unsigned> --bundle <name> --out <signed>` | `Tools/OHOS.py app` | the command stops and names the variable |
+| `PRISMLAB_OHOS_SIGNER` | a Python script that signs the OpenHarmony/HarmonyOS package, run as `<script> sign --hap <unsigned> --bundle <name> --out <signed>` | `Tools/OHOS.py app` | the command stops and names the variable |
 | `PRISMLAB_OHOS_SWIFTSHADER` | a SwiftShader Vulkan library built with the OpenHarmony NDK, packaged or copied as `libvk_swiftshader.so` | `Tools/OHOS.py` | `run` stops and names the variable; `app` leaves the library out |
 
 #### Values for `CMakeUserPresets.json`
@@ -476,11 +476,11 @@ These names belong to the platform SDKs and tools and are shared with other proj
 | Option | Default | Effect |
 |---|---|---|
 | `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64` and `ohos-x86_64`) | build the editor, the CLI and the renderer tool |
-| `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests, engine tests included; with `OFF`, a [metagen in `Tools/Bin`](TOOLS.md#toolsbin-the-built-tools) that fits the checkout is used instead of building one |
-| `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (Android and OpenHarmony too); needs the glslang submodule |
+| `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony/HarmonyOS presets) | build the tests, engine tests included; with `OFF`, a [metagen in `Tools/Bin`](TOOLS.md#toolsbin-the-built-tools) that fits the checkout is used instead of building one |
+| `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (Android and OpenHarmony/HarmonyOS too); needs the glslang submodule |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step and the DXC tests of `PrismLabMaterialTests` instead of skipping them |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
-| `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off`; OpenHarmony builds use `native` when `tracy` is asked for |
+| `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off`; OpenHarmony/HarmonyOS builds use `native` when `tracy` is asked for |
 | `ENGINE_WARNINGS_AS_ERRORS` | `ON` | warnings fail the engine targets |
 
 ### Android tool options
@@ -519,7 +519,7 @@ Only the programs of the `zig` preset carry none; there the `manifest` step read
 
 - The pins of the five submodules are in [Deps.tsv](../Deps.tsv):
   [`ThirdParty/sdl`](../ThirdParty/sdl), [`ThirdParty/imgui`](../ThirdParty/imgui), [`ThirdParty/doctest`](../ThirdParty/doctest), [`ThirdParty/mimalloc`](../ThirdParty/mimalloc) and [`ThirdParty/glslang`](../ThirdParty/glslang).
-  SDL is pinned to a commit of SDL main (dedb925) on every platform, because the OpenHarmony port is on SDL main.
+  SDL is pinned to a commit of SDL main (dedb925) on every platform, because the OpenHarmony/HarmonyOS port is on SDL main.
 - The project's C++ formatter lives in [`Tools/CodeFormat`](../Tools/CodeFormat); it is not a submodule.
 - The engine modules ([`Source/Core`](../Source/Core), [`Source/Platform`](../Source/Platform), [`Source/Profile`](../Source/Profile), [`Source/Jobs`](../Source/Jobs), [`Source/Reflect`](../Source/Reflect), [`Source/Undo`](../Source/Undo), [`Source/Compression`](../Source/Compression), [`Source/Graph`](../Source/Graph), [`Source/UI`](../Source/UI), [`Source/Test`](../Source/Test)) share the [`Source/`](../Source) include root with the application modules and are built by the same presets.
   They never include an application header; `Tools/CheckSource.py --rule layers` and [`Tools/Layers.toml`](../Tools/Layers.toml) enforce that.

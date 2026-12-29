@@ -88,7 +88,7 @@ A Release build of [`Tools/CodeFormat/Formatter`](../Tools/CodeFormat/Formatter)
 
 A build with tests, which is the default, always compiles metagen, also when `Tools/Bin` holds one that fits:
 its tests need the same library, and they are there to test the metagen that your compiler builds.
-A build uses another one only when `METAGEN_EXECUTABLE` names it, as the Android and OpenHarmony builds do.
+A build uses another one only when `METAGEN_EXECUTABLE` names it, as the Android and OpenHarmony/HarmonyOS builds do.
 `-DPRISMLAB_BUILD_TESTS=OFF` builds PrismLab without its tests and uses the copy when it fits ([MetagenTool.cmake](../Source/Reflect/Cmake/MetagenTool.cmake)).
 
 Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, [`Tools/Metagen`](../Tools/Metagen)), so none of them is a target of the prismlab build that a clean would delete.
@@ -222,7 +222,7 @@ python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping 
 python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
 
-`Check.py` runs the Android and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOHOS.py](../Tools/TestOHOS.py)) in its `tools` step.
+`Check.py` runs the Android and OpenHarmony/HarmonyOS tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOHOS.py](../Tools/TestOHOS.py)) in its `tools` step.
 `Sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
@@ -235,7 +235,7 @@ python -I Tools/CheckSource.py --rule layers               # check the tree
 python -I Tools/CheckSource.py --rule layers --selftest    # prove violations are detected, then check the tree
 ```
 
-`OHOS.py` runs an existing OpenHarmony build on an emulator; it does not build.
+`OHOS.py` runs an existing OpenHarmony/HarmonyOS build on an emulator; it does not build.
 `--shaders` names the shaders folder of a desktop build.
 
 ```powershell

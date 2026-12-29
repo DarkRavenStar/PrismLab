@@ -213,7 +213,7 @@ From the tables above (`chaselev+futex+split+fiber` against `chaselev+futex+spli
   level up to 8 threads, 3 to 11 percent slower at 12 to 28 threads.
 
 In these throughput tests it is rarely faster; it can be in frame-shaped work (see "Frame-shaped work").
-There are no figures for the hand-written stack switch of Linux, Android and HarmonyOS.
+There are no figures for the hand-written stack switch of Linux, Android and OpenHarmony/HarmonyOS.
 
 ## HELP against SUSPEND_FIBER (2026-11-07)
 

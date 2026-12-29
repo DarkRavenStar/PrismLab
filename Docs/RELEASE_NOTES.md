@@ -51,7 +51,7 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
 ### Known limits
 
 - The packaged editor is for Windows x64, Android and OpenHarmony x86_64; on Linux, build it from source.
-  The Android and OpenHarmony packages carry a development signature. The OpenHarmony package has run only in the emulator, and there is none for OpenHarmony on Arm.
+  The Android and OpenHarmony/HarmonyOS packages carry a development signature. The OpenHarmony package has run only in the emulator, and there is none for OpenHarmony on Arm.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
 - On Linux, scrolling with two fingers on a touchpad zooms the graph instead of moving it, and a touchpad pinch does nothing. The mouse and the mini-map work.
 - On the PC, rendered pictures are checked on one graphics card only, an NVIDIA GeForce RTX 4070.

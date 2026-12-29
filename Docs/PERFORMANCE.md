@@ -63,7 +63,7 @@ How to record a Tracy capture or a zone table is in [RUNNING.md](RUNNING.md#prof
 
 Clean configure and build of every target, one preset after the other with nothing else running.
 The tests ran with several presets side by side, so alone they are faster.
-The Android and OpenHarmony rows are from 2026-12-21.
+The Android and OpenHarmony/HarmonyOS rows are from 2026-12-21.
 Measure with `python -I Tools/Check.py --compilers all --require gpu,dxc,extension`.
 
 | Preset | Configure (s) | Build (s) | Tests (s) |

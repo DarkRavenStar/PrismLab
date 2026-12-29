@@ -11,7 +11,7 @@ The scene holds:
 
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`, all publicly.
 It is host-free, so it builds with every preset.
-The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
+The Android and OpenHarmony/HarmonyOS presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
 
 - [Transform.h](../../Source/Scene/Transform.h):

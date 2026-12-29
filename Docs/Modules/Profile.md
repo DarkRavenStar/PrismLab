@@ -36,7 +36,7 @@ int main()
 
 | State | Cost of one `PROFILE_ZONE` |
 |---|---|
-| Tracy not started, statistics off | two atomic loads on desktop without PIX; on Android, HarmonyOS and Windows with PIX one system trace call more at the start and at the end |
+| Tracy not started, statistics off | two atomic loads on desktop without PIX; on Android, OpenHarmony/HarmonyOS and Windows with PIX one system trace call more at the start and at the end |
 | Tracy started, no viewer connected | the loads plus one more check inside Tracy |
 | Tracy connected | two timer reads and a write into Tracy's per-thread queue |
 | Zone statistics on | two `steady_clock` reads, three atomic adds (the active-recorder count up and down, the slot counter) and three stores into a flat array |
@@ -164,7 +164,7 @@ Both exist only while Tracy is started.
 ## Build switch
 
 `-DENGINE_PROFILER=tracy` (default), `native` or `off`.
-`native` builds no Tracy: zones and plots reach the system tracer (ATrace on Android, HiTrace on HarmonyOS, PIX on Windows when enabled) and the zone statistics.
-HarmonyOS always builds `native` when `tracy` is asked for, because Tracy 0.14.1 does not compile against its C library (musl lacks `pthread_setcancelstate` and `program_invocation_name`).
+`native` builds no Tracy: zones and plots reach the system tracer (ATrace on Android, HiTrace on OpenHarmony/HarmonyOS, PIX on Windows when enabled) and the zone statistics.
+OpenHarmony/HarmonyOS always builds `native` when `tracy` is asked for, because Tracy 0.14.1 does not compile against its C library (musl lacks `pthread_setcancelstate` and `program_invocation_name`).
 `off` defines `PROFILE_DISABLE`: every macro compiles to nothing and the Tracy client is not built; the zone statistics functions remain.
 `ENGINE_TRACY_DIR` names the Tracy folder (default [`ThirdParty/tracy`](../../ThirdParty/tracy)).

@@ -29,7 +29,7 @@ The release is checked with these compilers and systems:
 - Android (NDK Clang):
   `python -I Tools/Check.py --compilers android-arm64,android-x86_64` (build and smoke), `python -I Tools/Android.py run` and `render` on the x86_64 emulator, and the editor on an Android phone.
   The unit tests do not run on Android.
-- OpenHarmony:
+- OpenHarmony/HarmonyOS:
   `python -I Tools/Check.py --compilers ohos-arm64,ohos-x86_64` (build only), and the editor on the x86_64 emulator.
 
 ## Desktop
@@ -73,9 +73,9 @@ The minimum version is API 29.
 - No Adreno or HarmonyOS phone has been tried.
   The one Adreno workaround in the code is unit-tested and has never run on a device.
 
-## OpenHarmony
+## OpenHarmony/HarmonyOS
 
-OpenHarmony is built and run locally; continuous integration has no job for it.
+OpenHarmony/HarmonyOS is built and run locally; continuous integration has no job for it.
 
 ### x86_64 emulator
 
@@ -88,7 +88,7 @@ OpenHarmony is built and run locally; continuous integration has no job for it.
 ### arm64
 
 - The core libraries compile in every full check (`python -I Tools/Check.py --compilers ohos`).
-- SDL's OpenHarmony port, the renderer and `PrismLabRender` also compiled with the applications switched on.
+- SDL's OpenHarmony/HarmonyOS port, the renderer and `PrismLabRender` also compiled with the applications switched on.
 - The editor was not built for arm64, and nothing has run on an arm64 device or emulator.
 
 ## Known issues

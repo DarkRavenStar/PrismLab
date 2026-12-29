@@ -391,11 +391,11 @@ GPU record structs are not copied by hand: metagen writes the C++ structs tagged
 The fixed shaders are compiled on the build machine and packaged with the app.
 
 - Android: `Assets/Shaders/` in the APK; `Tools/Android.py build` compiles them or copies `--shaders`.
-- OpenHarmony: `resources/rawfile/Shaders/` in the HAP; `Tools/OHOS.py app` requires `--shaders` from a desktop build of the same commit.
+- OpenHarmony/HarmonyOS: `resources/rawfile/Shaders/` in the HAP; `Tools/OHOS.py app` requires `--shaders` from a desktop build of the same commit.
 
 #### Tier 2: material graphs, compiled on the device
 
-An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
+An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony/HarmonyOS (and on desktop when DXC is absent).
 A package may also carry a precompiled `preview_cache` (`ReadPackagedPreviewShader`).
 
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
@@ -657,7 +657,7 @@ Source files: [TextureCompression.h](../../Source/Render/TextureCompression.h), 
 Model images are compressed when they are uploaded, so they take a quarter to an eighth of the GPU memory and bandwidth of RGBA8.
 `ChooseTextureFormat` chooses by the image's role and what the device samples:
 
-| Image role | Desktop (Direct3D 12, Vulkan on Windows) | Devices that sample ASTC 4x4 (the Android and OpenHarmony targets; OpenHarmony has only run in an emulator) | Neither |
+| Image role | Desktop (Direct3D 12, Vulkan on Windows) | Devices that sample ASTC 4x4 (the Android and OpenHarmony/HarmonyOS targets; OpenHarmony has only run in an emulator) | Neither |
 |---|---|---|---|
 | base colour, emissive, specular colour, sheen (`COLOR`, sRGB) | BC7 sRGB | ASTC 4x4 sRGB | RGBA8 sRGB |
 | metallic-roughness, other data (`DATA`) | BC7 | ASTC 4x4 | RGBA8 |

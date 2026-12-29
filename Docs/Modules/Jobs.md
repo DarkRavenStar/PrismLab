@@ -342,7 +342,7 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
 - Every thread of the system, the creator and each worker, becomes a fiber.
   Each keeps a pool of up to `m_FibersPerThread` fibers, created on demand.
   Each fiber has `m_FiberStackSize` bytes of stack, reserved as address space and committed as used.
-  On Linux, Android and HarmonyOS the stack is mapped with `MAP_NORESERVE`, so strict overcommit does not charge it up front.
+  On Linux, Android and OpenHarmony/HarmonyOS the stack is mapped with `MAP_NORESERVE`, so strict overcommit does not charge it up front.
 - A job should close its `core::ScratchScope`s before waiting:
   their arenas rewind like stacks, while parked fibers resume in any order.
   A wait with a scope open stays on its current stack and helps; builds with assertions also report the misuse.
@@ -365,15 +365,15 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   Without that, parked jobs could hold every place while the counter they wait on gets a background job.
 - Backends ([Fiber.h](../../Source/Jobs/Fiber.h)):
   - Windows fibers.
-  - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS.
+  - A hand-written switch for x86-64 and AArch64 on Linux, Android and OpenHarmony/HarmonyOS.
     It saves only the registers a function call must preserve.
-    The AArch64 switch is compiled for Android and HarmonyOS but has not run in the unit tests or on a device.
+    The AArch64 switch is compiled for Android and OpenHarmony/HarmonyOS but has not run in the unit tests or on a device.
   - glibc `ucontext` on other Linux architectures.
   - None elsewhere: macOS, 32-bit targets, and Windows builds with AddressSanitizer, which cannot see the fiber stacks.
     There `JOBS_HAS_FIBERS` is 0 and `SUSPEND_FIBER` runs as `HELP`.
 - Every backend has a guard page below each fiber stack, so a fiber that overflows its `m_FiberStackSize` faults instead of corrupting memory.
   Windows does this through `CreateFiberEx`.
-  The Linux, Android and HarmonyOS backends use one `PROT_NONE` page of their own.
+  The Linux, Android and OpenHarmony/HarmonyOS backends use one `PROT_NONE` page of their own.
   A single frame larger than a page could step over it.
 - A worker with parked fibers never sleeps, because nobody wakes it when their counters finish.
   It polls and yields instead.

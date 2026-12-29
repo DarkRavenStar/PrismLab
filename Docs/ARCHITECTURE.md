@@ -37,7 +37,7 @@ For a short tour of each layer with code, read [A tour of the layers](#a-tour-of
 | Layer | Modules | Responsibility |
 |---|---|---|
 | 0 | [`Source/Core`](../Source/Core) | fixed-width types, assertions, logging, arenas and pools, generational handles, hashing, vector and matrix math |
-| 0 | [`Source/Platform`](../Source/Platform) | what SDL does not cover on Windows, Linux, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, atomic file writes and crash files (virtual memory and file watching are written but only tests use them) |
+| 0 | [`Source/Platform`](../Source/Platform) | what SDL does not cover on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, atomic file writes and crash files (virtual memory and file watching are written but only tests use them) |
 | 0 | [`Source/Profile`](../Source/Profile) | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Source/Platform` trace markers |
 | 0 | [`Source/App`](../Source/App) | `app::EngineContext` (non-owning pointers to the services the application hands down) and the version string; only the editor and the CLI include it |
 | 2 | [`Source/Jobs`](../Source/Jobs) | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
@@ -143,7 +143,7 @@ Two modules differ: the folder `Compression` has the namespace `compress::`, and
 |---|---|---|---|
 | `engine::core` | [Core](Modules/Core.md) | `core::` | types, assert, log, the Allocator interface, Arena (virtual arenas, frame and scratch memory), the mimalloc and binned heaps, Array, FlatMap, HandlePool on SlotTable (generational handles), StringID, SIMD math, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool and StringPool (tests and benchmarks only) |
 | `engine::doctest` | [Test](TESTING.md#writing-tests) | doctest | `TEST_CASE`, `CHECK`, `REQUIRE` and one shared `main` ([doctest](https://github.com/doctest/doctest)); the test executables made with `engine_add_tests` use it; exit code 0, 1, or 77 when a test marked itself skipped |
-| `engine::platform` | [Platform](Modules/Platform.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, frame limiter and idle redraw gate, bundled assets, atomic file writing, crash files (Windows, Linux, Android, HarmonyOS); `engine::platform_study` holds virtual memory and file change notification (tests only) |
+| `engine::platform` | [Platform](Modules/Platform.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, frame limiter and idle redraw gate, bundled assets, atomic file writing, crash files (Windows, Linux, Android, OpenHarmony/HarmonyOS); `engine::platform_study` holds virtual memory and file change notification (tests only) |
 | `engine::profile` | [Profile](Modules/Profile.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |
 | `engine::compress` | [Compression](Modules/Compress.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |
 | `engine::jobs` | [Jobs](Modules/Jobs.md) | `jobs::` | work-stealing job system: jobs, counters, `ParallelFor` (lazy binary splitting), help-while-wait, blocking and background lanes, isolation scopes, fiber waits |
@@ -209,7 +209,7 @@ Options:
 - `ENGINE_BUILD_TESTS`: follows `PRISMLAB_BUILD_TESTS`.
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
 - `ENGINE_PROFILER`:
-  `tracy` (default, the Tracy client vendored in [`ThirdParty/tracy`](../ThirdParty/tracy)), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile.md](Modules/Profile.md).
+  `tracy` (default, the Tracy client vendored in [`ThirdParty/tracy`](../ThirdParty/tracy)), `native` (system tracer and zone statistics only; what OpenHarmony/HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile.md](Modules/Profile.md).
 - `ENGINE_TRACY_DIR`: the Tracy folder, default `ThirdParty/tracy`.
 - `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
 
@@ -246,7 +246,7 @@ Read: [Core module page](Modules/Core.md) (every container and allocator with an
 
 ### platform (layer 0)
 
-What SDL does not cover on Windows, Linux, Android and HarmonyOS:
+What SDL does not cover on Windows, Linux, Android and OpenHarmony/HarmonyOS:
 thread roles and core placement, system trace markers, thermal state, bundled assets, atomic file writes and crash files; virtual memory and a file watcher for hot reload are written but only tests use them.
 
 ```cpp
@@ -260,7 +260,7 @@ platform::CreatePlatformContext(desc, platformContext);
 platform::DestroyPlatformContext(platformContext);
 ```
 
-Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/SymbolizeCrash.py`.
+Crash files from Linux, Android and OpenHarmony/HarmonyOS are turned into function names by `python -I Tools/SymbolizeCrash.py`.
 Read: [Platform module page](Modules/Platform.md).
 
 ### profile (layer 0)
@@ -527,7 +527,7 @@ The benchmark programs are `JobsBench` ([`Source/Jobs/Bench/JobsBench.cpp`](../S
   The fragment shader takes the median of the channels and turns the distance into coverage with a ramp one screen pixel wide, so edges stay sharp from 0.25x to 8x without baking a size.
   The atlas is generated with `ParallelFor` and cached on disk.
 - **Texture compression** ([page](Modules/Render.md#texture-compression)).
-  glTF images are compressed when they are uploaded: BC7, BC5 and BC4 on desktop, ASTC 4x4 on Android and HarmonyOS, RGBA8 where the device reports no compressed format or the size is not a multiple of 4.
+  glTF images are compressed when they are uploaded: BC7, BC5 and BC4 on desktop, ASTC 4x4 on Android and OpenHarmony/HarmonyOS, RGBA8 where the device reports no compressed format or the size is not a multiple of 4.
   Mip chains are built on the CPU, each level is compressed on its own with the blocks in parallel, and the result is cached as a `.ktx2` file named by a 64-bit hash of the pixels and settings.
 
 ## Ownership and context structs
@@ -929,7 +929,7 @@ SDL GPU maps to these drivers:
 
 - Direct3D 12 on Windows
 - Vulkan on Linux and Android
-- Vulkan on OpenHarmony (run in an x86_64 emulator; for arm64 only compiled; never run on a device)
+- Vulkan on OpenHarmony/HarmonyOS (run in an x86_64 emulator; for arm64 only compiled; never run on a device)
 
 Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V.
 The device takes the format its backend needs.
@@ -959,8 +959,8 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Job system with work stealing, `ParallelFor`, counters, inline mode**:
   implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service.
 - **Platform layer ([`Source/Platform`](../Source/Platform)):
-  thread roles, trace markers, thermal state, bundled assets, atomic file writes**: written for Windows, Linux, Android and HarmonyOS.
-  Tests cover the desktop paths, the Android paths ran on a Pixel 6 Pro, and the OpenHarmony paths ran in an emulator, never on a device.
+  thread roles, trace markers, thermal state, bundled assets, atomic file writes**: written for Windows, Linux, Android and OpenHarmony/HarmonyOS.
+  Tests cover the desktop paths, the Android paths ran on a Pixel 6 Pro, and the OpenHarmony/HarmonyOS paths ran in an emulator, never on a device.
 - **Fork-join tuning, fiber-based waits**:
   implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in [`Docs/Benchmarks/Jobs.md`](Benchmarks/Jobs.md).
 - **Blocking-work lane; shader service on it**:

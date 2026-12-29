@@ -1,7 +1,7 @@
 # engine::platform
 
 SDL gives the application its window, input, audio and lifecycle.
-[`Source/Platform`](../../Source/Platform) is a thin layer for what SDL has no equivalent for on Windows, Linux, Android and HarmonyOS: thread roles, trace markers, thermal state, frame pacing, files and crash files.
+[`Source/Platform`](../../Source/Platform) is a thin layer for what SDL has no equivalent for on Windows, Linux, Android and OpenHarmony/HarmonyOS: thread roles, trace markers, thermal state, frame pacing, files and crash files.
 
 ## Used by
 
@@ -35,7 +35,7 @@ SDL gives the application its window, input, audio and lifecycle.
 - **`ContentURI`** (used):
   `content://` URIs on Android; `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
-The code has a desktop path (Windows and Linux) and two mobile paths (Android and HarmonyOS).
+The code has a desktop path (Windows and Linux) and two mobile paths (Android and OpenHarmony/HarmonyOS).
 The compiler's predefined macros choose between them at compile time: `_WIN32`, `__ANDROID__`, `__OHOS__` and `__linux__`.
 Headers include no platform header.
 Calls that can fail return a `platform::PlatformStatus`.
@@ -43,12 +43,12 @@ The values are `OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUM
 Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
-> **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
+> **Status:** the Android and OpenHarmony/HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
 > The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 > The hint session, thermal polling, file watching and crash files have not been tried on a device.
 > The desktop paths and all pure logic have unit tests ([`Source/Platform/Tests/`](../../Source/Platform/Tests)).
 > The file watcher and crash files work on Windows and Linux.
-> They also compile for Android and HarmonyOS.
+> They also compile for Android and OpenHarmony/HarmonyOS.
 
 ## Start-up
 
@@ -165,10 +165,10 @@ Poll about once per second.
 When level, battery mode or power saver changed, the context's `ThermalChangedCallback` is called.
 
 - **Android**: `AThermal_getCurrentThermalStatus` (API 30), `AThermal_getThermalHeadroom` (API 31).
-- **HarmonyOS**:
+- **OpenHarmony/HarmonyOS**:
   the SDK 5.1.1 headers have no native thermal call.
   An application is expected to forward the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`.
-  Nothing in this repository does that yet, so the level stays unknown on HarmonyOS.
+  Nothing in this repository does that yet, so the level stays unknown on OpenHarmony/HarmonyOS.
 - **Windows**: `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN`.
 - **Linux**: `NOT_SUPPORTED`.
 
@@ -222,13 +222,13 @@ Edit > Preferences has an idle power-save switch: with it off, the editor sets `
 - **Windows**:
   `QueryPerformanceCounter`.
   Sleep: high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that.
-- **Android, HarmonyOS, Linux**:
+- **Android, OpenHarmony/HarmonyOS, Linux**:
   `clock_gettime(CLOCK_MONOTONIC)`.
   Sleep: `clock_nanosleep`.
 
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
-The frame limiter has not been tried on an Android or HarmonyOS device ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+The frame limiter has not been tried on an Android or OpenHarmony/HarmonyOS device ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Idle redraw (`IdleRedraw.h`)
 
@@ -257,7 +257,7 @@ flowchart TD
 Paths are relative, use `/`, and may not contain `.`/`..` components, backslashes or drive letters (`IsValidAssetPath`).
 
 - **Windows, Linux**: plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide).
-- **Android, HarmonyOS**: `UNAVAILABLE`; the editor uses SDL to read bundled assets.
+- **Android, OpenHarmony/HarmonyOS**: `UNAVAILABLE`; the editor uses SDL to read bundled assets.
 
 A missing file is `NOT_FOUND`.
 An `Asset` is used by one thread at a time.
@@ -269,7 +269,7 @@ For allocators that reserve a large range once and commit pages as they grow.
 - `ReserveAddressSpace`, `CommitPages`, `DecommitPages` and `ReleaseAddressSpace` call `core::ReserveVirtualMemory`, `core::CommitVirtualMemory`, `core::DecommitVirtualMemory` and `core::ReleaseVirtualMemory` on every platform.
 - `GetPageSize` calls `core::GetPageSize`.
   Never assume 4096: 16 KiB pages exist on newer phones.
-- `MapFileReadOnly` and `UnmapFile` use `CreateFileMappingW` and `MapViewOfFile` on Windows, and `open` and `mmap(PROT_READ)` on Linux, Android and HarmonyOS.
+- `MapFileReadOnly` and `UnmapFile` use `CreateFileMappingW` and `MapViewOfFile` on Windows, and `open` and `mmap(PROT_READ)` on Linux, Android and OpenHarmony/HarmonyOS.
 
 Offsets and sizes passed to commit and decommit must be multiples of the page size.
 Decommitted memory reads as zero after the next commit.
@@ -322,7 +322,7 @@ jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 The paths stay valid until the next poll.
 
 How a poll works:
-it clears its own text and change tables, makes one non-blocking system call (`GetOverlappedResult` without waiting on Windows, a non-blocking `read` of the `inotify` descriptor on Linux, Android and HarmonyOS), turns the raw records into `FileChange` rows with relative UTF-8 paths, and returns.
+it clears its own text and change tables, makes one non-blocking system call (`GetOverlappedResult` without waiting on Windows, a non-blocking `read` of the `inotify` descriptor on Linux, Android and OpenHarmony/HarmonyOS), turns the raw records into `FileChange` rows with relative UTF-8 paths, and returns.
 `CollapseFileChanges` then removes repeats of the same type and path inside one batch in place, keeping the first (a quadratic loop, fine for the few rows of one frame).
 So the cost per poll is one system call plus the rows it returns, with no thread and no lock.
 
@@ -336,7 +336,7 @@ On Windows the system's own report is mapped (`FILE_ACTION_REMOVED` gives `REMOV
 - **Windows**:
   one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting.
   Zero bytes returned means the kernel's queue overflowed.
-- **Linux, Android, HarmonyOS**:
+- **Linux, Android, OpenHarmony/HarmonyOS**:
   non-blocking `inotify`, one watch per directory; a new folder is watched as soon as its creation is seen and then scanned, because files may already be in it.
 - **macOS**: not implemented: `NOT_SUPPORTED`.
 
@@ -363,7 +363,7 @@ platform::RegisterThreadForCrashHandling(crashHandler);
 - **Windows**:
   `crash-<time>-<pid>.dmp`, a minidump from `MiniDumpWriteDump` (`dbghelp.dll`, loaded from the system folder at install).
   Covers: access violations, division by zero, stack overflow, `abort`, invalid C runtime parameters, pure virtual calls, on any thread.
-- **Linux, Android, HarmonyOS**:
+- **Linux, Android, OpenHarmony/HarmonyOS**:
   `crash-<time>-<pid>.txt`, a text report.
   Covers: `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`, `SIGTRAP`.
 
@@ -403,7 +403,7 @@ It is not known whether the filter of an Android app does that.
 `FileWatcher` and `VirtualMemory` are in a second target, `engine::platform_study`, which only tests link.
 `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
-On HarmonyOS it links `qos` and `hitrace_ndk.z`.
+On OpenHarmony/HarmonyOS it links `qos` and `hitrace_ndk.z`.
 Tests: `EnginePlatformTests` (built when `ENGINE_BUILD_TESTS` is on, which `PRISMLAB_BUILD_TESTS` sets; it links `engine::platform_study` too).
 
 ## Manual test

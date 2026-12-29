@@ -163,7 +163,7 @@ $env:METAGEN_UPDATE_GOLDEN = "1"; Build\MSVC\Release\MetagenTests.exe   # rewrit
 Build\MSVC\Release\MetagenBench.exe --synthetic Build\Bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
-In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` run with `ctest` on every preset that runs tests (not the Android and OpenHarmony cross builds).
+In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` run with `ctest` on every preset that runs tests (not the Android and OpenHarmony/HarmonyOS cross builds).
 
 ## Extend metagen
 

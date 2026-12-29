@@ -57,7 +57,7 @@ The log of every step of a check run is in `Build/CheckLogs/<preset>-<step>.log`
   an earlier run of that program is still alive and holds the file.
 - Fix: end that process (`tasklist` shows it), then build again.
 
-**An Android or OpenHarmony configure stops and asks for `METAGEN_EXECUTABLE`.**
+**An Android or OpenHarmony/HarmonyOS configure stops and asks for `METAGEN_EXECUTABLE`.**
 
 - Cause: a cross build needs a `Metagen` built for this machine.
 - Fix: build through `python -I Tools/Toolchains.py run <preset> -- ...` or through `Check.py`, which set `PRISMLAB_HOST_METAGEN`.
