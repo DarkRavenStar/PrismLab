@@ -55,6 +55,7 @@ EXIT_BAD_USAGE = 2
 
 # The tools share Tools/ToolCommon.py; isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path.
 tool_common = sys.modules.get("ToolCommon")
+
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
@@ -63,16 +64,23 @@ if tool_common is None:
 
 def read_rows(path=MATRIX_FILE):
     """{name: (what it covers, [cmake arguments])} from the TSV; comment and blank lines are skipped."""
+
     rows = {}
+
     with open(path, encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
             line = line.rstrip("\r\n")
+
             if not line or line.startswith("#"):
                 continue
+
             fields = line.split("\t")
+
             if len(fields) != 3:
                 raise ValueError(f"{path}:{number}: expected 3 tab separated columns, got {len(fields)}")
+
             rows[fields[0]] = (fields[1], shlex.split(fields[2]))
+
     return rows
 
 
@@ -82,6 +90,7 @@ def memory_cap_cache_path():
 
 def write_memory_cap_cache(limit_mb):
     """Writes the CMake initial-cache file that runs every test through Tools/TestMemoryCap.py (as Check.py); returns its path."""
+
     MATRIX_BUILD_ROOT.mkdir(parents=True, exist_ok=True)
     launcher = ";".join(
         [Path(sys.executable).as_posix(), "-I", (ROOT / "Tools" / "TestMemoryCap.py").as_posix(), "--limit-mb", str(limit_mb), "--"]
@@ -90,26 +99,34 @@ def write_memory_cap_cache(limit_mb):
     path.write_text(
         f'set(CMAKE_TEST_LAUNCHER "{launcher}" CACHE STRING "memory cap launcher (Tools/TestMatrix.py)" FORCE)\n', encoding="utf-8"
     )
+
     return path
 
 
 def row_steps(name, extra_args, preset, jobs, cache_file, path_converter=None):
     """[(step, command list)] of one row. All build output goes to Build/Matrix/<name>."""
+
     build_dir = (MATRIX_BUILD_ROOT / name).as_posix()
+
     if path_converter:
         build_dir = path_converter(build_dir)
+
     configure = ["cmake", "--preset", preset, "-B", build_dir]
+
     if cache_file:
         configure += ["-C", cache_file.as_posix()]
+
     configure += extra_args
     build = ["cmake", "--build", build_dir] + (["-j", str(jobs)] if jobs > 0 else [])
     # --no-tests=error: ctest exits 0 when nothing is registered, and a row that tests nothing must not pass.
     test = ["ctest", "--test-dir", build_dir, "--output-on-failure", "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]
+
     return [("configure", configure), ("build", build), ("test", test)]
 
 
 def start_row_log(log_path, dry_run):
     """One log per run of a row, not every run since the folder was made: a real run drops the old one, a dry run keeps it."""
+
     if not dry_run:
         log_path.unlink(missing_ok=True)
 
@@ -117,47 +134,65 @@ def start_row_log(log_path, dry_run):
 def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
     if name not in rows:
         print("unknown row " + name + "; rows: " + ", ".join(rows))
+
         return EXIT_BAD_USAGE
+
     what, extra_args = rows[name]
     cache_file = None
+
     if os.name == "nt" and preset in toolchains.WINDOWS_PRESETS:
         cache_file = memory_cap_cache_path() if dry_run else write_memory_cap_cache(tool_common.load_tool("TestMemoryCap").DEFAULT_LIMIT_MB)
+
     print("== row " + name + ": " + what, flush=True)
     log_path = MATRIX_BUILD_ROOT / (name + ".log")
     build_dir = MATRIX_BUILD_ROOT / name
+
     if not dry_run and build_dir.exists():
         if build_dir.resolve().parent != MATRIX_BUILD_ROOT.resolve():
             raise SystemExit(f"TestMatrix.py: refusing to clear {build_dir}")
+
         shutil.rmtree(build_dir)
+
     start_row_log(log_path, dry_run)
     converter = toolchains.wsl_path if info and info["wsl"] else None
+
     for step, command in row_steps(name, extra_args, preset, jobs, cache_file, converter):
         print("== " + name + " " + step + ": " + " ".join(command), flush=True)
+
         if dry_run:
             continue
+
         started = time.time()
         code, output = toolchains.invoke(preset, command, ROOT, info, STEP_TIMEOUT_SECONDS[step])
         MATRIX_BUILD_ROOT.mkdir(parents=True, exist_ok=True)
+
         with open(log_path, "a", encoding="utf-8") as log:
             log.write("== " + step + ": " + " ".join(command) + "\n" + output + "\n")
+
         print(
             "   " + step + " exit code " + str(code) + " in " + str(int(time.time() - started)) + " s (log: " + log_path.as_posix() + ")",
             flush=True,
         )
+
         if code != 0:
             print("\n".join(output.splitlines()[-30:]))
             print("== row " + name + " failed at " + step + " with exit code " + str(code))
+
             return code
+
     print("== row " + name + (" (dry run)" if dry_run else " passed"))
+
     return 0
 
 
 def selftest():
     """Checks without building: parsing, command shape, containment under Build/. Returns 0 or 1."""
+
     failures = []
 
     def check(label, condition):
         print(("PASS " if condition else "FAIL ") + label)
+
         if not condition:
             failures.append(label)
 
@@ -169,24 +204,31 @@ def selftest():
         check("splits arguments like a shell", rows["row-a"][1] == ["-DA=1", "-DB=two words"])
         bad = Path(folder) / "bad.tsv"
         bad.write_text("only\ttwo\n", encoding="utf-8")
+
         try:
             read_rows(bad)
             check("rejects a row with 2 columns", False)
         except ValueError:
             check("rejects a row with 2 columns", True)
+
     real = read_rows()
     check("Matrix.tsv has rows", len(real) > 0)
+
     for name, (_, extra) in real.items():
         steps = row_steps(name, extra, DEFAULT_PRESET, 0, None)
         target = (MATRIX_BUILD_ROOT / name).as_posix()
+
         check(
             name + ": configure, build, test, all under Build/Matrix",
             [s for s, _ in steps] == ["configure", "build", "test"] and all(target in " ".join(c) for _, c in steps),
         )
+
         check(name + ": every argument is a -D definition", all(a.startswith("-D") for a in extra))
+
     check("matrix root is under Build/", MATRIX_BUILD_ROOT.parent == ROOT / "Build")
     converted = row_steps("row", [], DEFAULT_PRESET, 0, None, lambda path: "/wsl/row")
     check("WSL build paths are converted", all("/wsl/row" in command for _, command in converted))
+
     with tempfile.TemporaryDirectory() as folder:
         stale = Path(folder) / "row.log"
         stale.write_text("== build: old run\n", encoding="utf-8")
@@ -196,7 +238,9 @@ def selftest():
         check("a real run starts the row log empty", not stale.exists())
         start_row_log(stale, False)
         check("starting a row log that does not exist is fine", not stale.exists())
+
     print("selftest: " + ("ok" if not failures else str(len(failures)) + " failed"))
+
     return 1 if failures else 0
 
 
@@ -209,29 +253,42 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="print the commands of each row, run nothing (use with all or run NAME)")
     parser.add_argument("--selftest", action="store_true", help="check the script itself, build nothing")
     args = parser.parse_args()
+
     if args.selftest:
         return selftest()
+
     if args.action is None and args.dry_run:
         args.action = "all"
+
     if args.action is None:
         parser.error("give list, run NAME or all")
+
     rows = read_rows()
+
     if args.action == "list":
         for name, (what, extra) in rows.items():
             print(name + "\t" + what + "\t" + " ".join(extra))
+
         return 0
+
     if args.action == "run" and not args.name:
         parser.error("run needs a row name")
+
     toolchains = tool_common.load_tool("Toolchains")
     info = None
+
     if not args.dry_run:
         info = toolchains.resolve(args.preset)
+
         if not info["found"]:
             print(args.preset + ": " + info["detail"])
+
             return EXIT_BAD_USAGE
+
     names = [args.name] if args.action == "run" else list(rows)
     results = {name: run_row(name, rows, args.preset, args.jobs, args.dry_run, toolchains, info) for name in names}
     failed = [name for name, code in results.items() if code != 0]
+
     if args.action == "all":
         print(
             "== matrix: "
@@ -241,8 +298,10 @@ def main():
             + " rows passed"
             + ((", failed: " + ", ".join(failed)) if failed else "")
         )
+
     if args.action == "run":
         return results[args.name]
+
     return 1 if failed else 0
 
 

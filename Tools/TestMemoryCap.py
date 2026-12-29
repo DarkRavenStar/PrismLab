@@ -37,8 +37,10 @@ class CapNotApplied(Exception):
 def run_capped(command, limit_bytes):
     """Runs `command` under the cap. Returns (exit code, peak commit bytes of the heaviest process, or None when unmeasured).
     Raises CapNotApplied, without running the command, when the cap cannot be put in force."""
+
     if os.name != "nt":
         return subprocess.run(command).returncode, None
+
     import ctypes
     from ctypes import wintypes
 
@@ -80,6 +82,7 @@ def run_capped(command, limit_bytes):
     limits = ExtendedLimits()
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY
     limits.ProcessMemoryLimit = limit_bytes
+
     # The launcher itself enters the job: every process it starts is inside from the start (a process assigned after it started
     # could already have started children of its own, which would stay outside).
     is_capped = (
@@ -87,23 +90,32 @@ def run_capped(command, limit_bytes):
         and kernel32.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, ctypes.byref(limits), ctypes.sizeof(limits))
         and kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess())
     )
+
     if not is_capped:
         error = ctypes.get_last_error()
+
         if job:
             kernel32.CloseHandle(job)
+
         raise CapNotApplied(f"Windows error {error}")
+
     code = subprocess.run(command).returncode
     peak = None
     info = ExtendedLimits()
+
     if kernel32.QueryInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, ctypes.byref(info), ctypes.sizeof(info), None):
         peak = info.PeakProcessMemoryUsed
+
     kernel32.CloseHandle(job)
+
     return code, peak
 
 
 def report_line(line, report):
     """Prints a failure of the cap and appends it to the report file Check.py reads."""
+
     print(line, file=sys.stderr)
+
     if report:
         with open(report, "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
@@ -111,8 +123,10 @@ def report_line(line, report):
 
 def main():
     arguments = sys.argv[1:]
+
     if "--" not in arguments:
         sys.exit(__doc__)
+
     split = arguments.index("--")
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit-mb", type=int, default=DEFAULT_LIMIT_MB)
@@ -120,18 +134,24 @@ def main():
     options = parser.parse_args(arguments[:split])
     command = arguments[split + 1 :]
     limit = options.limit_mb * 1024 * 1024
+
     try:
         code, peak = run_capped(command, limit)
     except CapNotApplied as error:
         report_line(f"memory cap not applied ({error}), test not run: {' '.join(command)}", options.report)
+
         return EXIT_CAP_NOT_APPLIED
+
     if peak is not None and (peak > limit or (code != 0 and peak >= limit * NEAR_CAP_FRACTION)):
         line = f"memory cap exceeded: peak commit {peak / 2**20:.0f} MB > {options.limit_mb} MB: {' '.join(command)}"
         report_line(line, options.report)
+
         return EXIT_MEMORY_CAP
+
     if code != 0 and peak is not None:
         # A single request larger than the cap fails without the peak getting near it; say that the cap was in force.
         print(f"(test ran under a {options.limit_mb} MB per-process commit cap; peak {peak / 2**20:.0f} MB)", file=sys.stderr)
+
     return code
 
 

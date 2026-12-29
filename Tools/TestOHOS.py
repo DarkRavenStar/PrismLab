@@ -37,12 +37,16 @@ class OHOSLibraryTests(unittest.TestCase):
     def test_elf_machine_must_match_abi(self):
         with tempfile.TemporaryDirectory() as folder:
             library = Path(folder) / "lib.so"
+
             for abi, other in (("x86_64", "arm64-v8a"), ("arm64-v8a", "x86_64")):
                 write_elf(library, abi)
                 ohos.check_elf_abi(library, abi)
+
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     ohos.check_elf_abi(library, other)
+
             library.write_bytes(b"short")
+
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 ohos.check_elf_abi(library, "x86_64")
 
@@ -55,8 +59,10 @@ class OHOSTemplateTests(unittest.TestCase):
 
     def test_a_package_file_without_the_api_version_stops_with_a_message(self):
         errors = io.StringIO()
+
         with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
             ohos.sdk_api_version('{ "version": "5.0" }')
+
         self.assertIn("apiVersion", errors.getvalue())
 
     def test_the_extension_abilities_are_cut_off(self):
@@ -68,16 +74,20 @@ class OHOSTemplateTests(unittest.TestCase):
     def test_a_template_without_extension_abilities_stops_with_a_message(self):
         plain = '{ "module": { "name": "entry" } }\n'
         errors = io.StringIO()
+
         with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
             ohos.module_without_extension_abilities(plain)
+
         self.assertIn("extensionAbilities", errors.getvalue())
 
     def test_invalid_device_exit_code_stops_with_a_message(self):
         device = mock.Mock()
         device.shell.return_value = "output\nEXITCODE=truncated"
         errors = io.StringIO()
+
         with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
             ohos.run_render(device, "")
+
         self.assertIn("invalid exit code", errors.getvalue())
 
 
@@ -92,8 +102,10 @@ class OHOSAbiTests(unittest.TestCase):
 
     def assert_fails(self, explicit_abi, *expected):
         errors = io.StringIO()
+
         with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
             ohos.detect_abi(self.build, explicit_abi)
+
         for text in expected:
             self.assertIn(text, errors.getvalue())
 
@@ -123,6 +135,7 @@ class OHOSAbiTests(unittest.TestCase):
 
     def test_paths(self):
         root = Path("root")
+
         for abi, triple in TRIPLES.items():
             self.assertEqual(ohos.cxx_shared_path(root, abi), root / "llvm" / "lib" / triple / "libc++_shared.so")
             self.assertEqual(ohos.app_libs_dir(root, abi), root / "entry" / "libs" / abi)
@@ -138,23 +151,30 @@ class OHOSPackTests(unittest.TestCase):
             deveco.mkdir()
 
             template = sdl / "openharmony-project"
+
             touch(
                 template / "entry/src/main/module.json5",
                 '{\n  "module": {\n    "deviceTypes": ["phone"],\n    "orientation": "landscape",\n    "extensionAbilities": []\n  }\n}\n',
             )
+
             touch(template / "entry/src/main/cpp/types/libSDL3/Index.d.ts", "provideArkTSObjects: (a: Object) => void;\n")
+
             for folder in ("AppScope", "hvigor"):
                 (template / folder).mkdir()
 
             touch(build / "CMakeCache.txt", f"OHOS_ARCH:STRING={abi}\nSDL3_SOURCE_DIR:STATIC={sdl.as_posix()}\n")
             write_elf(build / "Bin/libmain.so", abi)
             write_elf(build / "sdl/libSDL3.so", abi)
+
             for folder in ("Fonts", "Tours"):
                 touch(build / "Bin" / folder / "file")
+
             # What the shader build keeps beside the blobs for its own next run: the stamp names this machine's DXC and checkout.
             for name in ("shader.spv", "compile_shaders.stamp", "compile_shaders.outputs", "shader.spv.part"):
                 touch(shaders / name)
+
             touch(sdk.parent / "toolchains/oh-uni-package.json", '{ "apiVersion": "20" }')
+
             for triple in TRIPLES.values():
                 write_elf(sdk / "llvm/lib" / triple / "libc++_shared.so", next(key for key, value in TRIPLES.items() if value == triple))
 
@@ -167,12 +187,14 @@ class OHOSPackTests(unittest.TestCase):
                     stripped[output] = Path(command[3])
                 else:  # hvigor
                     touch(keywords["cwd"] / "entry/build/entry-unsigned.hap")
+
                 return mock.Mock(returncode=0, stdout="", stderr="")
 
             # The SDK link is faked too: nothing outside the temporary folder is created.
             link = mock.patch("_winapi.CreateJunction") if os.name == "nt" else mock.patch.object(Path, "symlink_to")
             remove = mock.patch.object(ohos.os, "rmdir") if os.name == "nt" else mock.patch.object(Path, "unlink")
             environment = {"PRISMLAB_DEVECO": str(deveco), "PRISMLAB_OHOS_SWIFTSHADER": ""}
+
             with (
                 mock.patch.dict(os.environ, environment),
                 mock.patch.object(ohos.subprocess, "run", side_effect=fake_run),
@@ -197,6 +219,7 @@ class OHOSPackTests(unittest.TestCase):
             generate.assert_called_once()
             self.assertTrue(libraries.is_dir())
             self.assertEqual([p.name for p in (project / "entry/libs").iterdir()], [abi])
+
             self.assertEqual(
                 stripped,
                 {
@@ -215,6 +238,7 @@ class OHOSPackTests(unittest.TestCase):
 
 def try_make_link(link, target):
     """A real link (a junction on Windows) for a test, or a skip where the host does not allow one."""
+
     try:
         return ohos.make_sdk_link(link, target)
     except OSError as error:
@@ -246,10 +270,12 @@ class OHOSSdkLinkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             missing, link = root / "moved-sdk", root / "20"
+
             try:
                 os.symlink(missing, link, target_is_directory=True)
             except OSError as error:
                 self.skipTest(f"symbolic links are not allowed here: {error}")
+
             self.assertFalse(link.exists())  # a dangling link does not exist as a target, but it is still there
             self.assertFalse(ohos.make_sdk_link(link, root))
             self.assertTrue(os.path.lexists(link))
@@ -261,23 +287,28 @@ class PreviewCacheDestinationTests(unittest.TestCase):
         touch(shaders / "a.spv")
         tool = root / "tool" / "PrismLabPreviewCache"
         touch(tool, "x")
+
         return shaders, tool
 
     def fake_run(self, command, **keywords):
         touch(Path(command[1]) / "cache.bin")
+
         return mock.Mock(returncode=0)
 
     def test_a_destination_that_holds_the_shaders_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             shaders, tool = self.make_inputs(root)
+
             with self.assertRaises(SystemExit):
                 tool_common.generate_preview_cache(shaders, shaders, tool)
+
             self.assertTrue((shaders / "a.spv").is_file())
 
     def test_repository_destination_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             shaders, tool = self.make_inputs(Path(temporary_directory))
+
             with self.assertRaises(SystemExit):
                 tool_common.generate_preview_cache(shaders, tool_common.ROOT, tool)
 
@@ -289,8 +320,10 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             touch(elsewhere / "precious.txt", "keep")
             destination = root / "cache"
             try_make_link(destination, elsewhere)
+
             with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
                 tool_common.generate_preview_cache(shaders, destination, tool)
+
             self.assertEqual((elsewhere / "precious.txt").read_text(encoding="utf-8"), "keep")
             self.assertFalse((elsewhere / "cache.bin").exists())
             self.assertTrue((destination / "cache.bin").is_file())
@@ -303,12 +336,15 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             precious = root / "precious.txt"
             touch(precious, "keep")
             destination = root / "cache"
+
             try:
                 os.symlink(precious, destination)
             except OSError as error:
                 self.skipTest(f"symbolic links are not allowed here: {error}")
+
             with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
                 tool_common.generate_preview_cache(shaders, destination, tool)
+
             self.assertEqual(precious.read_text(encoding="utf-8"), "keep")
             self.assertTrue((destination / "cache.bin").is_file())
 
@@ -320,6 +356,7 @@ class PreviewCacheDestinationTests(unittest.TestCase):
                 mock.patch.object(tool_common.os, "unlink") as unlink,
             ):
                 tool_common.remove_link("link")
+
             self.assertEqual((rmdir.call_count, unlink.call_count), (1, 0) if is_directory else (0, 1))
 
     def test_a_link_the_system_will_not_remove_stops_with_a_message(self):
@@ -327,11 +364,13 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             with mock.patch.object(tool_common, "is_directory_link", return_value=False):
                 with self.assertRaises(SystemExit) as stop:
                     tool_common.remove_link("link")
+
         self.assertIn("cannot remove the link link", str(stop.exception))
 
     @unittest.skipUnless(os.name == "nt", "the file attributes of a link are a Windows matter")
     def test_a_directory_attribute_on_the_link_makes_it_a_folder_link(self):
         reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
+
         for attributes, wanted in ((stat.FILE_ATTRIBUTE_DIRECTORY | reparse, True), (reparse, False)):
             with mock.patch.object(tool_common.os, "lstat", return_value=mock.Mock(st_file_attributes=attributes)):
                 self.assertEqual(tool_common.is_directory_link("link"), wanted)
@@ -342,8 +381,10 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             shaders, tool = self.make_inputs(root)
             destination = root / "cache"
             touch(destination / "old.bin")
+
             with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
                 tool_common.generate_preview_cache(shaders, destination, tool)
+
             self.assertFalse((destination / "old.bin").exists())
             self.assertTrue((destination / "cache.bin").is_file())
 

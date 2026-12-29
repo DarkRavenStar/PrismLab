@@ -22,6 +22,7 @@ MAX_LISTED_JOBS = 1000  # a full ring holds 4096; the debugger view stops here, 
 
 def _atomic(value):
     """The plain value inside a libstdc++ std::atomic (integral and pointer kinds keep it in _M_i)."""
+
     try:
         return value["_M_i"]
     except gdb.error:
@@ -30,6 +31,7 @@ def _atomic(value):
 
 def _job_from_words(words):
     """A JobSlot's eight atomic words read as the 64-byte jobs::Job they hold."""
+
     return words.address.cast(gdb.lookup_type("jobs::Job").pointer()).dereference()
 
 
@@ -40,8 +42,10 @@ class JobPrinter:
     def to_string(self):
         if int(self.value["m_RunFunction"]) == 0:
             return "(empty)"
+
         name = self.value["m_Name"]
         text = name.string() if int(name) != 0 else "job"
+
         return "%s  counter 0x%x" % (text, int(self.value["m_Counter"]))
 
 
@@ -52,20 +56,25 @@ class JobQueuePrinter:
     def _range(self):
         if int(self.value["m_Slots"]) != 0:
             return int(_atomic(self.value["m_Top"])), int(_atomic(self.value["m_Bottom"])), True
+
         return int(self.value["m_Head"]), int(self.value["m_Tail"]), False
 
     def to_string(self):
         if int(self.value["m_Slots"]) == 0 and int(self.value["m_Ring"]) == 0:
             return "(no ring)"
+
         first, end, is_chase_lev = self._range()
         queue_type = "Chase-Lev" if is_chase_lev else "spin-locked"
+
         return "%s  %d jobs  [%d, %d)" % (queue_type, end - first, first, end)
 
     def children(self):
         if int(self.value["m_Slots"]) == 0 and int(self.value["m_Ring"]) == 0:
             return
+
         first, end, is_chase_lev = self._range()
         mask = int(self.value["m_IndexMask"])
+
         for index in range(first, min(end, first + MAX_LISTED_JOBS)):
             if is_chase_lev:
                 yield "[%d]" % index, _job_from_words(self.value["m_Slots"][index & mask]["m_Words"])
@@ -81,6 +90,7 @@ class RingLanePrinter:
 
     def _queued(self):
         queued = self.value["m_QueuedCount"]
+
         return int(queued) if queued.type.code == gdb.TYPE_CODE_INT else int(_atomic(queued))
 
     def to_string(self):
@@ -89,6 +99,7 @@ class RingLanePrinter:
     def children(self):
         capacity = int(self.value["m_Capacity"])
         head = int(self.value["m_Head"])
+
         for index in range(min(self._queued(), MAX_LISTED_JOBS)):
             yield "[%d]" % index, self.value["m_Ring"][(head + index) % capacity]
 
@@ -99,8 +110,10 @@ class JobSystemPrinter:
 
     def to_string(self):
         queue_count = int(self.value["m_QueueCount"])
+
         if queue_count == 0:
             return "(not created)"
+
         return "%d workers, %s, %s" % (
             queue_count - 1,
             str(self.value["m_QueueType"]).split("::")[-1],
@@ -109,14 +122,20 @@ class JobSystemPrinter:
 
     def children(self):
         queue_count = int(self.value["m_QueueCount"])
+
         if queue_count == 0:
             return
+
         queues = self.value["m_Queues"]
+
         for index in range(int(self.value["m_ScannedQueueCount"])):
             yield "[queues][%d]" % index, queues[index]
+
         stats = self.value["m_ThreadStats"]
+
         for index in range(queue_count + 1):
             yield "[thread stats][%d]" % index, stats[index]
+
         for lane in ("m_OverflowLane", "m_BlockingLane", "m_BackgroundLane", "m_SharedRing"):
             if int(self.value[lane]) != 0:
                 yield lane, self.value[lane].dereference()
@@ -124,6 +143,7 @@ class JobSystemPrinter:
 
 def _lookup(value):
     name = value.type.strip_typedefs().unqualified().tag
+
     printers = {
         "jobs::Job": JobPrinter,
         "jobs::JobQueue": JobQueuePrinter,
@@ -131,7 +151,9 @@ def _lookup(value):
         "jobs::BackgroundJobQueue": RingLanePrinter,
         "jobs::JobSystem": JobSystemPrinter,
     }
+
     printer = printers.get(name)
+
     return printer(value) if printer is not None else None
 
 

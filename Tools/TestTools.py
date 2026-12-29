@@ -24,6 +24,7 @@ sys.dont_write_bytecode = True
 
 # Loaded by path, as the tools load each other: isolated mode (python -I) keeps this folder off sys.path.
 tool_common = sys.modules.get("ToolCommon")
+
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
@@ -37,6 +38,7 @@ if tool_common is None:
 COMPILE_SHADERS = Path(__file__).resolve().with_name("CompileShaders.py")
 RUN_SECONDS = 120
 SHADER_TEXT = "// shader: PSMain ps\nfloat4 PSMain() : SV_Target0 { return 1.0; }\n"
+
 # The body of a stand-in: `-Fo <file>` names the output; the Windows SDK's dxc is built without SPIR-V.
 STAND_IN = """import sys
 arguments = sys.argv[1:]
@@ -59,23 +61,27 @@ class FindDXC(unittest.TestCase):
 
     def MakeDXC(self, folder_name, refuses_spirv):
         """A folder with a program named dxc, to be put on PATH."""
+
         folder = self.base / folder_name
         folder.mkdir()
         (folder / "dxil.dll").touch()  # found beside dxc, so DXIL counts as signed
         script = folder / "stand_in.py"
         script.write_text(STAND_IN.format(refuses_spirv=refuses_spirv), encoding="utf-8")
+
         if os.name == "nt":
             (folder / "dxc.bat").write_text(f'@"{sys.executable}" -I "{script}" %*\n', encoding="utf-8")
         else:
             program = folder / "dxc"
             program.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{script}" "$@"\n', encoding="utf-8")
             program.chmod(0o755)
+
         return folder
 
     def Run(self, path_folder, *arguments):
         environment = {name: value for name, value in os.environ.items() if name.upper() not in ("VULKAN_SDK", "PRISMLAB_DXC")}
         environment["PATH"] = str(path_folder)
         command = [sys.executable, "-I", str(COMPILE_SHADERS), *arguments]
+
         return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=RUN_SECONDS)
 
     def test_a_dxc_on_path_without_spirv_counts_as_missing(self):
@@ -115,6 +121,7 @@ class FetchMissingSubmodules(unittest.TestCase):
 
         dependency = base / "dependency"
         project = base / "project"
+
         for repository in (dependency, project):
             repository.mkdir()
             git("init", "-q", cwd=repository)
@@ -136,7 +143,9 @@ class FetchMissingSubmodules(unittest.TestCase):
             "spec.loader.exec_module(module)\n"
             "module.fetch_missing_submodules(sys.argv[2])\n"
         )
+
         command = [sys.executable, "-I", "-c", code, str(Path(__file__).resolve().with_name("ToolCommon.py")), str(self.clone)]
+
         return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def test_a_second_fetch_waits_for_the_lock(self):
@@ -153,6 +162,7 @@ class FetchMissingSubmodules(unittest.TestCase):
 
     def test_two_fetches_at_once_both_succeed(self):
         runs = [self.StartFetch(), self.StartFetch()]
+
         for run in runs:
             output = run.communicate(timeout=FINISH_SECONDS)[0]
             self.assertEqual(run.returncode, 0, output)
@@ -164,6 +174,7 @@ class FetchMissingSubmodules(unittest.TestCase):
 
     def RunDeps(self, folder, command):
         """Tools/Deps.py `command` of a copy of the sources in `folder`, whose one dependency is the local repository."""
+
         source = Path(self.folder.name) / "dependency"
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True, capture_output=True, text=True).stdout.strip()
         row = "\t".join(("dependency", "ThirdParty/dependency", source.as_uri(), commit, "MIT"))
@@ -171,10 +182,12 @@ class FetchMissingSubmodules(unittest.TestCase):
         (folder / "Tools").mkdir(exist_ok=True)
         shutil.copy(Path(__file__).resolve().with_name("Deps.py"), folder / "Tools" / "Deps.py")
         script = [sys.executable, "-IB", str(folder / "Tools" / "Deps.py"), command]
+
         return subprocess.run(script, capture_output=True, text=True, timeout=FINISH_SECONDS)
 
     def test_deps_link_keeps_the_settings_of_the_user(self):
         presets = self.clone / "CMakeUserPresets.json"
+
         with mock.patch.dict(os.environ, PRISMLAB_REF_DEPENDENCY=str(Path(self.folder.name) / "dependency")):
             for _ in range(2):  # the second run replaces the file of the first
                 completed = self.RunDeps(self.clone, "link")
@@ -210,6 +223,7 @@ class FetchMissingSubmodules(unittest.TestCase):
 # output, the probe reader on canned static_assert diagnostics, and main() with the two clang runs replaced.
 
 struct_layout = tool_common.load_tool("StructLayout")
+
 # What clang 19 prints for the records of this source (u8, u32, u64 and f32 are the project's aliases):
 #   namespace render { struct DrawItem { u64 m_Key; u32 m_InstanceRow; }; struct Gap { char m_A; int m_B; char m_C; };
 #     struct Inner { char m_Flag; int m_Value; }; struct Outer { Inner m_Inner; double m_Scale; u32 m_Count; };
@@ -334,6 +348,7 @@ DUMP = """
            | [sizeof=8, align=4,
            |  nvsize=8, nvalign=4]
 """
+
 NESTED_DUMP = """
 *** Dumping AST Record Layout
          0 | struct render::Outer
@@ -348,7 +363,9 @@ NESTED_DUMP = """
            | [sizeof=8, align=4,
            |  nvsize=8, nvalign=4]
 """
+
 TYPE_SIZES = {("render", "u8"): 1, ("render", "u32"): 4, ("render", "u64"): 8, ("render", "f32"): 4}
+
 EXPECTED = {  # record -> (size, implicit padding, explicit padding)
     "render::DrawItem": (16, 4, 0),  # tail: 8 + 4 bytes of fields in a 16-byte record
     "render::Gap": (12, 6, 0),  # 3 bytes between m_A and m_B, 3 bytes of tail after m_C
@@ -364,6 +381,7 @@ EXPECTED = {  # record -> (size, implicit padding, explicit padding)
 
 def rows_by_name(**arguments):
     arguments.setdefault("type_sizes", TYPE_SIZES)
+
     return {row.name: row for row in struct_layout.rows_from_clang_output(DUMP, **arguments)}
 
 
@@ -399,6 +417,7 @@ class ParseTests(unittest.TestCase):
 class PaddingTests(unittest.TestCase):
     def test_size_and_padding_of_every_record(self):
         rows = rows_by_name()
+
         for name, (size, implicit, explicit) in EXPECTED.items():
             self.assertEqual((rows[name].size, rows[name].implicit_padding, rows[name].explicit_padding), (size, implicit, explicit), name)
 
@@ -453,6 +472,7 @@ class PaddingTests(unittest.TestCase):
 
 class ProbeTests(unittest.TestCase):
     PROBES = [("render", "u32"), ("render", "Missing"), ("", "u64")]
+
     DIAGNOSTICS = (
         "x.cpp:7:1: error: static assertion failed due to requirement 'sizeof(unsigned int) == 0': probe:0\n"
         "x.cpp:7:20: note: expression evaluates to '4 == 0'\n"
@@ -524,6 +544,7 @@ class TargetTests(unittest.TestCase):
             "*** Dumping AST Record Layout\n         0 | struct render::Holder\n         0 |   const int * m_Data\n"
             "         8 |   char m_Tag\n           | [sizeof=16, align=8,\n           |  nvsize=16, nvalign=8]\n"
         )
+
         wide = struct_layout.rows_from_clang_output(dump, min_percent=-1.0)[0]
         narrow = struct_layout.rows_from_clang_output(dump, min_percent=-1.0, pointer_bytes=4)[0]
         self.assertEqual(wide.implicit_padding, 7)
@@ -539,19 +560,24 @@ class MainTests(unittest.TestCase):
         def fake_clang(clang_path, flags, source):
             if "-fdump-record-layouts-complete" in flags:
                 return subprocess.CompletedProcess([], 0, stdout=DUMP, stderr="")
+
             lines = []
+
             for line in source.splitlines():
                 if "probe:" in line:
                     type_text = line.split("sizeof(")[1].split(")")[0]
                     index = line.split("probe:")[1].split('"')[0]
                     size = {"u8": 1, "u32": 4, "u64": 8, "f32": 4}[type_text]
+
                     lines += [
                         f"x.cpp:1:1: error: static assertion failed: probe:{index}",
                         f"x.cpp:1:2: note: expression evaluates to '{size} == 0'",
                     ]
+
             return subprocess.CompletedProcess([], 1, stdout="", stderr="\n".join(lines))
 
         out, err = io.StringIO(), io.StringIO()
+
         with (
             mock.patch.object(struct_layout, "find_clang", return_value=clang),
             mock.patch.object(struct_layout, "run_clang", side_effect=fake_clang),
@@ -559,6 +585,7 @@ class MainTests(unittest.TestCase):
             contextlib.redirect_stderr(err),
         ):
             code = struct_layout.main(arguments)
+
         return code, out.getvalue(), err.getvalue()
 
     def test_table_is_printed_and_written_to_the_output_file(self):
@@ -567,6 +594,7 @@ class MainTests(unittest.TestCase):
             code, out, _ = self.run_main(["Render/Mesh.h", "--output", str(target)])
             self.assertEqual(code, 0)
             self.assertEqual(target.read_text(encoding="utf-8"), out)
+
         lines = out.splitlines()
         self.assertIn("record", lines[0])
         self.assertTrue(lines[1].endswith("render::Gap"))
@@ -606,15 +634,18 @@ class SetupTests(unittest.TestCase):
     def run_main(self, arguments, missing=(), after=(), answer="n", built=0):
         """main() on Windows with the needs named in `missing` absent, and those in `after` still absent after the installs.
         Returns the exit code, the output and the commands it ran."""
+
         commands = []
         state = {"absent": missing}
         needs = tuple(need._replace(find=lambda name=need.name: "" if name in state["absent"] else "there") for need in setup.WINDOWS_NEEDS)
 
         def run(command, **_):
             commands.append(command)
+
             return subprocess.CompletedProcess(command, 0 if command[0] == "winget" else built)
 
         out = io.StringIO()
+
         with (
             mock.patch.object(setup, "WINDOWS_NEEDS", needs),
             mock.patch.object(setup, "install_on_linux", setup.install_on_windows),
@@ -659,10 +690,12 @@ class SetupTests(unittest.TestCase):
 
     def run_linux(self, packages, answer="y", sudo=True, cmake="4.1", apt=0):
         """install_on_linux() with stand-ins: `packages` is the list of missing packages at each look."""
+
         looks, commands, out = iter(packages), [], io.StringIO()
 
         def run(command, **_):
             commands.append(command)
+
             return subprocess.CompletedProcess(command, apt)
 
         with (
@@ -676,6 +709,7 @@ class SetupTests(unittest.TestCase):
             contextlib.redirect_stdout(out),
         ):
             done = setup.install_on_linux(argparse.Namespace(check=False, yes=False))
+
         return done, out.getvalue(), commands
 
     def test_linux_installs_only_the_missing_packages(self):
@@ -696,8 +730,10 @@ class SetupTests(unittest.TestCase):
 
     def test_linux_reads_the_package_states(self):
         states = "git installed\ncmake not-installed\nclang config-files\n"
+
         with mock.patch.object(setup.subprocess, "run", lambda command, **_: subprocess.CompletedProcess(command, 1, states, "")):
             missing = setup.missing_apt_packages()
+
         self.assertEqual(sorted(set(setup.APT_PACKAGES) - set(missing)), ["git"])
 
     def test_the_winget_command(self):
@@ -712,6 +748,7 @@ class SetupTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": "first"}):
             setup.read_installed_environment()
             folders = os.environ["PATH"].split(os.pathsep)
+
         self.assertEqual(folders[0], "first")
         self.assertGreater(len(folders), 1)
         self.assertEqual(len(folders), len(set(folders)))

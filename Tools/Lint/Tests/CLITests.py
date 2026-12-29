@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 MILLISECONDS = 1000.0
 TIMEOUT_SECONDS = 600
+
 SYNTHETIC_RULES = """
 [acronyms]
 preferred = ["UI"]
@@ -56,10 +57,12 @@ skip_folders = ["build"]
 
 def load_lint():
     """Tools/Lint.py loaded by path (isolated mode keeps its folder off sys.path)."""
+
     spec = importlib.util.spec_from_file_location("Lint", ROOT / "Tools" / "Lint.py")
     lint = importlib.util.module_from_spec(spec)
     sys.modules["Lint"] = lint
     spec.loader.exec_module(lint)
+
     return lint
 
 
@@ -72,6 +75,7 @@ def run(arguments, cwd=ROOT):
 
 def function_text(name, lines):
     """A function whose body is `lines` lines from its `{` to its `}`."""
+
     return f"void {name}()\n{{\n" + "\tx();\n" * (lines - 2) + "}\n"
 
 
@@ -80,11 +84,13 @@ def synthetic_tree(folder):
     (root / "Tools").mkdir()
     (root / "Tools" / "LintRules.toml").write_text(SYNTHETIC_RULES, encoding="utf-8")
     (root / "Source").mkdir()
+
     return root
 
 
 def repository_expectations(engine):
     """The checks over this repository: the launcher and the engine agree, the rules pass, the options exist."""
+
     direct = run([engine, "--root", str(ROOT)])
     launched = run([sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py")])
     benchmark = run([engine, "--root", str(ROOT), "--benchmark"])
@@ -95,6 +101,7 @@ def repository_expectations(engine):
     baseline = run([engine, "--root", str(ROOT), "--function-baseline"])
     committed = (ROOT / "Tools" / "FunctionLengthBaseline.tsv").read_bytes().replace(b"\r\n", b"\n")
     lines = direct.stdout.splitlines()
+
     return (
         ("the repository passes", (direct.returncode, lines[-1] if lines else ""), (0, "lint: PASS (0 failed rules)")),
         ("the launcher prints the engine's report unchanged", (launched.returncode, launched.stdout), (0, direct.stdout)),
@@ -142,6 +149,7 @@ def repository_expectations(engine):
 
 def baseline_expectations(engine):
     """--update-baseline and --init-baseline over a synthetic tree: rows only shrink, a missing file is created only on request."""
+
     with tempfile.TemporaryDirectory() as folder:
         root = synthetic_tree(folder)
         lint = [engine, "--root", str(root)]
@@ -164,6 +172,7 @@ def baseline_expectations(engine):
         grown = run([*lint, "--update-baseline"])
         grown_rows = rows(functions)
         scoped = run([*lint, "--update-baseline", "--file", "Source/A.cpp"])
+
         return (
             ("a function over the limit fails the run", failing.returncode, 1),
             ("--update-baseline refuses a missing baseline", (refused.returncode, "pass --init-baseline" in refused.stderr), (2, True)),
@@ -181,9 +190,11 @@ def baseline_expectations(engine):
 
 def launcher_expectations():
     """The launcher's own helpers: argument quoting for os.spawnv, and which program it takes (Tools/TestToolSources.py tests how)."""
+
     tool_sources = LINT.load_tool_sources()
     engine, _ = LINT.find_engine()
     selftest_extra = run([sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py"), "--selftest", "--only", "acronyms"])
+
     return (
         ("a plain argument is not quoted", LINT.quote("--only"), "--only"),
         ("an argument with a space is quoted", LINT.quote("a b"), '"a b"'),
@@ -220,7 +231,9 @@ def launcher_expectations():
 
 def timing(engine, repeat):
     """Median wall ms over `repeat` runs: the engine cold (--no-cache), warm (cached), on one file, and the launcher (warm)."""
+
     single_file = "Source/UI/CanvasDraw.cpp"
+
     for label, arguments in (
         ("PrismLabLint --no-cache (cold)", [engine, "--root", str(ROOT), "--no-cache"]),
         ("PrismLabLint (warm, cached)", [engine, "--root", str(ROOT)]),
@@ -229,10 +242,12 @@ def timing(engine, repeat):
     ):
         run([engine, "--root", str(ROOT)])  # fills the cache (and the OS file cache) before the samples
         samples = []
+
         for _ in range(repeat):
             start = time.perf_counter()
             run(arguments)
             samples.append((time.perf_counter() - start) * MILLISECONDS)
+
         print(
             f"timing: {label}: median {statistics.median(samples):.1f} ms of {repeat} runs (min {min(samples):.1f}, max {max(samples):.1f})"
         )
@@ -272,40 +287,52 @@ RULE_SAMPLES = {
 
 def rule_folders(node):
     """Every folder a LintRules.toml names in a `dirs` or `scan_dirs` list, however deep in its tables."""
+
     folders = []
+
     if isinstance(node, dict):
         for key, value in node.items():
             folders += value if key in ("dirs", "scan_dirs") else rule_folders(value)
     elif isinstance(node, list):
         for value in node:
             folders += rule_folders(value)
+
     return folders
 
 
 def rule_sample_expectations(engine):
     """Each rule of RULE_SAMPLES fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
+
     rules_text = (ROOT / "Tools" / "LintRules.toml").read_text(encoding="utf-8")
+
     zeroed = re.sub(
         r'(id = "(?:no_virtual|no_inheritance|no_shared_ownership|no_raw_threads|no_sfinae|todo_needs_task_id|no_disabled_code|no_sleep|braced|compound_return)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+',
         r"\1max_uses = 0",
         rules_text,
     )
+
     results = []
+
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         (root / "Tools").mkdir()
         (root / "Tools" / "LintRules.toml").write_text(zeroed, encoding="utf-8")
+
         for directory in rule_folders(tomllib.loads(zeroed)):
             (root / directory).mkdir(parents=True, exist_ok=True)
+
         for baseline in ("AcronymBaseline.tsv", "FunctionLengthBaseline.tsv"):
             (root / "Tools" / baseline).write_text("", encoding="utf-8")
+
         sample = root / "Source" / "Sample.cpp"
+
         for sample_name, (bad, good) in RULE_SAMPLES.items():
             rule_id = sample_name.split("#")[0]  # "rule#variant": more than one bad sample for a rule
             sample.write_text(bad, encoding="utf-8")
             failing = run([engine, "--root", str(root), "--only", rule_id])
             sample.write_text(good, encoding="utf-8")
             passing = run([engine, "--root", str(root), "--only", rule_id])
+
             results.append(
                 (
                     f"{sample_name} fails on its bad sample and passes on its good one",
@@ -313,6 +340,7 @@ def rule_sample_expectations(engine):
                     (1, True, 0),
                 )
             )
+
     return tuple(results)
 
 
@@ -322,10 +350,14 @@ def main():
     parser.add_argument("--repeat", type=int, default=5, help="runs per timing (default 5)")
     options = parser.parse_args()
     engine, problem = LINT.find_engine()
+
     if engine is None:
         print(f"cli_tests: no PrismLabLint: {problem}")
+
         return 1
+
     failures = 0
+
     for name, found, expected in (
         *repository_expectations(engine),
         *baseline_expectations(engine),
@@ -335,9 +367,12 @@ def main():
         if found != expected:
             print(f"cli_tests failed: {name}: {found!r}, expected {expected!r}")
             failures += 1
+
     print("cli_tests: " + ("failed" if failures else "ok"))
+
     if options.timing:
         timing(engine, options.repeat)
+
     return 1 if failures else 0
 
 

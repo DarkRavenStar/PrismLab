@@ -17,6 +17,7 @@ import sys
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
 # five lines as in Tools/Check.py).
 tool_common = sys.modules.get("ToolCommon")
+
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", pathlib.Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
@@ -44,6 +45,7 @@ def main():
     parser.add_argument("--run", action="store_true", help="start the editor after the build")
     options = parser.parse_args()
     PRESET = options.preset
+
     if options.release and PRESET != "msvc":
         print(f"RunEditor.py: --release changes only the msvc preset; {PRESET} builds Debug", file=sys.stderr)
 

@@ -24,11 +24,13 @@ def png(width, height, color_type=6):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
     header = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
+
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 def radiance(width, height):
     head = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y %d +X %d\n" % (height, width)
+
     return head + bytes((128, 64, 32, 129)) * (width * height)
 
 
@@ -50,11 +52,13 @@ def exr(width, height):
     first = len(header) + 8 * height
     offsets = b"".join(struct.pack("<Q", first + y * (8 + line_size)) for y in range(height))
     lines = b"".join(struct.pack("<iI", y, line_size) + struct.pack("<H", 0x3C00) * (width * 3) for y in range(height))
+
     return header + offsets + lines
 
 
 def gltf_parts():
     """A two-triangle mesh with normals, uvs, a texture, a skinless node tree, a light and a sparse accessor."""
+
     positions = struct.pack("<12f", 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0)
     normals = struct.pack("<12f", *([0, 0, 1] * 4))
     uvs = struct.pack("<8f", 0, 0, 1, 0, 0, 1, 1, 1)
@@ -64,13 +68,17 @@ def gltf_parts():
     image = png(4, 4)
     blob = b""
     views = []
+
     for part in (positions, normals, uvs, indices, sparse_index, sparse_value, image):
         while len(blob) % 4:
             blob += b"\x00"
+
         views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(part)})
         blob += part
+
     while len(blob) % 4:
         blob += b"\x00"
+
     document = {
         "asset": {"version": "2.0"},
         "scene": 0,
@@ -112,6 +120,7 @@ def gltf_parts():
         "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
     }
+
     return document, blob
 
 
@@ -119,6 +128,7 @@ def glb(document, blob):
     text = json.dumps(document, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     total = 12 + 8 + len(text) + 8 + len(blob)
+
     return (
         struct.pack("<III", 0x46546C67, 2, total)
         + struct.pack("<II", len(text), 0x4E4F534A)
@@ -131,18 +141,22 @@ def glb(document, blob):
 def gltf_text(document, blob):
     text_document = json.loads(json.dumps(document))
     text_document["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(blob).decode()
+
     return json.dumps(text_document).encode()
 
 
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
+
         return 2
+
     out = pathlib.Path(sys.argv[1])
 
     def folder(name):
         path = out / name
         path.mkdir(parents=True, exist_ok=True)
+
         return path
 
     def copy(name, pattern):
@@ -156,6 +170,7 @@ def main():
     copy("fuzz_materialx", "Source/Material/Tests/Mtlx/*.mtlx")
     copy("fuzz_tour", "Source/Editor/Tours/*.tour.json")
     copy("fuzz_tour", "Source/Editor/Tests/Data/*.tour.json")
+
     write(
         "fuzz_tour",
         "pointer.tour.json",
@@ -174,18 +189,22 @@ def main():
             }
         ).encode(),
     )
+
     node = '{"m_Type":"%s","m_Position":[%d,0]}'
     nodes = ",".join([node % ("OpenPbrSurface", 0), node % ("MaterialOutput", 300), node % ("RGB", -300)])
+
     body = (
         '"m_Nodes":[' + nodes + '],"m_Links":[{"m_FromNode":0,"m_FromOutput":0,"m_ToNode":1,"m_ToInput":0},'
         '{"m_FromNode":2,"m_FromOutput":0,"m_ToNode":0,"m_ToInput":1}],"m_Values":[{"m_Node":0,"m_Input":3,'
         '"m_Value":[0.5,0.25,1,0]}],"m_Frames":[{"m_Title":"f","m_Position":[0,0],"m_Size":[100,100]}]}'
     )
+
     write("fuzz_document", "small.prismdoc", ('{"m_Version":2,"m_Type":"material",' + body).encode())
     # a clipboard text names "<document type> nodes" and carries no frames (Editor/NodeClipboard.h)
     copied = body[: body.index(',"m_Frames"')] + "}"
     write("fuzz_clipboard", "small.json", ('{"m_Version":2,"m_Type":"material nodes",' + copied).encode())
     write("fuzz_settings", "small.json", b'{"m_Version":1,"m_Settings":{"m_ShowGrid":false}}')
+
     write(
         "fuzz_scene",
         "small.json",
@@ -193,6 +212,7 @@ def main():
         b'"m_Locals":[{},{}],"m_IsVisible":[1,1],"m_ModelInstances":[4294967295,4294967295],'
         b'"m_SourceNodes":[4294967295,4294967295]}',
     )
+
     write("fuzz_image", "a.png", png(8, 8))
     write("fuzz_image", "gray.png", png(3, 5, 0))
     write("fuzz_image", "a.hdr", radiance(4, 4))
@@ -203,6 +223,7 @@ def main():
     folder("fuzz_texture_cache")
     folder("fuzz_undo_file")
     print("seeds written to", out)
+
     return 0
 
 

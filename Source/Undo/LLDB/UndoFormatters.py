@@ -57,19 +57,24 @@ _FORMATS = {
 
 def step_summary(label, parent, change_count, time_ms):
     """The one-line text of an undo::UndoStep."""
+
     if parent == NO_STEP:
         return "%s  (root)" % label
+
     return "%s  parent %d  %d changes  at %d ms" % (label, parent, change_count, time_ms)
 
 
 def change_summary(domain_name, op_name, path, target_index, target_generation, old_size, new_size):
     """The one-line text of an undo::UndoChange; `op_name` is "" when the domain does not name its ops."""
+
     op = (" " + op_name) if op_name else ""
+
     return "[%s]%s %s  target %d:%d  %d -> %d bytes" % (domain_name, op, path, target_index, target_generation, old_size, new_size)
 
 
 def history_summary(current, saved, step_count, change_count, byte_count):
     """The one-line text of an undo::UndoHistory."""
+
     return "current %d, saved %s, %d steps, %d changes, %d bytes" % (
         current,
         "none" if saved == NO_STEP else str(saved),
@@ -86,29 +91,38 @@ def decode_payload(encoding, type_code, raw, size=None):
     type ("" when the change has none), `raw` the payload bytes, or their start when they are long: `size` is then the
     length of the whole payload.
     """
+
     if encoding == "STRING":
         text = bytes(raw[:MAX_TEXT_BYTES]).decode("utf-8", errors="replace")
+
         return '"%s%s"' % (text, "..." if len(raw) > MAX_TEXT_BYTES else "")
+
     if encoding == "BYTES":
         fmt = _FORMATS.get((type_code, len(raw)))
+
         if fmt is not None:
             value = struct.unpack("<" + fmt, bytes(raw))[0]
+
             return "%g" % value if fmt in ("f", "d") else str(value)
+
     return "%d bytes" % (len(raw) if size is None else size)
 
 
 def row_count(element_count):
     """How many rows of a table of that many elements are offered as children."""
+
     return min(element_count, MAX_ROWS)
 
 
 def change_row_name(index, path, old_text, new_text):
     """The name of a change child of the history: [change 0] m_Roughness: 0.5 -> 0.25."""
+
     return "[change %d] %s: %s -> %s" % (index, path, old_text, new_text)
 
 
 def step_row_name(index, current):
     """The name of a step child of the history: [step 4] <- current."""
+
     return "[step %d]%s" % (index, "  <- current" if index == current else "")
 
 
@@ -125,53 +139,69 @@ _VECTOR_LAYOUTS = (
 def _member(value, *names):
     for name in names:
         value = value.GetChildMemberWithName(name)
+
         if not value.IsValid():
             return None
+
     return value
 
 
 def _unsigned(value, name):
     child = value.GetChildMemberWithName(name)
+
     return child.GetValueAsUnsigned() if child.IsValid() else 0
 
 
 def _text(value):
     """A fixed char array member as a Python string, up to its terminator."""
+
     data = value.GetData()
     error = lldb.SBError()
     raw = data.ReadRawData(error, 0, data.GetByteSize())
+
     return bytes(raw).split(b"\0", 1)[0].decode("utf-8", errors="replace")
 
 
 def _vector(vector):
     """(first element's address, element count, element SBType) of a std::vector SBValue, or (0, 0, None)."""
+
     vector = vector.GetNonSyntheticValue()
+
     for begin_path, end_path in _VECTOR_LAYOUTS:
         begin = _member(vector, *begin_path)
         end = _member(vector, *end_path)
+
         if begin is None or end is None:
             continue
+
         element_type = begin.GetType().GetPointeeType()
         size = element_type.GetByteSize()
         first = begin.GetValueAsUnsigned()
         count = (end.GetValueAsUnsigned() - first) // size if size else 0
+
         return first, count, element_type
+
     return 0, 0, None
 
 
 def _element(vector, index, name):
     first, count, element_type = _vector(vector)
+
     if index >= count:
         return None
+
     address = first + index * element_type.GetByteSize()
+
     return vector.CreateValueFromAddress(name, address, element_type)
 
 
 def _read(value, address, size):
     """`size` bytes of the debuggee's memory at `address` (empty when it cannot be read)."""
+
     process = value.GetProcess()
     error = lldb.SBError()
     raw = process.ReadMemory(address, size, error) if size > 0 else b""
+
     return bytes(raw) if error.Success() else b""
 
 
@@ -179,19 +209,25 @@ def _payload(history, change, begin_name, size_name):
     arena, arena_size, _ = _vector(history.GetChildMemberWithName("m_Bytes"))
     begin = _unsigned(change, begin_name)
     size = _unsigned(change, size_name)
+
     if begin + size > arena_size:
         return "?"
+
     encoding = change.GetChildMemberWithName("m_Encoding").GetValue() or ""
     type_code = ""
     value_type = change.GetChildMemberWithName("m_ValueType")
+
     if value_type.IsValid() and value_type.GetValueAsUnsigned() != 0:
         type_code = (value_type.Dereference().GetChildMemberWithName("m_Type").GetValue() or "").split("::")[-1]
+
     raw = _read(history, arena + begin, min(size, MAX_TEXT_BYTES + 1))
+
     return decode_payload(encoding.split("::")[-1], type_code, raw, size)
 
 
 def step_summary_provider(value, internal_dict):
     value = value.GetNonSyntheticValue()
+
     return step_summary(
         _text(value.GetChildMemberWithName("m_Label")),
         _unsigned(value, "m_Parent"),
@@ -205,17 +241,20 @@ def change_summary_provider(value, internal_dict):
     domain_name = "?"
     op_name = ""
     domain = value.GetChildMemberWithName("m_Domain")
+
     if domain.GetValueAsUnsigned() != 0:
         domain_value = domain.Dereference()
         domain_name = domain_value.GetChildMemberWithName("m_Name").GetSummary() or "?"
         domain_name = domain_name.strip('"')
         op_names = domain_value.GetChildMemberWithName("m_OpNames").GetValueAsUnsigned()
         op = _unsigned(value, "m_Op")
+
         if op_names != 0 and op < _unsigned(domain_value, "m_OpCount"):
             pointer_size = value.GetProcess().GetAddressByteSize()
             name_address = int.from_bytes(_read(value, op_names + op * pointer_size, pointer_size), "little")
             error = lldb.SBError()
             op_name = value.GetProcess().ReadCStringFromMemory(name_address, 64, error) if name_address else ""
+
     return change_summary(
         domain_name,
         op_name,
@@ -229,6 +268,7 @@ def change_summary_provider(value, internal_dict):
 
 def history_summary_provider(value, internal_dict):
     value = value.GetNonSyntheticValue()
+
     return history_summary(
         _unsigned(value, "m_Current"),
         _unsigned(value, "m_Saved"),
@@ -248,6 +288,7 @@ class UndoHistoryChildren:
     def update(self):
         self.step_count = row_count(_vector(self.value.GetChildMemberWithName("m_Steps"))[1])
         self.change_count = row_count(_vector(self.value.GetChildMemberWithName("m_Changes"))[1])
+
         return False
 
     def has_children(self):
@@ -262,18 +303,24 @@ class UndoHistoryChildren:
     def get_child_at_index(self, index):
         if index < self.step_count:
             current = _unsigned(self.value, "m_Current")
+
             return _element(self.value.GetChildMemberWithName("m_Steps"), index, step_row_name(index, current))
+
         index -= self.step_count
         change = _element(self.value.GetChildMemberWithName("m_Changes"), index, "")
+
         if change is None:
             return None
+
         old_text = _payload(self.value, change, "m_OldBegin", "m_OldSize")
         new_text = _payload(self.value, change, "m_NewBegin", "m_NewSize")
+
         row = _element(
             self.value.GetChildMemberWithName("m_Changes"),
             index,
             change_row_name(index, _text(change.GetChildMemberWithName("m_Path")), old_text, new_text),
         )
+
         return row
 
 
@@ -299,16 +346,19 @@ def _selftest():
 
     check("root", step_summary("Original", NO_STEP, 0, 0), "Original  (root)")
     check("step", step_summary("Move", 2, 1, 1500), "Move  parent 2  1 changes  at 1500 ms")
+
     check(
         "change named op",
         change_summary("graph", "ADD_NODE", "node 12", 12, 3, 0, 24),
         "[graph] ADD_NODE node 12  target 12:3  0 -> 24 bytes",
     )
+
     check(
         "change plain",
         change_summary("object fields", "", "m_Roughness", 0, 0, 4, 4),
         "[object fields] m_Roughness  target 0:0  4 -> 4 bytes",
     )
+
     check("history", history_summary(4, 0, 5, 4, 96), "current 4, saved 0, 5 steps, 4 changes, 96 bytes")
     check("history never saved", history_summary(1, NO_STEP, 2, 1, 8), "current 1, saved none, 2 steps, 1 changes, 8 bytes")
     check("f32", decode_payload("BYTES", "F32", struct.pack("<f", 0.25)), "0.25")
@@ -330,13 +380,17 @@ def _selftest():
     check("step row", step_row_name(4, 4), "[step 4]  <- current")
     check("step row other", step_row_name(3, 4), "[step 3]")
     check("change row", change_row_name(0, "m_Roughness", "0.5", "0.25"), "[change 0] m_Roughness: 0.5 -> 0.25")
+
     for failure in failures:
         print("FAIL", failure)
+
     print("undo_formatters selftest: %d failures" % len(failures))
+
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv[1:]:
         sys.exit(_selftest())
+
     print(__doc__)

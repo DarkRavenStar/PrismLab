@@ -24,6 +24,7 @@ import tempfile  # noqa: E402
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the
 # same five lines as in Tools/Check.py).
 tool_common = sys.modules.get("ToolCommon")
+
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", pathlib.Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
@@ -40,6 +41,7 @@ def DefaultBuildDir(preset: str) -> pathlib.Path:
     base = pathlib.Path(tempfile.gettempdir()) / "prismlab-compile-db"
     # two clones with the same folder name must not share a CMake cache: CMake refuses a cache of another source folder
     checkout = hashlib.sha256(str(ROOT).encode()).hexdigest()[:8]
+
     return base / f"{ROOT.name}-{checkout}-{preset}"
 
 
@@ -49,22 +51,29 @@ def DefaultPreset() -> str:
 
 def NameTargets(database: str) -> str:
     """The database with --target after every MSVC-style compiler whose folder says what it compiles for."""
+
     entries = json.loads(database)
+
     for entry in entries:
         if "command" in entry:
             entry["command"] = COMPILER_WITH_TARGET.sub(
                 lambda match: f"{match[1]} --target={TARGET_TRIPLES[match[2].lower()]}", entry["command"]
             )
+
     return json.dumps(entries, indent=1) + "\n"
 
 
 def CopyDatabase(sourceDir: pathlib.Path, destination: pathlib.Path) -> int:
     src = sourceDir / "compile_commands.json"
+
     if not src.is_file():
         print(f"gen_compile_commands: not found: {src}", file=sys.stderr)
+
         return 1
+
     destination.write_text(NameTargets(src.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     print(f"gen_compile_commands: wrote {destination} ({src.stat().st_size} bytes)")
+
     return 0
 
 
@@ -75,27 +84,38 @@ def RunSelfTest() -> int:
         srcDir.mkdir()
         (srcDir / "compile_commands.json").write_text("[]\n", encoding="utf-8")
         dst = tmpPath / "compile_commands.json"
+
         if CopyDatabase(srcDir, dst) != 0 or dst.read_text(encoding="utf-8") != "[]\n":
             print("gen_compile_commands selftest: copy failed", file=sys.stderr)
+
             return 1
+
         commands = [
             r"C:\VS\bin\Hostx64\x64\cl.exe  /nologo /TP a.cpp",
             r'"C:\Program Files\LLVM\x64\bin\clang-cl.exe" /c a.cpp',
             "/usr/bin/g++ -c a.cpp",
         ]
+
         named = [entry["command"] for entry in json.loads(NameTargets(json.dumps([{"command": command} for command in commands])))]
+
         expected = [
             r"C:\VS\bin\Hostx64\x64\cl.exe --target=x86_64-pc-windows-msvc  /nologo /TP a.cpp",
             r'"C:\Program Files\LLVM\x64\bin\clang-cl.exe" --target=x86_64-pc-windows-msvc /c a.cpp',
             "/usr/bin/g++ -c a.cpp",
         ]
+
         if named != expected:
             print(f"gen_compile_commands selftest: targets wrong: {named}", file=sys.stderr)
+
             return 1
+
         if CopyDatabase(tmpPath / "missing", dst) == 0:
             print("gen_compile_commands selftest: missing source should fail", file=sys.stderr)
+
             return 1
+
     print("gen_compile_commands selftest: ok")
+
     return 0
 
 
@@ -114,8 +134,10 @@ def Main(argv: list[str]) -> int:
         return RunSelfTest()
 
     destination = ROOT / "compile_commands.json"
+
     if args.if_missing and destination.is_file():
         return 0
+
     if args.from_build:
         return CopyDatabase(pathlib.Path(args.from_build).resolve(), destination)
 
@@ -123,9 +145,11 @@ def Main(argv: list[str]) -> int:
         tool_common.fetch_missing_submodules()
     except subprocess.CalledProcessError as error:
         return error.returncode
+
     buildDir = pathlib.Path(args.build_dir).resolve() if args.build_dir else DefaultBuildDir(args.preset)
     buildDir.mkdir(parents=True, exist_ok=True)
     toolchains = ROOT / "Tools" / "Toolchains.py"
+
     cmd = [
         sys.executable,
         "-IB",
@@ -140,9 +164,12 @@ def Main(argv: list[str]) -> int:
         str(buildDir),
         *extra,
     ]
+
     completed = subprocess.run(cmd, cwd=str(ROOT), check=False)
+
     if completed.returncode != 0:
         return completed.returncode
+
     return CopyDatabase(buildDir, destination)
 
 

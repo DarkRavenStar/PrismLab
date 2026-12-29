@@ -23,26 +23,34 @@ MAX_ROWS = 1000
 
 def _vector(value):
     """(start pointer, element count) of a libstdc++ std::vector."""
+
     impl = value["_M_impl"]
     start = impl["_M_start"]
+
     return start, int(impl["_M_finish"] - start)
 
 
 def _text(chars):
     """A fixed char array as a Python string (up to the terminator)."""
+
     return chars.string(length=int(chars.type.sizeof)).split("\0", 1)[0]
 
 
 def _typed(history, change, begin, size):
     """The payload [begin, begin + size) of the arena as a readable value."""
+
     arena, _ = _vector(history["m_Bytes"])
     address = arena + begin
     encoding = str(change["m_Encoding"]).split("::")[-1]
+
     if encoding == "STRING":
         return '"' + address.cast(gdb.lookup_type("char").pointer()).string(length=size) + '"'
+
     value_type = change["m_ValueType"]
+
     if int(value_type) != 0:
         code = str(value_type["m_Type"]).split("::")[-1]
+
         names = {
             ("F32", 4): "float",
             ("F64", 8): "double",
@@ -58,9 +66,12 @@ def _typed(history, change, begin, size):
             ("U64", 8): "unsigned long long",
             ("I64", 8): "long long",
         }
+
         name = names.get((code, size))
+
         if name is not None:
             return str(address.cast(gdb.lookup_type(name).pointer()).dereference())
+
     return "%d bytes" % size
 
 
@@ -71,8 +82,10 @@ class UndoStepPrinter:
     def to_string(self):
         parent = int(self.value["m_Parent"])
         label = _text(self.value["m_Label"])
+
         if parent == NO_STEP:
             return "%s  (root)" % label
+
         return "%s  parent %d  %d changes  at %d ms" % (label, parent, int(self.value["m_ChangeCount"]), int(self.value["m_TimeMs"]))
 
 
@@ -83,6 +96,7 @@ class UndoChangePrinter:
     def to_string(self):
         domain = self.value["m_Domain"]
         name = domain["m_Name"].string() if int(domain) != 0 else "?"
+
         return "[%s] %s  target %d:%d  %d -> %d bytes" % (
             name,
             _text(self.value["m_Path"]),
@@ -102,6 +116,7 @@ class UndoHistoryPrinter:
         _, changes = _vector(self.value["m_Changes"])
         _, size = _vector(self.value["m_Bytes"])
         saved = int(self.value["m_Saved"])
+
         return "current %d, saved %s, %d steps, %d changes, %d bytes" % (
             int(self.value["m_Current"]),
             "none" if saved == NO_STEP else str(saved),
@@ -113,10 +128,13 @@ class UndoHistoryPrinter:
     def children(self):
         current = int(self.value["m_Current"])
         start, count = _vector(self.value["m_Steps"])
+
         for index in range(min(count, MAX_ROWS)):
             marker = "  <- current" if index == current else ""
             yield "[step %d]%s" % (index, marker), (start + index).dereference()
+
         start, count = _vector(self.value["m_Changes"])
+
         for index in range(min(count, MAX_ROWS)):
             change = (start + index).dereference()
             old = _typed(self.value, change, int(change["m_OldBegin"]), int(change["m_OldSize"]))
@@ -126,12 +144,16 @@ class UndoHistoryPrinter:
 
 def _lookup(value):
     name = str(value.type.strip_typedefs().unqualified())
+
     if name == "undo::UndoHistory":
         return UndoHistoryPrinter(value)
+
     if name == "undo::UndoStep":
         return UndoStepPrinter(value)
+
     if name == "undo::UndoChange":
         return UndoChangePrinter(value)
+
     return None
 
 

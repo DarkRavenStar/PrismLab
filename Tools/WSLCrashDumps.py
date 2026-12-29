@@ -28,12 +28,14 @@ BYTES_PER_MEGABYTE = 1024 * 1024
 
 def dump_folder():
     """%TEMP%/wsl-crashes: where WSL on Windows writes its dumps."""
+
     return Path(os.environ.get("TEMP") or tempfile.gettempdir()) / DUMP_FOLDER_NAME
 
 
 def scan_dumps(folder):
     """(names of the files in the dump folder, why it could not be read or ""). A folder that does not exist is empty and
     fine: no process has crashed yet."""
+
     try:
         with os.scandir(folder) as entries:
             return {entry.name for entry in entries if entry.is_file()}, ""
@@ -45,11 +47,13 @@ def scan_dumps(folder):
 
 def list_dumps(folder):
     """The names of scan_dumps; empty also when the folder cannot be read (judge_step says so)."""
+
     return scan_dumps(folder)[0]
 
 
 def program_prefix(wsl_build_folder):
     """How the program part of a dump name starts for every executable below `wsl_build_folder` (a /mnt/... path)."""
+
     return wsl_build_folder.rstrip("/").replace("/", "_") + "_"
 
 
@@ -69,6 +73,7 @@ def judge_step(folder, before, prefixes, code, label, reported=None, noted=None)
     programs left a dump (those files are deleted) or when the folder could not be read, so nothing was checked; the
     failure text starts with '---' like Check.py's other failure blocks, and the note lists the new files that were kept.
     Either text is empty when there is nothing to say."""
+
     prefixes = (prefixes,) if isinstance(prefixes, str) else tuple(prefixes)
     own, kept = [], []
     names, unreadable = scan_dumps(folder)
@@ -78,35 +83,47 @@ def judge_step(folder, before, prefixes, code, label, reported=None, noted=None)
     unreadable = unreadable or later_unreadable
     new = names - before
     before.update(new)
+
     for name in sorted(new):
         path = Path(folder) / name
         size = size_text(path)
         match = DUMP_NAME.match(name)
         prefix = None if match is None else next((p for p in prefixes if match["program"].startswith(p)), None)
+
         if prefix is None:
             if noted is None or name not in noted:
                 kept.append(f"{name} ({size})")
+
             if noted is not None:
                 noted.add(name)
+
             continue
+
         try:
             path.unlink()
             state = "deleted"
         except OSError as error:
             state = f"NOT deleted: {error}"
+
         program = match["program"][len(prefix) :]
         own.append(f"{program} (pid {match['pid']}, signal {match['signal']}, {size}, {state})")
+
         if reported is not None:
             reported.add(name)
+
     failure, note = "", ""
+
     if own:
         code = code or 1
         failure = f"--- {label}: {len(own)} WSL crash dump(s) from this step in {folder}:\n" + "\n".join(own)
+
     if kept:
         note = f"{label}: {len(kept)} new file(s) in {folder} from other programs, kept: " + ", ".join(kept)
+
     if unreadable:  # nothing was listed, so there is no other text to keep
         code = code or 1
         failure = f"--- {label}: {folder} could not be read, crash dumps were not checked: {unreadable}"
+
     return code, failure, note
 
 
@@ -122,6 +139,7 @@ def selftest():
     own_dump = "wsl-crash-200-42-_mnt_c_work_repo_Build_LinuxClang_Bin_Debug_crash_child-11.dmp"
     other_preset = "wsl-crash-200-43-_mnt_c_work_repo_Build_LinuxClangASanUBSan_Bin_Debug_crash_child-11.dmp"
     other_project = "wsl-crash-200-44-_home_someone_other_project_engine-11.dmp"
+
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary) / DUMP_FOLDER_NAME
         expect(list_dumps(folder) == set(), "a missing folder lists as empty")
@@ -134,8 +152,10 @@ def selftest():
         code, failure, note = judge_step(folder, before, prefix, 0, "linux-clang test")
         expect(code != 0, "a new dump of the step fails it")
         expect(failure.startswith("--- linux-clang test:"), "the failure block names the step")
+
         for part in ("Bin_Debug_crash_child", "pid 42", "signal 11", "2.0 MB", "deleted"):
             expect(part in failure, f"the failure block says {part!r}")
+
         expect(note == "", "no note without kept files")
         expect(not (folder / own_dump).exists(), "the step's dump is deleted")
         expect((folder / old_dump).exists(), "a dump from before the step stays")
@@ -172,16 +192,21 @@ def selftest():
         code, failure, note = judge_step(not_a_folder, set(), prefix, 0, "step")
         expect(code != 0 and failure.startswith("--- step:") and "could not be read" in failure, "an unreadable folder fails the step")
         expect(judge_step(not_a_folder, set(), prefix, 8, "step")[0] == 8, "an unreadable folder keeps a failed step's code")
+
     for failure in failures:
         print("selftest failed:", failure)
+
     print("wsl_crash_dumps selftest: " + ("failed" if failures else "ok"))
+
     return 1 if failures else 0
 
 
 def main():
     if sys.argv[1:] != ["--selftest"]:
         print("usage: python -I Tools/WSLCrashDumps.py --selftest")
+
         return 2
+
     return selftest()
 
 

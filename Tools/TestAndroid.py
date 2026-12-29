@@ -14,10 +14,12 @@ from unittest import mock
 
 # Loaded by path, as the tools load each other: isolated mode (python -I) keeps this folder off sys.path.
 tool_common = sys.modules.get("ToolCommon")
+
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
+
 android = tool_common.load_tool("Android")  # the file name exactly: Linux file systems are case-sensitive
 compile_shaders = tool_common.load_tool("CompileShaders")
 
@@ -27,21 +29,27 @@ class AndroidRenderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_directory = Path(temporary_directory)
             artifacts = ("run-caps.txt", "android-actual.png", "emulator.log", "vkjson.txt", "logcat.txt", "report.txt")
+
             for name in artifacts + ("notes.txt",):
                 (output_directory / name).write_text("old", encoding="utf-8")
+
             shaders = output_directory / "shaders"
             shaders.mkdir()
             (shaders / "shader.spv").write_bytes(b"shader")
+
             with mock.patch.object(android, "RENDER_LOG_DIR", output_directory):
                 android.clear_render_outputs()
+
             for name in artifacts:
                 self.assertFalse((output_directory / name).exists(), name)
+
             self.assertTrue((output_directory / "notes.txt").exists())
             self.assertTrue((shaders / "shader.spv").exists())
 
     def test_render_is_skipped_only_when_no_run_had_a_gpu(self):
         self.assertEqual(android.render_exit_code([0, 0]), 0)
         self.assertEqual(android.render_exit_code([77, 77]), 77)
+
         for codes in ([0, 77], [77, 1], [None, 0], []):
             self.assertEqual(android.render_exit_code(codes), 1)
 
@@ -62,12 +70,14 @@ class AndroidRenderTests(unittest.TestCase):
     def test_image_api_level_is_read_from_the_avd_config(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             avd_home = Path(temporary_directory)
+
             for name, sysdir in (
                 ("old", "system-images\\android-29\\google_apis\\x86_64\\"),
                 ("new", "system-images/android-36/default/x86_64/"),
             ):
                 (avd_home / f"{name}.avd").mkdir()
                 (avd_home / f"{name}.avd" / "config.ini").write_text(f"image.sysdir.1={sysdir}\n", encoding="utf-8")
+
             (avd_home / "empty.avd").mkdir()
             (avd_home / "empty.avd" / "config.ini").write_text("hw.gpu.mode=auto\n", encoding="utf-8")
             found = {"avd_home": avd_home}
@@ -80,8 +90,10 @@ class AndroidRenderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             avd_home, elsewhere, image = root / "avd", root / "elsewhere", root / "system-images" / "android-36" / "x86_64"
+
             for folder in (avd_home, elsewhere, image):
                 folder.mkdir(parents=True)
+
             (avd_home / "prism.ini").write_text(f"avd.ini.encoding=UTF-8\npath={elsewhere}\ntarget=android-36\n", encoding="utf-8")
             (elsewhere / "config.ini").write_text("image.sysdir.1=system-images/android-36/x86_64/\n", encoding="utf-8")
             (image / "build.prop").write_text("ro.system.product.cpu.abilist=x86_64,arm64-v8a\n", encoding="utf-8")
@@ -93,6 +105,7 @@ class AndroidRenderTests(unittest.TestCase):
     def test_failed_stdout_cleanup_prevents_launch(self):
         with mock.patch.object(android, "adb", side_effect=[(0, ""), (1, "permission denied")]) as adb:
             exit_code, output = android.render_app_run({}, "emulator-5554", "caps", "--caps")
+
         self.assertIsNone(exit_code)
         self.assertIn("output cleanup failed: permission denied", output)
         self.assertEqual(adb.call_count, 2)
@@ -105,6 +118,7 @@ class AndroidRenderTests(unittest.TestCase):
                 mock.patch.object(android.time, "sleep"),
             ):
                 exit_code, output = android.render_app_run({}, "emulator-5554", "caps", "--caps")
+
             self.assertEqual(exit_code, 0)
             self.assertEqual(output, "EXIT=0\n")
             self.assertEqual((Path(temporary_directory) / "run-caps.txt").read_text(encoding="utf-8"), output)
@@ -113,14 +127,17 @@ class AndroidRenderTests(unittest.TestCase):
 class SPIRVOnlyTests(unittest.TestCase):
     def run_compiler(self, root, *flags, dxil_dir=None):
         """Runs compile_shaders.main on one two-stage shader with a fake DXC. Returns (suffixes compiled, dxil lookup mock, output)."""
+
         compiled = []
 
         def fake_compile(dxc, env, include_dirs, source, entry, stage, spirv, out, target_env):
             compiled.append(out.suffix)
             out.write_bytes(b"blob")
+
             return True
 
         output = io.StringIO()
+
         with (
             mock.patch.object(sys, "argv", ["CompileShaders.py", str(root / "src"), str(root / "out"), *flags]),
             mock.patch.object(compile_shaders, "find_dxc", return_value=Path("dxc")),
@@ -130,6 +147,7 @@ class SPIRVOnlyTests(unittest.TestCase):
             contextlib.redirect_stdout(output),
         ):
             self.exit_code = compile_shaders.main()
+
         return sorted(compiled), find_dxil_dir, output.getvalue()
 
     def make_sources(self, root):
@@ -142,14 +160,17 @@ class SPIRVOnlyTests(unittest.TestCase):
 
         def fake_run(args, **_options):
             Path(args[args.index("-Fo") + 1]).write_bytes(b"blob")
+
             return mock.Mock(returncode=returncode, stdout="", stderr="")
 
         output = io.StringIO()
+
         with (
             mock.patch.object(compile_shaders.subprocess, "run", side_effect=fake_run),
             contextlib.redirect_stdout(output),
         ):
             result = compile_shaders.compile_one(Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv")
+
         return result, sorted(path.name for path in root.iterdir())
 
     def test_a_compiled_blob_appears_under_its_real_name_only(self):
@@ -175,17 +196,21 @@ class SPIRVOnlyTests(unittest.TestCase):
     def test_a_compiler_that_wrote_nothing_fails_the_job(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
+
             with (
                 mock.patch.object(compile_shaders.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="", stderr="")),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 result = compile_shaders.compile_one(Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv")
+
             self.assertFalse(result)
             self.assertEqual(list(root.iterdir()), [])
 
     def check_dxc(self, found):
         """Runs `CompileShaders.py --check-dxc` with find_dxc mocked to `found`. Returns (exit code, output)."""
+
         output = io.StringIO()
+
         with (
             mock.patch.object(sys, "argv", ["CompileShaders.py", "--check-dxc"]),
             mock.patch.object(compile_shaders, "find_dxc", return_value=found),
@@ -230,6 +255,7 @@ class SPIRVOnlyTests(unittest.TestCase):
         with mock.patch.object(compile_shaders.subprocess, "run", return_value=mock.Mock(stdout="1.0")):
             full = compile_shaders.build_stamp("dxc", [])
             spirv = compile_shaders.build_stamp("dxc", [], True)
+
         self.assertNotEqual(full, spirv)
         self.assertIn("spirv_only", spirv)
         self.assertNotIn("spirv_only", full)
@@ -249,21 +275,25 @@ class FixedShaderTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text("", encoding="utf-8")
         os.utime(path, (modified, modified))
+
         return path
 
     def compile(self, code=0, writes_spv=True, **options):
         def fake_run(command, cwd, env, log_name):
             if writes_spv:
                 (self.out / "A.VSMain.spv").write_bytes(b"spv")
+
             return code, "compiler output"
 
         output = io.StringIO()
+
         with (
             mock.patch.object(android, "run_logged", side_effect=fake_run) as run,
             mock.patch.object(android, "environment", return_value={}),
             contextlib.redirect_stdout(output),
         ):
             result = android.compile_fixed_shaders(self.host, self.out, {}, "shaders.log", **options)
+
         return result, run, output.getvalue()
 
     def test_uses_newest_header_and_flags(self):
@@ -294,6 +324,7 @@ class FixedShaderTests(unittest.TestCase):
 
     def test_missing_dxc_exits_when_shaders_are_required(self):
         self.make_header("a", 1000)
+
         with self.assertRaisesRegex(SystemExit, "DXC is missing"):
             self.compile(writes_spv=False, require_shaders=True)
 
@@ -305,6 +336,7 @@ class FixedShaderTests(unittest.TestCase):
 
     def test_compile_error_exits_even_when_shaders_are_optional(self):
         self.make_header("a", 1000)
+
         with self.assertRaisesRegex(SystemExit, "shader compilation failed"):
             self.compile(code=1)
 
@@ -312,6 +344,7 @@ class FixedShaderTests(unittest.TestCase):
 class BuildApkTests(unittest.TestCase):
     def build(self, native_code=0, **options):
         """Runs build_apk with Gradle, the host generator and the shader steps faked. Returns the calls in order."""
+
         with tempfile.TemporaryDirectory() as temporary_directory:
             host = Path(temporary_directory)
             apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
@@ -323,6 +356,7 @@ class BuildApkTests(unittest.TestCase):
 
             def fake_run(command, cwd, env, log_name):
                 calls.gradle(command[2], log_name)
+
                 return (native_code if command[2] == "externalNativeBuildDebug" else 0), ""
 
             with (
@@ -336,11 +370,14 @@ class BuildApkTests(unittest.TestCase):
                 contextlib.redirect_stdout(self.output),
             ):
                 android.build_apk("x86_64", {}, **options)
+
             self.host = host
+
             return calls.mock_calls
 
     def test_default_build_compiles_shaders_between_gradle_runs(self):
         calls = self.build()
+
         self.assertEqual(
             calls,
             [
@@ -357,6 +394,7 @@ class BuildApkTests(unittest.TestCase):
 
     def test_explicit_shaders_are_copied_with_preview_cache(self):
         calls = self.build(shaders="desktop-shaders", preview_cache_tool="tool")
+
         self.assertEqual(
             calls,
             [
@@ -397,6 +435,7 @@ class AppShaderAssetTests(unittest.TestCase):
 
     def fill(self, folder):
         folder.mkdir(parents=True, exist_ok=True)
+
         for name in self.LEFT_BY_THE_SHADER_BUILD:
             (folder / name).write_bytes(b"left by the shader build")
 
@@ -404,6 +443,7 @@ class AppShaderAssetTests(unittest.TestCase):
         def fake_run(command, cwd, env, log_name):
             if log_name.startswith("shaders-"):  # CompileShaders.py: its output folder is the argument before --include-dir
                 self.fill(Path(command[command.index("--include-dir") - 1]))
+
             return 0, ""
 
         with (
@@ -436,21 +476,27 @@ class PreRotationBlobTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             shaders = Path(temporary_directory)
             (shaders / "Forward.VSMain.spv").write_bytes(b"other shader")  # other blobs do not stand in for it
+
             with self.assertRaisesRegex(SystemExit, "black screen.*PreRotation.VSImGuiTurned.spv"):
                 android.require_pre_rotation_blobs(shaders)
+
             (shaders / android.PRE_ROTATION_BLOBS[0]).write_bytes(b"vertex")
+
             with self.assertRaisesRegex(SystemExit, "PreRotation.PSImGuiTurned.spv"):
                 android.require_pre_rotation_blobs(shaders)
 
     def test_both_blobs_pass(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             shaders = Path(temporary_directory)
+
             for name in android.PRE_ROTATION_BLOBS:
                 (shaders / name).write_bytes(b"blob")
+
             android.require_pre_rotation_blobs(shaders)
 
     def test_the_names_are_the_entries_the_editor_loads(self):
         source = (android.ROOT / "Source" / "Editor" / "VulkanPreRotation.cpp").read_text(encoding="utf-8")
+
         for name in android.PRE_ROTATION_BLOBS:
             _, entry, _ = name.split(".")
             self.assertIn(f'"{entry}"', source)
@@ -524,6 +570,7 @@ class GradleNetworkTests(unittest.TestCase):
     def fill_cache(self, gradle_home, version, has_resource_packer=True):
         modules = gradle_home / "caches" / "modules-2" / "files-2.1" / "com.android.tools.build"
         (modules / "gradle" / version).mkdir(parents=True)
+
         if has_resource_packer:
             (modules / "aapt2" / f"{version}-12006047").mkdir(parents=True)
 
@@ -534,6 +581,7 @@ class GradleNetworkTests(unittest.TestCase):
             mock.patch.object(android, "run_logged", return_value=(0, "")) as run_logged,
         ):
             android.run_gradle(self.host, found, "assembleDebug", "gradle.log")
+
         return "--offline" in run_logged.call_args.args[0]
 
     def test_an_empty_cache_is_filled_from_the_network(self):
@@ -565,7 +613,9 @@ class GradleNetworkTests(unittest.TestCase):
                 self.fill_cache(gradle_home, self.PLUGIN_VERSION)  # what the first run leaves behind
                 apk.parent.mkdir(parents=True)
                 apk.write_bytes(b"")
+
             commands.append(command)
+
             return 0, ""
 
         with (
@@ -577,6 +627,7 @@ class GradleNetworkTests(unittest.TestCase):
             mock.patch.object(android, "run_logged", side_effect=run_logged),
         ):
             android.build_apk("x86_64", {"gradle_home": gradle_home, "is_offline": None})
+
         self.assertEqual(len(commands), 2)
         self.assertFalse(any("--offline" in command for command in commands))
 
@@ -594,12 +645,15 @@ class GradleNetworkTests(unittest.TestCase):
                 mock.patch.object(android, "build_apk") as build_apk,
             ):
                 self.assertEqual(android.main(), 0)
+
             self.assertIs(build_apk.call_args.args[1]["is_offline"], expected)
 
     def test_a_failed_offline_build_names_the_option(self):
         output = io.StringIO()
+
         with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
             android.gradle_failed("No cached version of x available for offline mode.", "gradle.log")
+
         self.assertIn("--online", output.getvalue())
 
 
@@ -611,6 +665,7 @@ class NewMachineFolderTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
         kept = {key: value for key, value in os.environ.items() if key not in ("ANDROID_AVD_HOME", "GRADLE_USER_HOME")}
+
         for patch in (
             mock.patch.dict(os.environ, kept, clear=True),
             mock.patch.object(android.Path, "home", return_value=self.home),
@@ -621,8 +676,10 @@ class NewMachineFolderTests(unittest.TestCase):
 
     def test_a_gradle_folder_that_is_not_there_yet_is_the_one_in_use(self):
         named = self.home / "named"
+
         with mock.patch.dict(os.environ, {"GRADLE_USER_HOME": str(named)}):
             found = android.discover()
+
         self.assertEqual(Path(found["gradle_home"]), named)
         self.assertEqual(android.environment(found)["GRADLE_USER_HOME"], str(named))
 
@@ -634,16 +691,20 @@ class NewMachineFolderTests(unittest.TestCase):
         sdk = self.home / "sdk"
         sdk.mkdir(parents=True)
         output = io.StringIO()
+
         with mock.patch.object(android, "find_sdk", return_value=sdk), contextlib.redirect_stdout(output):
             android.doctor()
+
         for package in ("adb", "emulator"):
             line = next(line for line in output.getvalue().splitlines() if line.startswith(package))
             self.assertIn("MISSING", line)
 
     def test_doctor_does_not_call_the_folder_missing_that_gradle_creates(self):
         output = io.StringIO()
+
         with contextlib.redirect_stdout(output):
             android.doctor()
+
         line = next(line for line in output.getvalue().splitlines() if line.startswith("gradle_home"))
         self.assertNotIn("MISSING", line)
         self.assertIn(str(self.home / ".gradle"), line)
@@ -670,9 +731,11 @@ class FindNdkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory) / "O'Brien"
             inside, outside = root / "sdk" / "ndk" / "28.2.13676358", root / "android-ndk-r28c"
+
             for folder in (inside, outside):
                 folder.mkdir(parents=True)
                 (folder / "source.properties").write_text("Pkg.Desc = Android NDK\nPkg.Revision = 28.2.13676358\n", encoding="utf-8")
+
             self.assertEqual(android.gradle_ndk_lines(root / "sdk", inside), 'ndkVersion = "28.2.13676358"')
             version, folder = android.gradle_ndk_lines(root / "sdk", outside).splitlines()
             self.assertEqual(version, 'ndkVersion = "28.2.13676358"')
@@ -686,28 +749,33 @@ class CrossBuildPathTests(unittest.TestCase):
         sdk_cmake = Path("sdk") / "cmake" / "3.22.1"
         found = {"ndk": Path("sdk") / "ndk" / "28.2.13676358", "sdk_cmake": sdk_cmake}
         fake = mock.Mock(discover=mock.Mock(return_value=found), environment=mock.Mock(return_value={"ANDROID_NDK_HOME": "ndk"}))
+
         with (
             mock.patch.object(toolchains.tool_common, "load_tool", return_value=fake),
             mock.patch.object(toolchains, "find_ninja", return_value=Path("ninja-folder")),
             mock.patch.dict(os.environ, {"PATH": "user-folder"}),
         ):
             folders = toolchains.environment(toolchains.resolve("android-arm64"))["PATH"].split(os.pathsep)
+
         self.assertEqual(folders, ["ninja-folder", "user-folder", str(sdk_cmake / "bin")])
 
 
 class ToolchainRunTests(unittest.TestCase):
     def test_a_program_of_the_preset_folder_is_found(self):
         toolchains = tool_common.load_tool("Toolchains")
+
         with tempfile.TemporaryDirectory() as temporary_directory:
             script = Path(temporary_directory) / ("prismlab_probe.cmd" if os.name == "nt" else "prismlab_probe")
             script.write_text("@echo found\n" if os.name == "nt" else "#!/bin/sh\necho found\n", encoding="utf-8")
             script.chmod(0o755)
             info = {"wsl": None, "vsdev": False, "env": {}, "path": [Path(temporary_directory)]}
             code, output = toolchains.invoke("window", ["prismlab_probe"], temporary_directory, info)
+
         self.assertEqual((code, output.strip()), (0, "found"))
 
     def test_zig_outside_windows_says_that_it_is_windows_only(self):
         toolchains = tool_common.load_tool("Toolchains")
+
         with (
             mock.patch.object(toolchains, "find_zig", return_value=Path("zig")),
             mock.patch.object(toolchains, "find_ninja", return_value=Path("ninja")),
@@ -715,6 +783,7 @@ class ToolchainRunTests(unittest.TestCase):
             mock.patch.object(toolchains.os, "name", "posix"),
         ):
             info = toolchains.resolve("zig")
+
         self.assertEqual((info["found"], info["detail"]), (False, "Windows only"))
 
 
@@ -722,10 +791,12 @@ class SdkCmakeTests(unittest.TestCase):
     def test_the_newest_cmake_folder_wins_by_number_not_by_text(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             sdk = Path(temporary_directory)
+
             for version in ("3.22.1", "3.9.0", "4.0.2"):
                 bin_dir = sdk / "cmake" / version / "bin"
                 bin_dir.mkdir(parents=True)
                 (bin_dir / "ninja").touch()
+
             self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "4.0.2")
             (sdk / "cmake" / "4.0.2" / "bin" / "ninja").unlink()
             self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "3.22.1")
@@ -751,6 +822,7 @@ class EmulatorKillTests(unittest.TestCase):
     def test_an_answering_emulator_is_killed(self):
         with mock.patch.object(android, "adb", return_value=(0, "")) as adb:
             self.assertTrue(android.kill_emulator({}, "emulator-5554"))
+
         adb.assert_called_once_with({}, "emulator-5554", "emu", "kill")
 
     def test_a_failed_kill_is_reported(self):
@@ -763,6 +835,7 @@ class EmulatorKillTests(unittest.TestCase):
         log = mock.mock_open()
         timeout = subprocess.TimeoutExpired("adb", 60)
         found = {"adb": "adb", "emulator": "emulator", "avd_home": "avd", "avds": ["test"]}
+
         with (
             mock.patch.object(android, "missing", return_value=[]),
             mock.patch.object(android, "choose_avd", return_value="test"),
@@ -779,6 +852,7 @@ class EmulatorKillTests(unittest.TestCase):
             self.assertRaises(subprocess.TimeoutExpired) as raised,
         ):
             android.run_on_emulator("x86_64", "test", found)
+
         self.assertIs(raised.exception, timeout)
         end_process_tree.assert_called_once_with(process)
         process.wait.assert_called_once_with(timeout=60)
@@ -786,12 +860,14 @@ class EmulatorKillTests(unittest.TestCase):
 
     def test_stop_emulators_survives_a_hung_emulator(self):
         found = {"adb": Path(__file__)}
+
         with (
             mock.patch.object(android, "emulator_serial", return_value="emulator-5554"),
             mock.patch.object(android, "adb", side_effect=android.subprocess.TimeoutExpired("adb", 60)),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
             self.assertEqual(android.stop_emulators(found), 1)
+
         self.assertIn("not answering", out.getvalue())
 
 
@@ -817,6 +893,7 @@ class PhonePackagingTests(unittest.TestCase):
         '    <activity android:name="EditorActivity"\n        android:configChanges="orientation|screenSize"\n'
         '        android:exported="true">\n    </activity>\n  </application>\n</manifest>\n'
     )
+
     TEMPLATE = android.SDL_DIR / "android-project" / "app" / "src" / "main" / "AndroidManifest.xml"
 
     def test_vulkan_feature_is_declared_but_not_required(self):
@@ -852,12 +929,14 @@ class PhonePackagingTests(unittest.TestCase):
     def test_a_template_without_the_anchors_is_an_error(self):
         with self.assertRaises(SystemExit):
             android.declare_phone_packaging(self.MANIFEST.replace("glEsVersion", "glEsVersionX"))
+
         with self.assertRaises(SystemExit):
             android.declare_phone_packaging('<manifest><uses-feature android:glEsVersion="0x00020000" /></manifest>')
 
     def test_the_real_sdl_template_takes_it(self):
         if not self.TEMPLATE.is_file():
             self.skipTest("the SDL source is not here (python -I Tools/Deps.py init)")
+
         template = self.TEMPLATE.read_text(encoding="utf-8").replace('android:name="SDLActivity"', 'android:name=".EditorActivity"')
         declared = android.declare_phone_packaging(android.lock_editor_orientation(template))
         self.assertIn("android.hardware.vulkan.version", declared)
@@ -880,6 +959,7 @@ class RefusedFileTests(unittest.TestCase):
     def test_the_real_sdl_activity_takes_it(self):
         if not self.TEMPLATE.is_file():
             self.skipTest("the SDL source is not here (python -I Tools/Deps.py init)")
+
         source = android.catch_refused_files(self.TEMPLATE.read_text(encoding="utf-8"))
         opening = source[source.index("int openFileDescriptor(") :]
         self.assertIn("RuntimeException e) {", opening[: opening.index("return -1;\n        }\n    }")])
@@ -918,6 +998,7 @@ class GenerateHostTests(unittest.TestCase):
                 sdl_activity = host / android.SDL_ACTIVITY_FILE
                 sdl_activity.parent.mkdir(parents=True)
                 sdl_activity.write_text(android.SDL_CONTENT_FILE_CATCH, encoding="utf-8")
+
                 (host / "app" / "build.gradle").write_text(
                     'compileSdkVersion 36\nndkVersion = "28.2.13676358"\nminSdkVersion 21\ntargetSdkVersion 36\n'
                     'versionCode 1\nversionName "1.0"\n'
@@ -925,9 +1006,11 @@ class GenerateHostTests(unittest.TestCase):
                     "abiFilters 'arm64-v8a'\npath 'jni/CMakeLists.txt'\n",
                     encoding="utf-8",
                 )
+
                 return subprocess.CompletedProcess([], 0, "", "")
 
             found = {"sdk": root, "ndk": root / "ndk", "jdk": root}
+
             with (
                 mock.patch.object(android, "ROOT", root),
                 mock.patch.object(android, "SDL_DIR", root / "sdl"),
@@ -938,6 +1021,7 @@ class GenerateHostTests(unittest.TestCase):
                 mock.patch.object(android.subprocess, "run", side_effect=create_project),
             ):
                 android.generate_host("x86_64", found)
+
             gradle = (host / "app" / "build.gradle").read_text(encoding="utf-8")
             self.assertIn("O\\'Brien/CMakeLists.txt')", gradle)
             self.assertIn(f'versionName "{tool_common.project_version()}"', gradle)
@@ -949,8 +1033,10 @@ class GenerateHostTests(unittest.TestCase):
 
             # Listed names keep their case: Gradle reads "assets", and a Windows path check would accept "Assets".
             self.assertIn("assets", os.listdir(main))
+
             for name in ("Fonts/font.ttf", "Tours/sample.tour.json", "Examples/sample.mtlx"):
                 self.assertTrue((main / "assets" / name).is_file(), name)
+
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertIn("android.hardware.vulkan.version", manifest)
             self.assertIn("sensorLandscape", manifest)
@@ -982,6 +1068,7 @@ class EditorActivitySourceTests(unittest.TestCase):
 class EditorHostSourceTests(unittest.TestCase):
     def test_the_back_key_reaches_the_editor(self):
         """SDL leaves Back to the system unless this hint is set, and Android 16 then closes the app without a key event."""
+
         host = (android.ROOT / "Source" / "Editor" / "EditorHostWindow.cpp").read_text(encoding="utf-8")
         self.assertIn('SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");', host)
 
@@ -999,6 +1086,7 @@ class CommandLineSplitTests(unittest.TestCase):
         ("'left open", ["left open"]),
         ("   ", []),
     ]
+
     DRIVER = (
         "package org.prismlab.editor;\n"
         "public class Driver {\n"
@@ -1049,6 +1137,7 @@ class WindowSizeTests(unittest.TestCase):
 
     def test_launcher_rejects_invalid_and_conflicting_options(self):
         tools = Path(__file__).resolve().parent
+
         for script, command, required in (("Android.py", "show", []), ("OHOS.py", "app", ["--build", "unused", "--shaders", "unused"])):
             for flags in (["--size", "bad"], ["--size", "1280x720", "--fullscreen"]):
                 with self.subTest(script=script, flags=flags):

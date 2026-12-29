@@ -42,15 +42,21 @@ def Expect(name, condition):
 def FindClangFormat():
     """The clang-format of PrismLab's Tools/Toolchains.py (LLVM_ROOT, PATH, the LLVM of Visual Studio) where this folder sits in that
     repository; the one on PATH otherwise. None when there is none."""
+
     shared = HERE.parents[2] / "ToolCommon.py"
+
     if not shared.is_file():
         return shutil.which("clang-format")
+
     tool_common = sys.modules.get("ToolCommon")
+
     if tool_common is None:
         spec = importlib.util.spec_from_file_location("ToolCommon", shared)
         tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool_common)
+
     found = tool_common.load_tool("Toolchains").find_clang_format()
+
     return str(found) if found else None
 
 
@@ -79,9 +85,11 @@ sys.stdout.buffer.write(data)
 with open(os.path.join(os.environ["FAKE_LOG"], str(os.getpid()) + ".json"), "w") as log:
     json.dump({"start": started, "end": time.time(), "args": sys.argv[1:]}, log)
 """
+
 FAKE_FOLDER = pathlib.Path(NEUTRAL) / "fake"
 FAKE_FOLDER.mkdir()
 (FAKE_FOLDER / "fake.py").write_text(FAKE_CLANG_FORMAT, encoding="utf-8")
+
 if os.name == "nt":
     FAKE = FAKE_FOLDER / "fake-clang-format.bat"
     FAKE.write_text(f'@"{sys.executable}" "%~dp0fake.py" %*\n', encoding="utf-8")
@@ -89,17 +97,21 @@ else:
     FAKE = FAKE_FOLDER / "fake-clang-format"
     FAKE.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/fake.py" "$@"\n', encoding="utf-8")
     FAKE.chmod(0o755)
+
 FAKE_OPTION = "--clang-format=" + str(FAKE)
 
 
 def FakeEnvironment(**settings):
     """The environment for a run with the stand-in; returns it and the fresh folder its notes go to."""
+
     log = tempfile.mkdtemp(dir=NEUTRAL)
+
     return dict(os.environ, FAKE_LOG=log, **settings), pathlib.Path(log)
 
 
 def FakeRuns(log):
     """What the stand-in noted, in the order the runs started."""
+
     return sorted((json.loads(f.read_text()) for f in log.glob("*.json")), key=lambda run: run["start"])
 
 
@@ -119,27 +131,33 @@ Expect("unknown pass is an error", Run(["--passes=nope", "--stdin"], src).return
 
 with tempfile.TemporaryDirectory() as tmp:
     files = []
+
     for i in range(6):
         f = pathlib.Path(tmp) / f"f{i}.cpp"
         f.write_bytes(src)
         files.append(str(f))
+
     r = Run(["--check", *files])
     Expect("--check lists every unformatted file", r.returncode == 1 and sorted(r.stdout.decode().splitlines()) == sorted(files))
+
     Expect(
         "-i rewrites every file",
         Run(["-i", "--jobs=4", *files]).returncode == 0 and all(pathlib.Path(f).read_bytes() == want for f in files),
     )
+
     Expect("--check after -i is clean", Run(["--check", *files]).returncode == 0)
 
 # clang-format ordering: clang-format undoes `(` on its own line, so the pipeline is clang-format THEN codeformat.
 CLANG_FORMAT = FindClangFormat()
 CLANG_FORMAT_OPTION = "--clang-format=" + CLANG_FORMAT if CLANG_FORMAT else "--clang-format"  # the one found, not whatever PATH holds
 Expect("clang-format is found (LLVM_ROOT, PATH or Visual Studio's LLVM)", CLANG_FORMAT is not None)
+
 if CLANG_FORMAT:
     cf = subprocess.run(
         [CLANG_FORMAT, f"--style=file:{STYLE / '.clang-format'}", "--assume-filename=a.cpp"], input=want, capture_output=True
     ).stdout
     Expect("clang-format alone undoes this layout (documented)", cf != want)
+
 # assume-filename inside STYLE so clang-format finds .clang-format
 STYLED = ["--stdin", "--no-config", CLANG_FORMAT_OPTION, "--assume-filename=" + str(STYLE / "x.cpp")]
 final = Run(STYLED, src)
@@ -159,6 +177,7 @@ def Ask(frame):
     server.stdin.write(frame)
     server.stdin.flush()
     header = server.stdout.readline().decode().split()
+
     return header[0], int(header[2]) if len(header) > 2 else 0, server.stdout.read(int(header[1]))
 
 
@@ -174,16 +193,19 @@ def AskRaw(frame):
     server.stdin.write(frame)
     server.stdin.flush()
     header = server.stdout.readline().decode().split()
+
     return header[0], server.stdout.read(int(header[1]))
 
 
 def ApplyPayload(text, payload):
     out, cursor = b"", 0
+
     while payload:
         line, _, payload = payload.partition(b"\n")
         offset, remove, length = (int(v) for v in line.split())
         out += text[cursor:offset] + payload[:length]
         cursor, payload = offset + remove, payload[length:]
+
     return out + text[cursor:]
 
 
@@ -208,6 +230,7 @@ Expect("server exits cleanly on EOF", server.wait(timeout=5) == 0)
 LAYOUT_PASSES = "paren-own-line,trailing-comma,brace-own-line,expand-initializer,blank-between-blocks"
 layout_src = b"Texture t = { .a = 1, .b = 2, .c = 3 };\nvoid F()\n{\n    if (a)\n    {\n        b();\n    }\n    c();\n}\n"
 Expect("layout passes are off by default", Run(["--no-config", "--stdin"], layout_src).stdout == layout_src)
+
 with tempfile.TemporaryDirectory() as tmp:
     config_dir = pathlib.Path(tmp)
     (config_dir / ".codeformat").write_text(
@@ -217,12 +240,14 @@ with tempfile.TemporaryDirectory() as tmp:
     configured = configured_result.stdout
     Expect(".codeformat switches passes on", b"    c();" in configured and b"    }\n\n    c();" in configured)
     Expect(".codeformat expand_min_fields is honoured", b"{ .a = 1, .b = 2, .c = 3 }" in configured)
+
     # stderr is a text stream: Windows writes \r\n, so compare with the line ending normalised
     Expect(
         "old .codeformat warns once",
         configured_result.stderr.replace(b"\r\n", b"\n")
         == b"CodeFormat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n",
     )
+
     ignored = subprocess.run([CODEFORMAT, "--no-config", "--stdin"], input=layout_src, capture_output=True, cwd=config_dir).stdout
     Expect("--no-config ignores it", ignored == layout_src)
     overridden = subprocess.run(
@@ -235,6 +260,7 @@ with tempfile.TemporaryDirectory() as tmp:
         [CODEFORMAT, "--report", "--no-config", "--passes=" + LAYOUT_PASSES, str(sample)], capture_output=True, text=True
     ).stdout
     rows = {line.split("\t")[0]: line.split("\t")[1:] for line in report.splitlines()}
+
     Expect(
         "--report counts files, edits and lines per pass",
         rows.get("expand-initializer", [])[:1] == ["1"]
@@ -252,9 +278,11 @@ BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
 def RunWithConfig(config_text, args=(), stdin=mapping_src):
     """Runs codeformat in a fresh folder that holds the given .codeformat (bytes or text); returns the CompletedProcess."""
+
     with tempfile.TemporaryDirectory() as folder:
         data = config_text if isinstance(config_text, bytes) else config_text.encode("utf-8")
         (pathlib.Path(folder) / ".codeformat").write_bytes(data)
+
         return subprocess.run([CODEFORMAT, "--stdin", *args], input=stdin, capture_output=True, cwd=folder)
 
 
@@ -262,10 +290,12 @@ defaults = Run(["--no-config", "--stdin"], mapping_src).stdout  # no file: the d
 yaml_result = RunWithConfig(YAML_ALL)
 legacy_result = RunWithConfig(LEGACY_ALL)
 Expect("the mapping input is changed by the passes", yaml_result.stdout != mapping_src and yaml_result.stdout != defaults)
+
 Expect(
     "YAML and equivalent old .codeformat files format identically",
     yaml_result.returncode == 0 and yaml_result.stdout == legacy_result.stdout,
 )
+
 # One round without --clang-format: brace-own-line runs before expand-initializer splits the list, so `= {` stays.
 Expect(
     "YAML expands, moves '(' and adds the blank line",
@@ -273,32 +303,41 @@ Expect(
     and b"Call\n    (\n" in yaml_result.stdout
     and b"    }\n\n    c();" in yaml_result.stdout,
 )
+
 Expect("YAML prints no warning", yaml_result.stderr == b"")
 only_expand = RunWithConfig(YAML_ALL, ["--passes=expand-initializer"]).stdout
+
 Expect(
     "--passes overrides the YAML file",
     b".a = 1,\n" in only_expand and b"Call\n" not in only_expand and b"    }\n\n    c();" not in only_expand,
 )
+
 paren_off_config = YAML_ALL.replace("CallsAndDeclarations", "Off")
+
 Expect(
     "ParenOwnLine: Off keeps the call",
     b"Call(\n" in RunWithConfig(paren_off_config).stdout and b"    }\n\n    c();" in RunWithConfig(paren_off_config).stdout,
 )
+
 Expect(
     "--passes=paren-own-line after ParenOwnLine: Off runs the pass",
     b"Call\n    (\n" in RunWithConfig(paren_off_config, ["--passes=paren-own-line"]).stdout,
 )
+
 Expect(
     "BlankBetweenBlocks: false adds no blank line",
     b"    }\n\n    c();" not in RunWithConfig(YAML_ALL.replace("BlankBetweenBlocks: true", "BlankBetweenBlocks: false")).stdout,
 )
+
 Expect("ExpandInitializer MinFields is honoured", b"{ .a = 1" in RunWithConfig(YAML_ALL.replace("MinFields: 4", "MinFields: 5")).stdout)
 disabled = RunWithConfig(YAML_ALL.replace("  MatrixSize: 4\n", "  MatrixSize: 4\n  Enabled: false\n")).stdout
 Expect("ExpandInitializer Enabled: false switches the pass off", b"{ .a = 1" in disabled and b"Call\n    (\n" in disabled)
+
 Expect(
     "ExpandInitializer Enabled wins over the line order",
     RunWithConfig(YAML_ALL.replace("  MinFields: 4\n", "  Enabled: false\n  MinFields: 4\n")).stdout == disabled,
 )
+
 Expect("an unknown pass in --passes after a YAML file is an error", RunWithConfig(YAML_ALL, ["--passes=nope"]).returncode == 2)
 
 # A bad file: exit code 2, the line number and the reason on stderr, nothing on stdout.
@@ -311,6 +350,7 @@ bad_cases = [
     ("Version: 1\nTrailingComma: true\n  Child: 1\n", b"line 3"),
     ("Version: 1\nTrailingComma: true\nTrailingComma: false\n", b"line 3: duplicate key"),
 ]
+
 for config_text, message in bad_cases:
     bad = RunWithConfig(config_text)
     Expect("bad .codeformat exits 2: " + config_text.splitlines()[-1], bad.returncode == 2 and message in bad.stderr and bad.stdout == b"")
@@ -335,26 +375,33 @@ for label, content in [
     ("byte order mark", BYTE_ORDER_MARK + b"passes =\n"),
 ]:
     Expect("old form: " + label + " is accepted", RunWithConfig(content).returncode == 0)
+
 Expect("old form: empty `passes =` switches every pass off", RunWithConfig("passes =\n").stdout == mapping_src)
 Expect("old form: a byte order mark does not hide the first key", RunWithConfig(BYTE_ORDER_MARK + b"passes =\n").stdout == mapping_src)
+
 Expect(
     "old form: an unknown pass name keeps the passes before it",
     b"Call\n    (\n" in RunWithConfig("passes = paren-own-line, no-such-pass\n").stdout,
 )
+
 Expect("old form: an unknown key only warns", b"unknown key 'no_such_key'" in RunWithConfig("no_such_key = 1\n").stderr)
 Expect("old form: passes without paren-own-line leave the call alone", b"Call(\n" in RunWithConfig("passes = trailing-comma\n").stdout)
+
 # A .codeformat that is found by searching but cannot be read (here: a folder with that name) is skipped.
 with tempfile.TemporaryDirectory() as folder:
     (pathlib.Path(folder) / ".codeformat").mkdir()
     unreadable = subprocess.run([CODEFORMAT, "--stdin"], input=mapping_src, capture_output=True, cwd=folder)
     Expect("unreadable auto-found .codeformat behaves as no file", unreadable.returncode == 0 and unreadable.stdout == defaults)
+
     explicit = subprocess.run(
         [CODEFORMAT, "--stdin", "--config=" + str(pathlib.Path(folder) / "missing.codeformat")],
         input=mapping_src,
         capture_output=True,
         cwd=folder,
     )
+
     Expect("an unreadable --config=FILE is still an error", explicit.returncode == 2)
+
 bom_yaml = RunWithConfig(BYTE_ORDER_MARK + YAML_ALL.encode("utf-8"))
 Expect("YAML file with a byte order mark reads", bom_yaml.returncode == 0 and bom_yaml.stdout == yaml_result.stdout)
 
@@ -369,6 +416,7 @@ with tempfile.TemporaryDirectory() as folder:
         keep.stdin.write(frame)
         keep.stdin.flush()
         header = keep.stdout.readline().decode().split()
+
         return header[0], keep.stdout.read(int(header[1]))
 
     tag, body = KeepAsk(b"P\n")
@@ -385,17 +433,21 @@ with tempfile.TemporaryDirectory() as folder:
 # The pipeline repeats clang-format and codeformat until the text stops changing, so one run reaches the fixed point.
 pipeline = ["--stdin", CLANG_FORMAT_OPTION, "--no-config", "--passes=" + LAYOUT_PASSES, "--assume-filename=" + str(standard)]
 first = Run(pipeline, pipeline_src).stdout
+
 Expect(
     "pipeline with the layout passes produces the standard's shape",
     b"] =\n{\n    { 1, 0, 0, 0 },\n" in first and b"    Call\n    (\n        x,\n        {\n            .a = 1," in first,
 )
+
 Expect("pipeline with the layout passes is stable in one run", Run(pipeline + ["--check"], first).returncode == 0)
 
 # Several files are formatted at the same time.
 with tempfile.TemporaryDirectory() as tmp:
     files = [pathlib.Path(tmp) / f"p{i}.cpp" for i in range(4)]
+
     for f in files:
         f.write_bytes(src)
+
     environment, log = FakeEnvironment(FAKE_BARRIER="4")
     r = subprocess.run(
         [CODEFORMAT, "-i", "--jobs=4", "--no-config", "--passes=", FAKE_OPTION, *map(str, files)], capture_output=True, env=environment
@@ -407,11 +459,13 @@ with tempfile.TemporaryDirectory() as tmp:
 environment, log = FakeEnvironment(FAKE_BARRIER="2")
 command = [CODEFORMAT, "--stdin", "--no-config", "--passes=", FAKE_OPTION]
 processes = []
+
 for text in (b"int first;\n", b"int second_one;\n"):
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=environment)
     process.stdin.write(text)
     process.stdin.close()
     processes.append((process, text))
+
 answers = [(process.stdout.read(), process.wait(timeout=30), text) for process, text in processes]
 Expect("two runs at once keep their own text", all(output == text and code == 0 for output, code, text in answers))
 
@@ -421,12 +475,14 @@ r = Run(["--stdin", "--no-config", "--passes=", CLANG_FORMAT_OPTION, "--lines=2:
 Expect("--lines leaves the other lines byte-identical under clang-format", r.returncode == 0 and r.stdout == b"int  a;\nint b;\nint  c;\n")
 three_blocks = b"// top\n" + b"".join(b"void %s()\n{\n    Call(\n        1\n    );\n}\n" % name for name in (b"F", b"G", b"H"))
 environment, log = FakeEnvironment(FAKE_GROW="1")
+
 r = subprocess.run(
     [CODEFORMAT, "--stdin", "--no-config", "--passes=paren-own-line", FAKE_OPTION, "--lines=10:10", "--lines=4:4"],
     input=three_blocks,
     capture_output=True,
     env=environment,
 )
+
 asked = [argument for run in FakeRuns(log) for argument in run["args"] if argument.startswith("--lines=")]
 Expect("every range goes to clang-format, the last one first", asked == ["--lines=10:10", "--lines=4:4"])
 expected = three_blocks.replace(b"    Call(", b"// grown\n// grown\n    Call\n    (", 2)
@@ -445,12 +501,15 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect("-i leaves no temporary file", sorted(os.listdir(tmp)) == ["a.cpp", "link.cpp"])
     target.write_bytes(src)
     os.chmod(target, stat.S_IREAD)
+
     if not os.access(target, os.W_OK):
         r = Run(["-i", "--no-config", str(target)])
+
         Expect(
             "-i leaves a read-only file alone",
             r.returncode == 2 and target.read_bytes() == src and sorted(os.listdir(tmp)) == ["a.cpp", "link.cpp"],
         )
+
     os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
 
 # A header the server cannot read ends it: the bytes that follow cannot be told from headers.
@@ -459,23 +518,27 @@ for label, header in (("a text request", b"F x\n"), ("a document request", b"G a
     broken.stdin.write(header)
     broken.stdin.flush()
     reply = broken.stdout.readline() + broken.stdout.read(len(b"bad request"))
+
     try:
         code = broken.wait(timeout=5)
     except subprocess.TimeoutExpired:
         broken.kill()
         code = None
+
     broken.stdin.close()
     Expect("server answers and ends on a bad header: " + label, reply == b"E 11\nbad request" and code == 2)
 
 # The file name reaches clang-format as it is.
 odd_name = "a b'$HOME.cpp"
 environment, log = FakeEnvironment()
+
 r = subprocess.run(
     [CODEFORMAT, "--stdin", "--no-config", "--passes=", FAKE_OPTION, "--assume-filename=" + odd_name],
     input=src,
     capture_output=True,
     env=environment,
 )
+
 Expect(
     "a name with a space, a quote and a dollar arrives unchanged",
     r.returncode == 0 and [run["args"] for run in FakeRuns(log)] == [["--assume-filename=" + odd_name]],
@@ -486,6 +549,7 @@ Expect("--report fails on a file it cannot read", Run(["--report", "--no-config"
 
 for value in ("abc:", "5:2", "0:3", "1:99999999999", "3", "1:2x"):
     Expect("--lines=" + value + " is refused", Run(["--stdin", "--no-config", "--lines=" + value], src).returncode == 2)
+
 far_down = b"\n" * 30 + TWO_BLOCKS
 r = Run(["--stdin", "--no-config", "--lines=1:4294967290"], far_down)
 Expect("a range end near the largest line number reaches the end", r.returncode == 0 and r.stdout.count(b"Call\n    (") == 2)
@@ -494,6 +558,7 @@ Expect("a range end near the largest line number reaches the end", r.returncode 
 with tempfile.TemporaryDirectory() as tmp:
     off = pathlib.Path(tmp) / "off"
     on = pathlib.Path(tmp) / "on"
+
     for folder, passes in ((off, ""), (on, "paren-own-line")):
         folder.mkdir()
         (folder / ".codeformat").write_text(f"passes = {passes}\n", encoding="utf-8")
@@ -506,49 +571,63 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect("the file's folder switches the pass on from elsewhere", CheckFrom(off, on / "a.cpp").returncode == 1)
     both = CheckFrom(tmp, off / "a.cpp", on / "a.cpp")
     Expect("one run reads a .codeformat per folder", both.returncode == 1 and both.stdout.decode().splitlines() == [str(on / "a.cpp")])
+
     Expect(
         "--stdin looks above --assume-filename",
         CheckFrom(on, "--stdin", "--assume-filename=" + str(off / "x.cpp"), stdin=src).returncode == 0
         and CheckFrom(off, "--stdin", "--assume-filename=" + str(on / "x.cpp"), stdin=src).returncode == 1,
     )
+
 # Exclude: files below a listed folder are left untouched (CLI and --server); other files are still formatted.
 with tempfile.TemporaryDirectory() as tmp:
     root = pathlib.Path(tmp)
     (root / ".codeformat").write_text('Exclude: [ "ThirdParty", "Golden" ]\nParenOwnLine: Calls\n', encoding="utf-8")
+
     for folder in ("ThirdParty/lib", "Source/ThirdParty", "Source/Render"):
         (root / folder).mkdir(parents=True)
+
     targets = [root / "ThirdParty/lib/a.cpp", root / "Source/ThirdParty/b.cpp", root / "Source/Render/c.cpp"]
+
     for t in targets:
         t.write_bytes(src)
+
     r = Run(["--check", *map(str, targets)])
+
     Expect(
         "Exclude skips ThirdParty files and still checks the others",
         r.returncode == 1 and r.stdout.decode().splitlines() == [str(targets[2])],
     )
+
     r = Run(["-i", *map(str, targets)])
+
     Expect(
         "-i leaves excluded files untouched",
         r.returncode == 0 and targets[0].read_bytes() == src and targets[1].read_bytes() == src and targets[2].read_bytes() != src,
     )
+
     Expect("--stdin honours Exclude", Run(["--stdin", "--assume-filename=" + str(targets[0])], src).stdout == src)
     server = subprocess.Popen([CODEFORMAT, "--server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root)
     answers = []
+
     for target in (targets[0], targets[2]):
         name = str(target).encode()
         server.stdin.write(b"F %d %d 0 0\n" % (len(name), len(src)) + name + src)
         server.stdin.flush()
         header = server.stdout.readline().split()
         answers.append((header[2], server.stdout.read(int(header[1]))))
+
     server.stdin.close()
     server.wait(timeout=10)
     Expect("--server returns an excluded file unchanged", answers[0] == (b"0", src) and answers[1][0] == b"1")
 
 # The blank-line keys of the standard: switched on from .codeformat; blank-between-declarations only touches headers.
 BLANK_KEYS = "BlankAfterFileHeader: true\nBlankBetweenMetaProperties: true\nBlankBetweenDeclarations: true\nBlankBeforeFinalReturn: true\n"
+
 blank_src = (
     b"// File.h\n#pragma once\nvoid A();\nvoid B();\nstruct S\n{\n    META_PROPERTY(skip)\n    int m_A;\n"
     b"    META_PROPERTY(skip)\n    int m_B;\n};\nint F(int x)\n{\n    x += 1;\n    return x;\n}\n"
 )
+
 with tempfile.TemporaryDirectory() as folder:
     root = pathlib.Path(folder)
     (root / ".codeformat").write_text("Version: 1\n" + BLANK_KEYS, encoding="utf-8")
@@ -561,14 +640,17 @@ with tempfile.TemporaryDirectory() as folder:
     Expect("blank keys: a blank line follows the header comment", b"// File.h\n\n#pragma once" in formatted_header)
     Expect("blank keys: two declarations in a header are separated", b"void A();\n\nvoid B();" in formatted_header)
     Expect("blank keys: two declarations in a source file stay together", b"void A();\nvoid B();" in formatted_source)
+
     Expect(
         "blank keys: reflected members and the final return are separated",
         b"int m_A;\n\n    META_PROPERTY(skip)\n    int m_B;" in formatted_header and b"x += 1;\n\n    return x;" in formatted_header,
     )
+
     twice = subprocess.run(
         [CODEFORMAT, "--stdin", "--assume-filename=" + str(header)], input=formatted_header, capture_output=True, cwd=folder
     ).stdout
     Expect("blank keys: a second run changes nothing", twice == formatted_header)
+
 # BlankBeforeBlocks: a control statement after a statement gets a blank line; else-if and do-while stay.
 with tempfile.TemporaryDirectory() as folder:
     (pathlib.Path(folder) / ".codeformat").write_text("Version: 1\nBlankBeforeBlocks: true\n", encoding="utf-8")
@@ -584,28 +666,34 @@ with tempfile.TemporaryDirectory() as folder:
         [CODEFORMAT, "--stdin", "--assume-filename=" + str(blocks_file)], input=blocks_out, capture_output=True, cwd=folder
     ).stdout
     Expect("BlankBeforeBlocks: a second run changes nothing", blocks_twice == blocks_out)
+
     # A comment between `while` and `(` or between `)` and `;` must not hide a braceless do-while tail from the pass.
     tail_src = (
         b"void G(int k)\n{\n    do\n        x();\n    while /*c*/ (k) /*c*/ ;\n"
         b"    do\n        y();\n    while (k) // trailing\n        ;\n}\n"
     )
+
     tail_file = pathlib.Path(folder) / "Tail.cpp"
     tail_file.write_bytes(tail_src)
     tail_out = subprocess.run([CODEFORMAT, str(tail_file)], capture_output=True, cwd=folder).stdout
+
     Expect(
         "BlankBeforeBlocks: a do-while tail with comments gets no blank line above its while",
         b"x();\n\n" not in tail_out and b"y();\n\n" not in tail_out and b"x();" in tail_out,
     )
+
     tail_twice = subprocess.run(
         [CODEFORMAT, "--stdin", "--assume-filename=" + str(tail_file)], input=tail_out, capture_output=True, cwd=folder
     ).stdout
     Expect("BlankBeforeBlocks: do-while tail with comments, a second run changes nothing", tail_twice == tail_out)
+
 # A loop with an empty body and the tail of a do loop both end in `while (x) ;`: only the loop gets a blank line above it.
 for ending in (b"\n", b"\r\n"):
     independent = b"void F()\n{\n    foo();\n    while /*c*/ (x) /*c*/ ;\n}\n".replace(b"\n", ending)
     result = Run(["--stdin", "--passes=blank-before-blocks"], independent)
     expected = independent.replace(b"foo();" + ending, b"foo();" + ending + ending)
     Expect("empty while gets a blank line for " + repr(ending), result.returncode == 0 and result.stdout == expected)
+
     for body in (b";", b"foo();", b"if (x) foo(); else bar();", b"while (x);", b"do foo(); while (y);"):
         tail = b"void F()\n{\n    do " + body + b" /*body*/\n    while /*c*/ (x) /*c*/ ;\n}\n"
         tail = tail.replace(b"\n", ending)
@@ -615,9 +703,11 @@ for ending in (b"\n", b"\r\n"):
 # blank-line-groups inserts its blank line at line 3, outside both requested ranges; blank-before-blocks inserts at line 4.
 range_source = b"void F() { foo(\n    x\n);\nif (x) {}\n}\n"
 range_expected = range_source.replace(b");\nif", b");\n\nif")
+
 for passes in ("blank-before-blocks", "blank-line-groups,blank-before-blocks"):
     result = Run(["--stdin", "--passes=" + passes, "--lines=1:1", "--lines=4:4"], range_source)
     Expect("disjoint ranges retain the required insertion with " + passes, result.returncode == 0 and result.stdout == range_expected)
+
 result = Run(["--stdin", "--passes=blank-line-groups,blank-before-blocks"], range_source)
 Expect("whole-file duplicate insertions coalesce", result.returncode == 0 and result.stdout == range_expected)
 

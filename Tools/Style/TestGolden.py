@@ -16,13 +16,17 @@ CLANG_FORMAT_FILE = HERE.parents[1] / ".clang-format"  # the repository root's: 
 
 def FindClangFormat():
     shared = HERE.parent / "ToolCommon.py"
+
     if not shared.is_file():
         return shutil.which("clang-format") or "clang-format"
+
     tool_common = sys.modules.get("ToolCommon")
+
     if tool_common is None:
         spec = importlib.util.spec_from_file_location("ToolCommon", shared)
         tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool_common)
+
     return str(tool_common.load_tool("Toolchains").find_clang_format() or "clang-format")
 
 
@@ -36,9 +40,11 @@ def Format(path):
 def main():
     update = "--update" in sys.argv
     failures = 0
+
     for src in sorted((HERE / "Examples").glob("*.cpp")):
         want = HERE / "Expected" / src.name
         got = Format(src)
+
         if update:
             want.write_bytes(got)
         elif not want.exists() or want.read_bytes() != got:
@@ -46,11 +52,14 @@ def main():
             failures += 1
         else:
             print(f"ok   golden {src.name}")
+
         # The expected file must be a fixed point (formatting it changes nothing).
         r = subprocess.run([CLANG_FORMAT, f"--style=file:{CLANG_FORMAT_FILE}", "--dry-run", "--Werror", str(want)], capture_output=True)
+
         if r.returncode != 0:
             print(f"FAIL dry-run {want.name}")
             failures += 1
+
     return 1 if failures else 0
 
 
