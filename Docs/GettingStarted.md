@@ -23,6 +23,9 @@ If Smart App Control is on in Windows 11, it can block the program without offer
 The first window opens a copper checker material as a node graph, with a live preview of it in the Viewport panel.
 Click a node to see its inputs in the Inspector on the right.
 
+Choose **Help > Tours** for lessons inside the editor, or watch [PrismLab in a minute and a half](https://www.youtube.com/watch?v=BqUfY28Vo1M).
+[Docs/Videos.md](Videos.md) lists all the videos.
+
 ## Open a sample
 
 Choose **File > Open document...** and select a `.prismdoc` file in the `Samples` folder beside the editor.

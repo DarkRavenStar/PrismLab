@@ -3,7 +3,7 @@
 ## PrismLab 1.0.0
 
 The first public release: a node-based OpenPBR material and scene editor, a glTF 2.0 renderer and the C++20 engine below them.
-Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) lists what runs on which platform.
+Start with the [README](../README.md) or the [videos](Videos.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) lists what runs on which platform.
 
 ### What is in it
 
