@@ -64,7 +64,8 @@ namespace
 
 	// Runs the batch build ZONE_FRAME_COUNT times with zone statistics on and prints the microseconds per frame of the two
 	// zones of the build. False when statistics cannot start or a zone was never recorded (profiler compiled out).
-	bool PrintZones(
+	bool PrintZones
+	(
 		u32 drawCount,
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
@@ -136,9 +137,12 @@ namespace
 			draw.m_Material = index % MATERIAL_COUNT;
 			// Deterministic, unsorted positions and repeated distances exercise the stable sorts.
 			const u32 position = (index * 7919u) % 10007u;
-			draw.m_WorldCenter = { .x = static_cast<f32>(position % 101u),
+			draw.m_WorldCenter =
+			{
+				.x = static_cast<f32>(position % 101u),
 				.y = static_cast<f32>(position / 101u),
-				.z = 0.0f };
+				.z = 0.0f,
+			};
 		}
 
 		render::ViewerDrawLists lists;

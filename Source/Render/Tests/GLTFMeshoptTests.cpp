@@ -224,8 +224,11 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 	{
 		for (jobs::JobSystem* const jobsToUse : { static_cast<jobs::JobSystem*>(nullptr), &jobSystem })
 		{
-			core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-				.m_Name = "meshopt" };
+			core::AllocationTracker tracker
+			{
+				.m_Parent = core::HeapAllocator(),
+				.m_Name = "meshopt",
+			};
 
 			render::GLTFImportOptions options = PlainOptions();
 			options.m_Allocator = core::TrackingAllocator(tracker);

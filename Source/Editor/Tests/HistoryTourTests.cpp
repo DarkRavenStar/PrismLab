@@ -976,7 +976,7 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	CHECK
 	(
 		(file.m_Steps[STEP_JUMP].m_Command == editor::TourCommand::JUMP_TO_STEP &&
-		 file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY))
+			file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY))
 	);
 
 	// A step that names a node no earlier step added is refused with the step in the message.
@@ -2513,13 +2513,15 @@ TEST_CASE("TheStartupDocumentThatOpensWithAWarningFailsTheScriptedRun")
 	file.m_Nodes.resize(2);
 	file.m_Nodes[0].m_Type = "TextureCoordinate";
 	file.m_Nodes[1].m_Type = "MixColor";
-	file.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 1,
-	});
+	file.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 1,
+		}
+	);
 
 	const std::string path = folder.File("refused_link.prismdoc");
 
@@ -2528,12 +2530,14 @@ TEST_CASE("TheStartupDocumentThatOpensWithAWarningFailsTheScriptedRun")
 		out << editor::WriteDocumentText(Registry(), file);
 	}
 
-	const std::unique_ptr<editor::Workspace> scripted = RunStartup(
-	{
-		.m_Scene = "empty",
-		.m_DocumentPath = path.c_str(),
-		.m_IsScripted = true,
-	});
+	const std::unique_ptr<editor::Workspace> scripted = RunStartup
+	(
+		{
+			.m_Scene = "empty",
+			.m_DocumentPath = path.c_str(),
+			.m_IsScripted = true,
+		}
+	);
 
 	CHECK(scripted->m_Document->View().m_Nodes.size() == 2); // it did open
 	CHECK(scripted->m_Document->View().m_Links.empty());
@@ -2550,13 +2554,15 @@ TEST_CASE("TheStartupDocumentKeepsTheFailureOfAnUnknownPanel")
 	const std::string path = folder.File("good.prismdoc");
 	REQUIRE(SaveSceneAsDocument("pbr", path.c_str()));
 
-	const std::unique_ptr<editor::Workspace> workspace = RunStartup(
-	{
-		.m_Scene = "empty",
-		.m_OpenPanel = "no-such-panel",
-		.m_DocumentPath = path.c_str(),
-		.m_IsScripted = true,
-	});
+	const std::unique_ptr<editor::Workspace> workspace = RunStartup
+	(
+		{
+			.m_Scene = "empty",
+			.m_OpenPanel = "no-such-panel",
+			.m_DocumentPath = path.c_str(),
+			.m_IsScripted = true,
+		}
+	);
 
 	CHECK(!workspace->m_Document->View().m_Nodes.empty()); // the document opened
 	CHECK(workspace->m_StartupFailure.starts_with("Unknown panel"));
@@ -2572,23 +2578,27 @@ TEST_CASE("TheStartupDocumentWhoseMaterialDoesNotCompileFailsOnlyTheScriptedRun"
 	const std::string path = folder.File("broken.prismdoc");
 	REQUIRE(SaveSceneAsDocument("pbr_error", path.c_str()));
 
-	const std::unique_ptr<editor::Workspace> scripted = RunStartup(
-	{
-		.m_Scene = "empty",
-		.m_DocumentPath = path.c_str(),
-		.m_IsScripted = true,
-	});
+	const std::unique_ptr<editor::Workspace> scripted = RunStartup
+	(
+		{
+			.m_Scene = "empty",
+			.m_DocumentPath = path.c_str(),
+			.m_IsScripted = true,
+		}
+	);
 
 	REQUIRE(scripted->m_Document->Material() != nullptr);
 	CHECK(scripted->m_Document->Material()->m_ErrorCount > 0);
 	CHECK(scripted->m_StartupFailure.starts_with("Material does not compile"));
 
-	const std::unique_ptr<editor::Workspace> window = RunStartup(
-	{
-		.m_Scene = "empty",
-		.m_DocumentPath = path.c_str(),
-		.m_IsScripted = false,
-	});
+	const std::unique_ptr<editor::Workspace> window = RunStartup
+	(
+		{
+			.m_Scene = "empty",
+			.m_DocumentPath = path.c_str(),
+			.m_IsScripted = false,
+		}
+	);
 
 	REQUIRE(window->m_Document->Material() != nullptr);
 	CHECK(window->m_Document->Material()->m_ErrorCount > 0); // it opened, with its errors in the Log
@@ -2598,12 +2608,14 @@ TEST_CASE("TheStartupDocumentWhoseMaterialDoesNotCompileFailsOnlyTheScriptedRun"
 	const std::string goodPath = folder.File("good.prismdoc");
 	REQUIRE(SaveSceneAsDocument("pbr", goodPath.c_str()));
 
-	const std::unique_ptr<editor::Workspace> good = RunStartup(
-	{
-		.m_Scene = "empty",
-		.m_DocumentPath = goodPath.c_str(),
-		.m_IsScripted = true,
-	});
+	const std::unique_ptr<editor::Workspace> good = RunStartup
+	(
+		{
+			.m_Scene = "empty",
+			.m_DocumentPath = goodPath.c_str(),
+			.m_IsScripted = true,
+		}
+	);
 
 	CHECK(good->m_StartupFailure.empty());
 }
@@ -3141,8 +3153,10 @@ namespace
 		{ .m_FileStem = "GlossyCarPaintPBR", .m_Example = "02_GlossyCarPaint.mtlx" },
 		{ .m_FileStem = "EmissiveEnergyCorePBR", .m_Example = "03_EmissiveEnergyCore.mtlx" },
 		{ .m_FileStem = "MatteCeramicPBR", .m_Example = "04_MatteCeramic.mtlx" },
-		{ .m_FileStem = "ProceduralAnodizedMetalPBR",
-			.m_Example = "05_ProceduralAnodizedMetal.mtlx" },
+		{
+			.m_FileStem = "ProceduralAnodizedMetalPBR",
+			.m_Example = "05_ProceduralAnodizedMetal.mtlx",
+		},
 	};
 
 	// Names of the pairs of node cards of `document` that overlap, as "title / title".

@@ -235,7 +235,8 @@ namespace
 	}
 
 	// The same graph compiled into new buffers through the returning forms: the reference a reused compile must match.
-	void CheckSameAsFreshCompile(
+	void CheckSameAsFreshCompile
+	(
 		const ReusedCompile& compile,
 		bool isLowered,
 		graph::Graph& g,

@@ -256,8 +256,10 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 		{ .m_KeyMask = 0, .m_MovingPassCount = 0 },
 		// The first pass is skipped: the one moving pass still uses the counts of the first scan.
 		{ .m_KeyMask = DIGIT_MASK << (3 * rg::SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
-		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * rg::SORT_BITS_PER_PASS)),
-			.m_MovingPassCount = 2 },
+		{
+			.m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * rg::SORT_BITS_PER_PASS)),
+			.m_MovingPassCount = 2,
+		},
 		{ .m_KeyMask = ~0ull, .m_MovingPassCount = rg::SORT_PASS_COUNT },
 	};
 

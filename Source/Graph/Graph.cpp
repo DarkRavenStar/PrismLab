@@ -42,8 +42,11 @@ namespace
 	template <typename T>
 	core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
 	{
-		return core::Handle<T>{ .m_Index = index,
-			.m_Generation = core::GetSlotGeneration(pool.m_Slots, index) };
+		return core::Handle<T>
+		{
+			.m_Index = index,
+			.m_Generation = core::GetSlotGeneration(pool.m_Slots, index),
+		};
 	}
 
 	// The three Resize*Columns functions keep every column the same length as its pool. They are called after every allocation
@@ -225,7 +228,8 @@ namespace
 
 	// One change of the GRAPH_CHANGES domain into the open step (each public edit opens one, see EditStep).
 	template <typename HandleType>
-	void RecordGraphChange(
+	void RecordGraphChange
+	(
 		graph::Graph& graph,
 		graph::GraphOp op,
 		HandleType target,
@@ -393,7 +397,8 @@ namespace
 
 	// False, with nothing written, when the record names no live node or no retired socket slot of that node.
 	// `knownTail` is the node's current last socket when the caller revives a run of sockets in order (see WriteSocket).
-	[[nodiscard]] bool ReviveSocket(
+	[[nodiscard]] bool ReviveSocket
+	(
 		graph::Graph& graph,
 		const graph::SocketRecord& record,
 		u32 knownTail = graph::INVALID_SLOT_INDEX
@@ -442,7 +447,8 @@ namespace
 
 	// True when every row of a node's records can be revived: the node slot is retired, each socket record names this
 	// node and a retired socket slot of it, and no socket slot is named twice. Reads only.
-	[[nodiscard]] bool AreNodeRecordsRevivable(
+	[[nodiscard]] bool AreNodeRecordsRevivable
+	(
 		const graph::Graph& graph,
 		const graph::NodeRecord& nodeRecord,
 		std::span<const graph::SocketRecord> socketRecords
@@ -479,7 +485,8 @@ namespace
 	}
 
 	// False, with nothing written, when any record cannot be revived (a damaged change): all are checked first.
-	[[nodiscard]] bool ReviveNodeRows(
+	[[nodiscard]] bool ReviveNodeRows
+	(
 		graph::Graph& graph,
 		const graph::NodeRecord& nodeRecord,
 		std::span<const graph::SocketRecord> socketRecords
@@ -584,7 +591,7 @@ namespace
 			case graph::GraphOp::REMOVE_LINK: return change.m_OldSize == sizeof(graph::LinkRecord);
 			case graph::GraphOp::SET_NODE_DATA:
 				return change.m_OldSize == sizeof(graph::NodeRecord) &&
-				change.m_NewSize == sizeof(graph::NodeRecord);
+					change.m_NewSize == sizeof(graph::NodeRecord);
 			case graph::GraphOp::COUNT: break;
 		}
 
@@ -612,7 +619,8 @@ namespace
 	}
 
 	// ADD_NODE and REMOVE_NODE: revives or retires the node with its sockets.
-	undo::UndoError ApplyNodeChange(
+	undo::UndoError ApplyNodeChange
+	(
 		graph::Graph& graph,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -661,7 +669,8 @@ namespace
 	}
 
 	// ADD_SOCKET: revives the socket going forward, retires it going back.
-	undo::UndoError ApplySocketChange(
+	undo::UndoError ApplySocketChange
+	(
 		graph::Graph& graph,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -697,7 +706,8 @@ namespace
 	}
 
 	// ADD_LINK and REMOVE_LINK: revives or retires the link.
-	undo::UndoError ApplyLinkChange(
+	undo::UndoError ApplyLinkChange
+	(
 		graph::Graph& graph,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -731,7 +741,8 @@ namespace
 	}
 
 	// SET_NODE_DATA: writes the type and parameter of the record back; the data version moves, not the structure's.
-	undo::UndoError ApplyNodeDataChange(
+	undo::UndoError ApplyNodeDataChange
+	(
 		graph::Graph& graph,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -755,7 +766,8 @@ namespace
 	// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 	// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
 	// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
-	undo::UndoError ApplyGraphChange(
+	undo::UndoError ApplyGraphChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -824,8 +836,8 @@ namespace
 			{
 				const std::span<const u8> bytes =
 					op == graph::GraphOp::ADD_NODE
-					? undo::NewBytes(history, change)
-					: undo::OldBytes(history, change);
+						? undo::NewBytes(history, change)
+						: undo::OldBytes(history, change);
 
 				for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
 				{
@@ -1039,8 +1051,8 @@ namespace
 
 		topologicalOrder.m_Error =
 			topologicalOrder.m_Order.size() == nodeSlots.m_Count
-			? graph::Error::NONE
-			: graph::Error::CYCLE;
+				? graph::Error::NONE
+				: graph::Error::CYCLE;
 
 		if (topologicalOrder.m_Error != graph::Error::NONE)
 		{
@@ -1153,7 +1165,8 @@ namespace
 
 	// Allocates and writes one direction's sockets of a new node, in creation order. `tailSocket` is the node's last
 	// socket (keeps the appends O(1)) and moves on; the records are appended to `payload` while history is recorded.
-	void AddSocketsOfDirection(
+	void AddSocketsOfDirection
+	(
 		graph::Graph& graph,
 		graph::NodeHandle node,
 		graph::Direction direction,
@@ -1394,7 +1407,8 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	graph::Error AddSocket(
+	graph::Error AddSocket
+	(
 		graph::Graph& graph,
 		graph::NodeHandle node,
 		graph::Direction direction,
@@ -1622,7 +1636,8 @@ namespace graph
 	}
 
 	// For loaders: skips every check (a file may hold a cycle or a dangling end); call Validate afterwards.
-	graph::Error AddLinkUnchecked(
+	graph::Error AddLinkUnchecked
+	(
 		graph::Graph& graph,
 		graph::SocketHandle from,
 		graph::SocketHandle to,

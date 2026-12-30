@@ -372,7 +372,8 @@ namespace
 	}
 
 	// Compresses the image `repeatCount` times and fills `result`; the figures come from the last run, the time is the median.
-	bool MeasureFormat(
+	bool MeasureFormat
+	(
 		const render::ModelImage& image,
 		render::TextureRole role,
 		render::TextureFormat format,
@@ -476,7 +477,8 @@ namespace
 		return static_cast<u32>(measurements.m_Results.size());
 	}
 
-	void MeasureImage(
+	void MeasureImage
+	(
 		const render::ModelImage& image,
 		render::TextureRole role,
 		const BenchOptions& options,
@@ -601,7 +603,8 @@ namespace
 		);
 	}
 
-	void PrintImageRows(
+	void PrintImageRows
+	(
 		u32 imageIndex,
 		const render::ModelImage& image,
 		render::TextureRole role,

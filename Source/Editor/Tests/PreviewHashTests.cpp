@@ -61,21 +61,25 @@ namespace
 	material::IR MakeSmallExpression(f32 constantValue, f32 parameterValue)
 	{
 		material::IR ir;
-		ir.m_Constants.push_back(
-		{
-			.x = constantValue,
-			.y = 0.5f,
-			.z = 0.25f,
-			.w = 1.0f,
-		});
+		ir.m_Constants.push_back
+		(
+			{
+				.x = constantValue,
+				.y = 0.5f,
+				.z = 0.25f,
+				.w = 1.0f,
+			}
+		);
 
-		ir.m_Parameters.push_back(
-		{
-			.x = parameterValue,
-			.y = 0.0f,
-			.z = 0.0f,
-			.w = 0.0f,
-		});
+		ir.m_Parameters.push_back
+		(
+			{
+				.x = parameterValue,
+				.y = 0.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			}
+		);
 
 		const u32 constant = material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F1, {}, 0, {});
 		const u32 parameter = material::AppendInstruction(ir, material::Op::PARAMETER, material::ValueType::F1, {}, 0, {});

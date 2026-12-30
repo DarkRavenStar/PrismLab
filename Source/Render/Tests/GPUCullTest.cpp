@@ -67,7 +67,8 @@ namespace
 	}
 
 	// Runs the GPU cull for `view` over the scene and returns the decoded result.
-	bool RunGPUCull(
+	bool RunGPUCull
+	(
 		r::Device& device,
 		r::GPUCuller& culler,
 		const r::StressScene& scene,
@@ -153,7 +154,8 @@ namespace
 	}
 
 	// One occlusion frame without drawing: phase 1, phase 2, then the history kernel; `out` holds the two output sets.
-	bool RunOcclusionCull(
+	bool RunOcclusionCull
+	(
 		render::Device& device,
 		render::GPUCuller& culler,
 		const render::StressScene& scene,
@@ -198,7 +200,8 @@ namespace
 	}
 
 	// Occlusion phase 2 alone, with no pyramid; `out` holds its output set.
-	bool RunPhase2WithoutPyramid(
+	bool RunPhase2WithoutPyramid
+	(
 		render::Device& device,
 		render::GPUCuller& culler,
 		const render::StressScene& scene,
@@ -237,7 +240,8 @@ namespace
 
 	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
 	// that bucket.
-	bool IsSameVisibleSet(
+	bool IsSameVisibleSet
+	(
 		const r::GPUCullReadback& result,
 		const r::InstanceTable& instances,
 		const std::vector<u32>& expectedRows
@@ -271,8 +275,10 @@ namespace
 		{
 			const u32 count = static_cast<u32>(expectedPerMesh[meshSlot].size());
 
-			if (result.m_Counts[meshSlot] != count || result.m_Offsets[meshSlot] != running ||
-				result.m_DrawInstanceCounts[meshSlot] != count || result.m_DrawFirstInstances[meshSlot] != running)
+			if (result.m_Counts[meshSlot] != count ||
+				result.m_Offsets[meshSlot] != running ||
+				result.m_DrawInstanceCounts[meshSlot] != count ||
+				result.m_DrawFirstInstances[meshSlot] != running)
 			{
 				return false;
 			}
@@ -295,7 +301,8 @@ namespace
 
 	// The sets of both occlusion phases against the CPU cull. A first frame sees a narrower view and writes its history, so in
 	// the second frame the full view's buckets are split between phase 1 (the narrow view's rows) and phase 2 (the others).
-	void CheckOcclusionPhaseSets(
+	void CheckOcclusionPhaseSets
+	(
 		r::Device& device,
 		const char* shaderDirectory,
 		const r::StressScene& scene,
@@ -563,11 +570,14 @@ namespace
 
 			for (const f32 relativeError : LOD_RELATIVE_ERRORS)
 			{
-				lods.push_back({
-					.m_Indices = geometry.m_Indices.data(),
-					.m_IndexCount = static_cast<u32>(geometry.m_Indices.size()),
-					.m_Error = relativeError * geometry.m_BoundingSphere.m_Radius,
-				});
+				lods.push_back
+				(
+					{
+						.m_Indices = geometry.m_Indices.data(),
+						.m_IndexCount = static_cast<u32>(geometry.m_Indices.size()),
+						.m_Error = relativeError * geometry.m_BoundingSphere.m_Radius,
+					}
+				);
 			}
 
 			copies.push_back(render::AddMesh(scene.m_Meshes, geometry, lods));
@@ -597,7 +607,8 @@ namespace
 	// a limit of 3 (several draws per call, several calls): the GPU path draws the CPU path's picture and issues only the buckets
 	// that exist. With `changesMeshes` the same renderer then draws the scene after meshes with simplified levels were added
 	// (several levels visible at once) and after they were removed again, so the cached bucket count follows the mesh table.
-	void CheckLimitedDrawPath(
+	void CheckLimitedDrawPath
+	(
 		const render::gputest::CommonOptions& options,
 		const char* shaderDirectory,
 		u32 instances,
@@ -1031,12 +1042,12 @@ namespace
 			render::ParticleSystem particles;
 
 			if (!r::CreateParticles
-				(
-					particles,
-					device,
-					{ .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f },
-					shaderDirectory
-				))
+			(
+				particles,
+				device,
+				{ .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f },
+				shaderDirectory
+			))
 			{
 				Check(false, "particle system created");
 
@@ -1154,7 +1165,8 @@ namespace
 		{
 			std::vector<u8> withWavesBytes;
 			std::vector<u8> perParticleBytes;
-			isEqual = render::BeginFrame(device) && render::RecordParticles(withWaves, 1.0f / 60.0f, true) &&
+			isEqual = render::BeginFrame(device) &&
+				render::RecordParticles(withWaves, 1.0f / 60.0f, true) &&
 				render::RecordParticles(perParticle, 1.0f / 60.0f, true);
 
 			if (isEqual)
@@ -1164,8 +1176,10 @@ namespace
 			}
 
 			isEqual = render::EndFrame(device, {}, nullptr) && isEqual;
-			isEqual = isEqual && ReadSortedLiveList(withWaves, withWavesBytes, withWavesRows) &&
-				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) && withWavesRows == perParticleRows;
+			isEqual = isEqual &&
+				ReadSortedLiveList(withWaves, withWavesBytes, withWavesRows) &&
+				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) &&
+				withWavesRows == perParticleRows;
 
 			if (!isEqual)
 			{
@@ -1215,7 +1229,7 @@ namespace
 		Check
 		(
 			!render::UploadCullTables(culler, meshes, instances, true, noDirtyRanges) &&
-				culler.m_RowCount == uploadedRows,
+			culler.m_RowCount == uploadedRows,
 			"more instance rows than one dispatch covers are refused"
 		);
 

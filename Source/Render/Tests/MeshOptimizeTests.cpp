@@ -614,7 +614,8 @@ namespace
 				const u32 b = levelIndices[t + 1];
 				const u32 c = levelIndices[t + 2];
 				const bool isOnFace = cube.m_FaceOfVertex[a] == cube.m_FaceOfVertex[v] &&
-					cube.m_FaceOfVertex[b] == cube.m_FaceOfVertex[v] && cube.m_FaceOfVertex[c] == cube.m_FaceOfVertex[v];
+					cube.m_FaceOfVertex[b] == cube.m_FaceOfVertex[v] &&
+					cube.m_FaceOfVertex[c] == cube.m_FaceOfVertex[v];
 
 				if (!isOnFace)
 				{
@@ -920,7 +921,7 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 	CHECK
 	(
 		(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio &&
-		 serialReport.m_LodLevelCount > 0)
+			serialReport.m_LodLevelCount > 0)
 	);
 }
 

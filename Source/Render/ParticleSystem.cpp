@@ -19,9 +19,12 @@ namespace
 {
 
 	constexpr u32 READ_WRITE_BUFFER_COUNT = 4; // particles, alive list, counter, draw arguments
-	const char* const KERNEL_NAMES[render::PARTICLE_KERNEL_COUNT] = { "CSReset",
+	const char* const KERNEL_NAMES[render::PARTICLE_KERNEL_COUNT] =
+	{
+		"CSReset",
 		"CSSimulate",
-		"CSDrawArguments" };
+		"CSDrawArguments",
+	};
 	// the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
 	constexpr u32 SIMULATE_KERNEL = 1;
 	// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
@@ -76,18 +79,20 @@ namespace render
 			system.m_Kernels[k] = CreateComputePipeline
 			(
 				device,
-				{ .m_DebugName = entry,
-				  .m_EntryPoint = entry,
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_ReadOnlyStorageBufferCount = 0,
-				  .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
-				  .m_UniformBufferCount = 1,
-				  .m_ThreadCountX = k == SIMULATE_KERNEL ? render::PARTICLE_THREADS_PER_GROUP : 1u,
-				  .m_ThreadCountY = 1,
-				  .m_ThreadCountZ = 1 }
+				{
+					.m_DebugName = entry,
+					.m_EntryPoint = entry,
+					.m_Spirv = spirv.data(),
+					.m_SpirvSize = static_cast<u32>(spirv.size()),
+					.m_Dxil = dxil.data(),
+					.m_DxilSize = static_cast<u32>(dxil.size()),
+					.m_ReadOnlyStorageBufferCount = 0,
+					.m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
+					.m_UniformBufferCount = 1,
+					.m_ThreadCountX = k == SIMULATE_KERNEL ? render::PARTICLE_THREADS_PER_GROUP : 1u,
+					.m_ThreadCountY = 1,
+					.m_ThreadCountZ = 1,
+				}
 			);
 
 			if (core::IsNullHandle(system.m_Kernels[k]))
@@ -155,7 +160,8 @@ namespace render
 		);
 	}
 
-	bool CreateParticles(
+	bool CreateParticles
+	(
 		ParticleSystem& system,
 		render::Device& device,
 		const ParticleDesc& desc,
@@ -228,8 +234,14 @@ namespace render
 		const bool hasCounter = !core::IsNullHandle(system.m_Counter);
 		const bool hasDrawArguments = !core::IsNullHandle(system.m_DrawArguments);
 		const bool hasQuadIndices = !core::IsNullHandle(system.m_QuadIndices);
-		const bool ok = hasVertexShader && hasFragmentShader && hasPipeline && hasParticles && hasLiveIndices && hasCounter &&
-			hasDrawArguments && hasQuadIndices;
+		const bool ok = hasVertexShader &&
+			hasFragmentShader &&
+			hasPipeline &&
+			hasParticles &&
+			hasLiveIndices &&
+			hasCounter &&
+			hasDrawArguments &&
+			hasQuadIndices;
 
 		if (!ok)
 		{
@@ -360,7 +372,8 @@ namespace render
 		system.m_IsInitialized = false;
 	}
 
-	void DrawParticles(
+	void DrawParticles
+	(
 		ParticleSystem& system,
 		render::Device& device,
 		const core::Mat4& viewProjection,

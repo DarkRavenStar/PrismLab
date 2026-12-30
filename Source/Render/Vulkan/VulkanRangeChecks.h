@@ -34,7 +34,8 @@ namespace render::vulkan
 	// with a new generation (and often the driver hands the new image the same handle value as the destroyed one), so the image
 	// alone does not prove it: both the image and the generation of the texture must match what was recorded.
 	template <typename ImageHandle>
-	constexpr bool IsRecordedLayoutOfTexture(
+	constexpr bool IsRecordedLayoutOfTexture
+	(
 		ImageHandle recordedImage,
 		u32 recordedGeneration,
 		ImageHandle currentImage,

@@ -198,7 +198,9 @@ namespace editor::self_test
 		const bool isModelListEmpty = panel.m_ModelFileNames.empty();
 		const bool isChanged =
 			isFolderTyped &&
-			isModelListEmpty && panel.m_ModelIndex == -1 && panel.m_Request.m_ModelPath[0] == '\0';
+			isModelListEmpty &&
+			panel.m_ModelIndex == -1 &&
+			panel.m_Request.m_ModelPath[0] == '\0';
 		panel.m_IsScanned = false;
 		ImGui::SetWindowFocus("Log");
 
@@ -529,7 +531,9 @@ namespace editor::self_test
 
 		const bool isLinkCountSame = LinkCount(context) == context.m_Case.m_LinkCount;
 
-		return context.m_Case.m_HasLinkDragStarted && isLinkCountSame && !isValueLinked &&
+		return context.m_Case.m_HasLinkDragStarted &&
+			isLinkCountSame &&
+			!isValueLinked &&
 			!context.m_Workspace.m_IsSearchOpen;
 	}
 
@@ -594,7 +598,8 @@ namespace editor::self_test
 		// The add-node search opens, filtered by the dragged float link; no link changes.
 		const bool isLinkCountSame = LinkCount(context) == context.m_Case.m_LinkCount;
 
-		return isLinkCountSame && context.m_Workspace.m_IsSearchOpen &&
+		return isLinkCountSame &&
+			context.m_Workspace.m_IsSearchOpen &&
 			context.m_Workspace.m_SearchFromSocket == context.m_Case.m_Socket;
 	}
 
@@ -864,7 +869,8 @@ namespace editor::self_test
 	{
 		const bool isPopupOpen = IsAnyPopupOpen();
 
-		return context.m_Workspace.m_IsContextMenuOpen && context.m_Workspace.m_ContextMenuNode == context.m_Nodes.m_Mix &&
+		return context.m_Workspace.m_IsContextMenuOpen &&
+			context.m_Workspace.m_ContextMenuNode == context.m_Nodes.m_Mix &&
 			isPopupOpen;
 	}
 
@@ -978,7 +984,8 @@ namespace editor::self_test
 	bool IsDeleteReconnectDone(TestContext& context, bool hasEffect)
 	{
 		editor::IDocument& document = *context.m_Workspace.m_Document;
-		hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_LinkCount &&
+		hasEffect = hasEffect &&
+			LinkCount(context) + 2 == context.m_Case.m_LinkCount &&
 			std::string(document.UndoLabel()) == editor::DELETE_AND_RECONNECT_STEP_LABEL;
 
 		if (hasEffect)

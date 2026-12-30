@@ -527,7 +527,8 @@ namespace jobs
 	template <typename Function>
 	void FillJob(Job& job, const char* name, Counter* counter, const Function& function)
 	{
-		static_assert(
+		static_assert
+		(
 			sizeof(Function) <= JOB_CAPTURED_DATA_BYTES,
 			"job captures too much: capture a pointer to a struct instead"
 		);

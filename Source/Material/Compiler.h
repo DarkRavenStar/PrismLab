@@ -113,7 +113,8 @@ namespace material
 		core::Allocator scratch
 	);
 
-	inline bool Lower(
+	inline bool Lower
+	(
 		graph::Graph& graph,
 		const NodeCatalog& catalogue,
 		const SocketDefaults& defaults,

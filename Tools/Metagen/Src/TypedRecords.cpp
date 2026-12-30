@@ -632,7 +632,8 @@ namespace metagen
 		}
 
 		// Builds the row initializer of one record (without the closing brace); list arrays go to `lists`.
-		std::string EmitRecordRow(
+		std::string EmitRecordRow
+		(
 			ListWriter& lists,
 			const Schema& schema,
 			const RecordDeclaration& record,
@@ -657,7 +658,8 @@ namespace metagen
 		}
 
 		// Emits the row array of one schema into result.m_Tables and registers it.
-		void EmitSchemaTable(
+		void EmitSchemaTable
+		(
 			TypedRecordEmit& result,
 			const FileModel& model,
 			const Schema& schema,

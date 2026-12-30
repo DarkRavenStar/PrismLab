@@ -705,11 +705,11 @@ namespace
 			Elf64_Phdr programHeader;
 
 			if (!ReadMemorySafely
-				(
-					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
-					&programHeader,
-					sizeof(programHeader)
-				))
+			(
+				module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
+				&programHeader,
+				sizeof(programHeader)
+			))
 			{
 				return;
 			}
@@ -727,11 +727,11 @@ namespace
 			Elf64_Phdr programHeader;
 
 			if (!ReadMemorySafely
-				(
-					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
-					&programHeader,
-					sizeof(programHeader)
-				))
+			(
+				module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
+				&programHeader,
+				sizeof(programHeader)
+			))
 			{
 				return;
 			}
@@ -1428,7 +1428,8 @@ namespace platform
 
 	platform::PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler)
 	{
-		return handler.m_State != nullptr ? RegisterThreadNative(*handler.m_State)
+		return handler.m_State != nullptr
+			? RegisterThreadNative(*handler.m_State)
 			: platform::PlatformStatus::INVALID_ARGUMENT;
 	}
 

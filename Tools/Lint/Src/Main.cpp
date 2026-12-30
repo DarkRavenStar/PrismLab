@@ -138,8 +138,14 @@ namespace
 			return true;
 		}
 
-		if (option == "--staged" || option == "--changed" || option == "--benchmark" || option == "--no-cache" ||
-			option == "--all-matches" || option == "--version" || option == "--source-hash" || option == "--help" ||
+		if (option == "--staged" ||
+			option == "--changed" ||
+			option == "--benchmark" ||
+			option == "--no-cache" ||
+			option == "--all-matches" ||
+			option == "--version" ||
+			option == "--source-hash" ||
+			option == "--help" ||
 			option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
@@ -311,7 +317,8 @@ namespace
 	// unstaged edit of the working tree cannot hide a staged violation. Paths come raw (-z, core.quotepath=false); each text
 	// is read by the blob id `git ls-files --stage` gives the path, which is what `git show :<path>` prints and needs no path
 	// on a command line.
-	bool ReadStagedFiles(
+	bool ReadStagedFiles
+	(
 		const std::filesystem::path& root,
 		std::vector<std::string>& files,
 		std::map<std::string, std::string>& contents,
@@ -398,7 +405,8 @@ namespace
 		}
 
 		std::error_code code;
-		arguments.m_Root = arguments.m_Root.empty() ? FindRoot(std::filesystem::current_path(code))
+		arguments.m_Root = arguments.m_Root.empty()
+			? FindRoot(std::filesystem::current_path(code))
 			: arguments.m_Root;
 
 		if (arguments.m_Root.empty())
@@ -564,7 +572,7 @@ int main(int argc, char** argv)
 			"(%zu files parsed, %zu skipped by the namespace pre-filter)\n",
 			!report.m_IsCacheRead       ? "off"
 				: report.m_IsCacheSaved ? "read, rewritten"
-										: "read",
+				: "read",
 			report.m_CacheHits,
 			report.m_CacheMisses,
 			configMilliseconds,

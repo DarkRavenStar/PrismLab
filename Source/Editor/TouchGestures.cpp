@@ -118,7 +118,8 @@ namespace
 
 namespace editor
 {
-	editor::TouchResult UpdateTouch(
+	editor::TouchResult UpdateTouch
+	(
 		editor::TouchState& state,
 		u64 fingerId,
 		TouchPhase phase,
@@ -195,7 +196,9 @@ namespace editor
 
 		for (editor::TouchFinger& finger : state.m_Fingers)
 		{
-			if (!finger.m_IsActive || !finger.m_CanLongPress || milliseconds < finger.m_DownMilliseconds ||
+			if (!finger.m_IsActive ||
+				!finger.m_CanLongPress ||
+				milliseconds < finger.m_DownMilliseconds ||
 				milliseconds - finger.m_DownMilliseconds < TOUCH_LONG_PRESS_MILLISECONDS)
 			{
 				continue;

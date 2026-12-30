@@ -74,7 +74,8 @@ namespace
 
 		for (const scene::NodeSnapshot& node : nodes)
 		{
-			const SnapshotHeader header{
+			const SnapshotHeader header
+			{
 				.m_Handle = node.m_Handle,
 				.m_Parent = node.m_Parent,
 				.m_Row = node.m_Row,
@@ -112,20 +113,22 @@ namespace
 			}
 
 			out.push_back
-			({
-				.m_Handle = header.m_Handle,
-				.m_Parent = header.m_Parent,
-				.m_Row = header.m_Row,
-				.m_SiblingIndex = header.m_SiblingIndex,
-				.m_Record =
+			(
 				{
-					.m_Name = std::string(reinterpret_cast<const char*>(bytes.data()), header.m_NameSize),
-					.m_Local = header.m_Local,
-					.m_IsVisible = header.m_IsVisible != 0,
-					.m_ModelInstance = header.m_ModelInstance,
-					.m_SourceNode = header.m_SourceNode,
-				},
-			});
+					.m_Handle = header.m_Handle,
+					.m_Parent = header.m_Parent,
+					.m_Row = header.m_Row,
+					.m_SiblingIndex = header.m_SiblingIndex,
+					.m_Record =
+					{
+						.m_Name = std::string(reinterpret_cast<const char*>(bytes.data()), header.m_NameSize),
+						.m_Local = header.m_Local,
+						.m_IsVisible = header.m_IsVisible != 0,
+						.m_ModelInstance = header.m_ModelInstance,
+						.m_SourceNode = header.m_SourceNode,
+					},
+				}
+			);
 
 			bytes = bytes.subspan(header.m_NameSize);
 		}
@@ -150,7 +153,8 @@ namespace
 	}
 
 	// Redo of an add and undo of a delete bring the nodes back; the other two directions destroy them.
-	undo::UndoError ApplyStructureChange(
+	undo::UndoError ApplyStructureChange
+	(
 		scene::SceneTables& scene,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -201,7 +205,8 @@ namespace
 	}
 
 	// One edit = one step holding one change. With a nonzero key the step merges with the previous one of the same key.
-	void RecordEdit(
+	void RecordEdit
+	(
 		scene::SceneTables& scene,
 		scene::SceneHistory& history,
 		const char* label,
@@ -220,7 +225,8 @@ namespace
 	}
 
 	// One add or delete as one step; `nodes` is what was added or is about to be deleted.
-	void RecordStructureEdit(
+	void RecordStructureEdit
+	(
 		scene::SceneTables& scene,
 		scene::SceneHistory& history,
 		scene::SceneChangeOp op,
@@ -255,7 +261,8 @@ namespace
 
 	// Writes one side of a change into the scene. A node that died since is skipped; that is not expected, because the history
 	// is cleared where nodes die without it.
-	undo::UndoError ApplySceneChange(
+	undo::UndoError ApplySceneChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -269,8 +276,11 @@ namespace
 			return ApplyStructureChange(scene, history, change, direction);
 		}
 
-		const scene::NodeHandle node = { .m_Index = change.m_TargetIndex,
-			.m_Generation = change.m_TargetGeneration };
+		const scene::NodeHandle node =
+		{
+			.m_Index = change.m_TargetIndex,
+			.m_Generation = change.m_TargetGeneration,
+		};
 
 		if (!scene::IsAlive(scene, node))
 		{
@@ -427,7 +437,8 @@ namespace scene
 		return true;
 	}
 
-	bool EditRename(
+	bool EditRename
+	(
 		scene::SceneTables& scene,
 		scene::SceneHistory& history,
 		scene::NodeHandle node,
@@ -459,7 +470,8 @@ namespace scene
 		return scene::SetName(scene, node, name);
 	}
 
-	scene::SceneResult EditReparent(
+	scene::SceneResult EditReparent
+	(
 		scene::SceneTables& scene,
 		scene::SceneHistory& history,
 		scene::NodeHandle node,
@@ -487,7 +499,8 @@ namespace scene
 		return result;
 	}
 
-	bool EditSetLocal(
+	bool EditSetLocal
+	(
 		scene::SceneTables& scene,
 		scene::SceneHistory& history,
 		scene::NodeHandle node,

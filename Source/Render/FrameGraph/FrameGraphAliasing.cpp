@@ -38,7 +38,8 @@ namespace
 namespace render
 {
 	// Appends the offset range of each placed slot alive at the same time as `slot` to `conflicts`.
-	static void GatherTimeConflicts(
+	static void GatherTimeConflicts
+	(
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
 		const std::vector<i32>& first,
@@ -62,7 +63,8 @@ namespace render
 		}
 	}
 
-	void PlanAliasing(
+	void PlanAliasing
+	(
 		const render::FrameGraph& graph,
 		const std::vector<u64>& slotBytes,
 		const std::vector<u64>& slotAlignments,
@@ -89,7 +91,8 @@ namespace render
 			}
 
 			const size_t slot = static_cast<size_t>(record.m_PoolSlot);
-			first[slot] = first[slot] < 0 ? record.m_FirstCompiledPass
+			first[slot] = first[slot] < 0
+				? record.m_FirstCompiledPass
 				: std::min(first[slot], record.m_FirstCompiledPass);
 
 			last[slot] = std::max(last[slot], record.m_LastCompiledPass);
@@ -157,7 +160,8 @@ namespace render
 		}
 	}
 
-	static bool AccumulateAliasedPriorState(
+	static bool AccumulateAliasedPriorState
+	(
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
 		const std::vector<u32>& placedByOffset,
@@ -194,8 +198,11 @@ namespace render
 			}
 
 			const bool isSameSlotReuse = other == slot;
-			const bool isCrossSlotAlias = !isSameSlotReuse && lastPass[other] < compiledPass && plan.m_IsPlaced[other] != 0 &&
-				plan.m_Offsets[other] < end && begin < plan.m_Offsets[other] + slotBytes[other];
+			const bool isCrossSlotAlias = !isSameSlotReuse &&
+				lastPass[other] < compiledPass &&
+				plan.m_IsPlaced[other] != 0 &&
+				plan.m_Offsets[other] < end &&
+				begin < plan.m_Offsets[other] + slotBytes[other];
 
 			if (isSameSlotReuse || isCrossSlotAlias)
 			{
@@ -208,7 +215,8 @@ namespace render
 		return hasOverlap;
 	}
 
-	static void GatherPassAliasHandoff(
+	static void GatherPassAliasHandoff
+	(
 		const render::FrameGraph& graph,
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
@@ -278,7 +286,8 @@ namespace render
 
 	// The placed slots by ascending offset (ties by slot), plus the prefix maximum of each slot's end offset so the overlap
 	// scan of a first use can skip earlier slots that end at or before its start.
-	static void SortPlacedByOffset(
+	static void SortPlacedByOffset
+	(
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
 		size_t slotCount,
@@ -318,7 +327,8 @@ namespace render
 	}
 
 	// Folds the transitions of compiled pass `compiledPass` into the tracked state of the placed pool slots they touch.
-	static void TrackPlacedSlotStates(
+	static void TrackPlacedSlotStates
+	(
 		const render::FrameGraph& graph,
 		const FrameGraphAliasingPlan& plan,
 		u32 compiledPass,
@@ -359,7 +369,8 @@ namespace render
 		}
 	}
 
-	void PlanAliasingBarriers(
+	void PlanAliasingBarriers
+	(
 		const render::FrameGraph& graph,
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
@@ -424,12 +435,14 @@ namespace render
 			if (aliasBefore.m_Stages != render::PipelineStageFlags::NONE &&
 				aliasAfter.m_Stages != render::PipelineStageFlags::NONE)
 			{
-				out.push_back(
-				{
-					.m_CompiledPass = p,
-					.m_Before = aliasBefore,
-					.m_After = aliasAfter,
-				});
+				out.push_back
+				(
+					{
+						.m_CompiledPass = p,
+						.m_Before = aliasBefore,
+						.m_After = aliasAfter,
+					}
+				);
 			}
 
 			TrackPlacedSlotStates(graph, plan, p, slotState, slotHasState);
@@ -437,7 +450,8 @@ namespace render
 	}
 
 	// Folds the transitions of compiled pass `compiledPass` into the tracked states of the resources they touch.
-	static void TrackPrefixGroupStates(
+	static void TrackPrefixGroupStates
+	(
 		const render::FrameGraph& graph,
 		u32 compiledPass,
 		std::span<ResourceState> textureStates,
@@ -469,7 +483,8 @@ namespace render
 		}
 	}
 
-	void PlanPrefixExitTransitions(
+	void PlanPrefixExitTransitions
+	(
 		const render::FrameGraph& graph,
 		u32 recordedTransitionGroupCount,
 		FrameGraphAliasingScratch& scratch,
@@ -510,13 +525,15 @@ namespace render
 
 			if (graph.m_Textures[t].m_IsImported && textureTouched[t] != 0 && isChangedFromExternal)
 			{
-				out.push_back(
-				{
-					.m_IsBuffer = false,
-					.m_Resource = t,
-					.m_Before = current,
-					.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
-				});
+				out.push_back
+				(
+					{
+						.m_IsBuffer = false,
+						.m_Resource = t,
+						.m_Before = current,
+						.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
+					}
+				);
 			}
 		}
 
@@ -529,13 +546,15 @@ namespace render
 
 			if (bufferTouched[b] != 0 && hasWriteAccess)
 			{
-				out.push_back(
-				{
-					.m_IsBuffer = true,
-					.m_Resource = b,
-					.m_Before = bufferStates[b],
-					.m_After = bufferExit,
-				});
+				out.push_back
+				(
+					{
+						.m_IsBuffer = true,
+						.m_Resource = b,
+						.m_Before = bufferStates[b],
+						.m_After = bufferExit,
+					}
+				);
 			}
 		}
 	}

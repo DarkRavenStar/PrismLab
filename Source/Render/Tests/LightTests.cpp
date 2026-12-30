@@ -255,12 +255,14 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 		.m_Radius = 4.0f,
 	};
 
-	const core::Vec3 direction = core::Normalize(
-	{
-		.x = -0.4f,
-		.y = -1.0f,
-		.z = -0.3f,
-	});
+	const core::Vec3 direction = core::Normalize
+	(
+		{
+			.x = -0.4f,
+			.y = -1.0f,
+			.z = -0.3f,
+		}
+	);
 
 	const render::ShadowFit fit = render::FitDirectionalShadow(direction, bounds, 1024);
 	REQUIRE(fit.m_Resolution == 1024);
@@ -384,12 +386,14 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 
 TEST_CASE("ShadowFitSnapsToWholeTexels")
 {
-	const core::Vec3 direction = core::Normalize(
-	{
-		.x = 0.3f,
-		.y = -1.0f,
-		.z = 0.2f,
-	});
+	const core::Vec3 direction = core::Normalize
+	(
+		{
+			.x = 0.3f,
+			.y = -1.0f,
+			.z = 0.2f,
+		}
+	);
 
 	const u32 resolution = 512;
 	const core::Sphere a =
@@ -535,8 +539,11 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 
 TEST_CASE("GraphAndRenderTablesReportTrackedPoolAllocations")
 {
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "graph and render tables" };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "graph and render tables",
+	};
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	graph::Graph graph = graph::CreateGraph({ .m_Allocator = allocator });

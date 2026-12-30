@@ -142,7 +142,8 @@ namespace editor
 		return layout;
 	}
 
-	VkShaderModule LoadEditorShaderModule(
+	VkShaderModule LoadEditorShaderModule
+	(
 		const render::VulkanPresentationHandles& handles,
 		const char* shaderName,
 		const char* entry
@@ -182,7 +183,8 @@ namespace editor
 		return module;
 	}
 
-	VkPipeline CreateImGuiStylePipeline(
+	VkPipeline CreateImGuiStylePipeline
+	(
 		const render::VulkanPresentationHandles& handles,
 		VkPipelineLayout layout,
 		VkFormat colorFormat,

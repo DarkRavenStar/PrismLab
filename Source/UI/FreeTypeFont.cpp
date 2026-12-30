@@ -177,7 +177,8 @@ namespace ui
 		work.m_BoxHeightEm = static_cast<f32>(box.yMax - box.yMin) * emScale;
 	}
 
-	bool LoadFontWithFreeType(
+	bool LoadFontWithFreeType
+	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,

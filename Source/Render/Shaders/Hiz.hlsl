@@ -56,7 +56,8 @@ bool IsInside(uint2 texel, uint2 extent)
 	return texel.x < extent.x && texel.y < extent.y;
 }
 
-[numthreads(HIZ_THREAD_GROUP_SIZE, HIZ_THREAD_GROUP_SIZE, 1)] void CSBuildLevels(
+[numthreads(HIZ_THREAD_GROUP_SIZE, HIZ_THREAD_GROUP_SIZE, 1)] void CSBuildLevels
+(
 	uint3 groupId : SV_GroupID,
 	uint3 threadId : SV_GroupThreadID
 )
@@ -98,8 +99,11 @@ bool IsInside(uint2 texel, uint2 extent)
 		[unroll] for (uint x1 = 0; x1 < 2; ++x1)
 		{
 			level1[y1][x1] =
-				max(max(level0[2 * y1][2 * x1], level0[2 * y1][2 * x1 + 1]),
-					max(level0[2 * y1 + 1][2 * x1], level0[2 * y1 + 1][2 * x1 + 1]));
+				max
+				(
+					max(level0[2 * y1][2 * x1], level0[2 * y1][2 * x1 + 1]),
+					max(level0[2 * y1 + 1][2 * x1], level0[2 * y1 + 1][2 * x1 + 1])
+				);
 
 			const uint2 texel = second + uint2(x1, y1);
 
@@ -129,8 +133,11 @@ bool IsInside(uint2 texel, uint2 extent)
 
 	const uint2 source = threadId.xy * 2;
 	const float level3 =
-		max(max(g_Third[source.y][source.x], g_Third[source.y][source.x + 1]),
-			max(g_Third[source.y + 1][source.x], g_Third[source.y + 1][source.x + 1]));
+		max
+		(
+			max(g_Third[source.y][source.x], g_Third[source.y][source.x + 1]),
+			max(g_Third[source.y + 1][source.x], g_Third[source.y + 1][source.x + 1])
+		);
 
 	const uint2 fourth = groupId.xy * half + threadId.xy;
 

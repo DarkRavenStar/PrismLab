@@ -9,7 +9,8 @@
 
 namespace render
 {
-	TextureHandle CreateModelImageTexture(
+	TextureHandle CreateModelImageTexture
+	(
 		Device& device,
 		const ModelImage& image,
 		TextureRole role,
@@ -55,12 +56,14 @@ namespace render
 		const TextureHandle texture = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "ModelImage",
-			  .m_Width = chain.m_Levels.empty() ? image.m_Width : chain.m_Widths[dropped],
-			  .m_Height = chain.m_Levels.empty() ? image.m_Height : chain.m_Heights[dropped],
-			  .m_Format = image.m_IsSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8,
-			  .m_MipLevels = static_cast<u32>(chain.m_Levels.size()) - dropped,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "ModelImage",
+				.m_Width = chain.m_Levels.empty() ? image.m_Width : chain.m_Widths[dropped],
+				.m_Height = chain.m_Levels.empty() ? image.m_Height : chain.m_Heights[dropped],
+				.m_Format = image.m_IsSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8,
+				.m_MipLevels = static_cast<u32>(chain.m_Levels.size()) - dropped,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		if (core::IsNullHandle(texture))
@@ -113,7 +116,8 @@ namespace render
 		textures.clear();
 	}
 
-	bool UploadShowcaseTextures(
+	bool UploadShowcaseTextures
+	(
 		Device& device,
 		StressScene& scene,
 		const std::vector<const ModelAsset*>& models,

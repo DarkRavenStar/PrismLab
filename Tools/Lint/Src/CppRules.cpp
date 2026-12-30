@@ -292,7 +292,8 @@ namespace prismlint
 		class FunctionScanner
 		{
 		public:
-			FunctionScanner(
+			FunctionScanner
+			(
 				const SourceFile& file,
 				std::vector<FunctionDefinition>& definitions,
 				std::vector<FunctionDeclaration>& declarations
@@ -357,9 +358,14 @@ namespace prismlint
 
 			if (head.m_Type == HeadType::Function)
 			{
-				m_Definitions.push_back({ Qualify(head.m_Name),
-					static_cast<u32>(at),
-					static_cast<u32>(end) });
+				m_Definitions.push_back
+				(
+					{
+						Qualify(head.m_Name),
+						static_cast<u32>(at),
+						static_cast<u32>(end),
+					}
+				);
 			}
 			else if (head.m_Type == HeadType::Scope)
 			{
@@ -667,7 +673,7 @@ namespace prismlint
 			const std::size_t codeSize = code.size();
 
 			while (macroEnd < codeSize &&
-				   ((code[macroEnd] >= 'A' && code[macroEnd] <= 'Z') ||
+				((code[macroEnd] >= 'A' && code[macroEnd] <= 'Z') ||
 					(code[macroEnd] >= '0' && code[macroEnd] <= '9' && macroEnd > nameStart) ||
 					(code[macroEnd] == '_' && macroEnd > nameStart)))
 			{
@@ -1003,7 +1009,7 @@ namespace prismlint
 				const char c = out[i];
 				out[i] = isUpperWanted && IsLower(c)
 					? static_cast<char>(c - 'a' + 'A')
-													 : (!isUpperWanted && IsUpper(c) ? static_cast<char>(c - 'A' + 'a') : c);
+					: (!isUpperWanted && IsUpper(c) ? static_cast<char>(c - 'A' + 'a') : c);
 			}
 
 			return out;
@@ -1090,7 +1096,8 @@ namespace prismlint
 		return found;
 	}
 
-	void ScanFunctions(
+	void ScanFunctions
+	(
 		const SourceFile& file,
 		std::vector<FunctionDefinition>& definitions,
 		std::vector<FunctionDeclaration>& declarations

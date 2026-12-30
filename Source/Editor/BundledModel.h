@@ -21,7 +21,8 @@
 
 namespace editor
 {
-	[[nodiscard]] inline bool ImportBundledGLTF(
+	[[nodiscard]] inline bool ImportBundledGLTF
+	(
 		const char* path,
 		render::ModelAsset& model,
 		render::GLTFReport& report,

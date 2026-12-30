@@ -530,7 +530,8 @@ namespace
 	}
 
 	// The point a glide ends on: the action's widget, or for GLIDE_DRAG the drag target or the start plus the offset.
-	TargetPoint GlideEnd(
+	TargetPoint GlideEnd
+	(
 		const editor::Workspace& workspace,
 		const editor::TourPointerAction& action,
 		const editor::TourStep& step
@@ -560,7 +561,8 @@ namespace
 		};
 	}
 
-	ActionResult PlayGlide(
+	ActionResult PlayGlide
+	(
 		editor::Workspace& workspace,
 		ImGuiIO& io,
 		const editor::TourPointerAction& action,
@@ -602,7 +604,8 @@ namespace
 		return ActionResult::NEXT_FRAME;
 	}
 
-	ActionResult PlayFind(
+	ActionResult PlayFind
+	(
 		editor::Workspace& workspace,
 		ImGuiIO& io,
 		const editor::TourPointerAction& action,

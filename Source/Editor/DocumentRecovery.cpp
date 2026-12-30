@@ -183,14 +183,14 @@ namespace editor
 
 		// A failed write is tried again after the next interval; its temporary file is not kept.
 		if (!WriteDocumentFile
-			(
-				*workspace.m_Engine.m_Registry,
-				document,
-				path.c_str(),
-				platform::FailedReplaceOp::REMOVE_TEMPORARY,
-				&error,
-				nullptr
-			))
+		(
+			*workspace.m_Engine.m_Registry,
+			document,
+			path.c_str(),
+			platform::FailedReplaceOp::REMOVE_TEMPORARY,
+			&error,
+			nullptr
+		))
 		{
 			LogToWorkspace(workspace, editor::LogLevel::WARN, "Autosave: %s", error.c_str());
 
@@ -246,18 +246,17 @@ namespace editor
 
 			RecoveryFacts facts
 			{
-				.m_IsOfThisRun =
-					record.m_SessionId == state.m_SessionId &&
-				record.m_ProcessNumber == platform::CurrentProcessNumber(),
-				.m_IsWriterRunning =
-				IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
+				.m_IsOfThisRun = record.m_SessionId == state.m_SessionId &&
+					record.m_ProcessNumber == platform::CurrentProcessNumber(),
+				.m_IsWriterRunning = IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
 			};
 
 			i64 autosaveTime = 0;
 			i64 documentTime = 0;
 			facts.m_HasAutosaveFile = ReadFileWriteTime(autosavePath, autosaveTime);
 			facts.m_HasDocumentFile = !record.m_IsOutlinerScene && // its path is the model, which the edits do not change
-				!record.m_DocumentPath.empty() && ReadFileWriteTime(record.m_DocumentPath, documentTime);
+				!record.m_DocumentPath.empty() &&
+				ReadFileWriteTime(record.m_DocumentPath, documentTime);
 
 			const platform::FileStamp documentStamp
 			{
@@ -271,18 +270,19 @@ namespace editor
 
 			if (ShouldOfferRecovery(facts))
 			{
-				state.m_RecoveryOffers.push_back(
-				{
-					.m_AutosavePath = autosavePath,
-					.m_DocumentPath = record.m_DocumentPath,
-					.m_IsOutlinerScene = record.m_IsOutlinerScene,
-					.m_ScenePath = record.m_ScenePath,
-					.m_DocumentStamp = documentStamp,
-					.m_AutosaveTime = autosaveTime,
-					.m_IsDocumentSavedSince =
-						facts.m_HasDocumentFile &&
-					platform::HasFileChanged(record.m_DocumentPath.c_str(), documentStamp),
-				});
+				state.m_RecoveryOffers.push_back
+				(
+					{
+						.m_AutosavePath = autosavePath,
+						.m_DocumentPath = record.m_DocumentPath,
+						.m_IsOutlinerScene = record.m_IsOutlinerScene,
+						.m_ScenePath = record.m_ScenePath,
+						.m_DocumentStamp = documentStamp,
+						.m_AutosaveTime = autosaveTime,
+						.m_IsDocumentSavedSince = facts.m_HasDocumentFile &&
+							platform::HasFileChanged(record.m_DocumentPath.c_str(), documentStamp),
+					}
+				);
 			}
 		}
 
@@ -304,7 +304,8 @@ namespace editor
 	// The autosave file moves to a name of this run before anything is replaced: another editor that was offered the same
 	// file cannot recover it too. False when the file is gone or cannot be moved. `takenPath` stays empty when the file is
 	// left where it is (links were left out).
-	static bool TakeAutosaveFile(
+	static bool TakeAutosaveFile
+	(
 		editor::Workspace& workspace,
 		const RecoveryOffer& offer,
 		u32 skippedLinkCount,

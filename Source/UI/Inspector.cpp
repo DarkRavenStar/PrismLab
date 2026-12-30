@@ -39,7 +39,8 @@ namespace
 	{
 		const reflect::Attribute* attribute = reflect::FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
 
-		return (attribute != nullptr && attribute->m_Value[0] != '\0') ? attribute->m_Value
+		return (attribute != nullptr && attribute->m_Value[0] != '\0')
+			? attribute->m_Value
 			: nullptr;
 	}
 
@@ -90,7 +91,8 @@ namespace
 		row.m_Maximum = NumberAttribute(field, "max", HighestValue(field.m_Type->m_Type));
 	}
 
-	void AppendRows(
+	void AppendRows
+	(
 		const reflect::TypeInfo& type,
 		const std::string& pathPrefix,
 		u32 baseOffset,
@@ -108,7 +110,8 @@ namespace
 
 			ui::InspectorRow row;
 			row.m_Label = ui::InspectorLabel(field.m_Name);
-			row.m_FieldPath = pathPrefix.empty() ? std::string(field.m_Name)
+			row.m_FieldPath = pathPrefix.empty()
+				? std::string(field.m_Name)
 				: pathPrefix + "." + field.m_Name;
 			row.m_FieldType = field.m_Type;
 			row.m_Offset = baseOffset + field.m_Offset;
@@ -289,7 +292,8 @@ namespace
 
 	// One integer drag field in the type of the value: an unsigned field never shows or stores a negative number.
 	template <typename T>
-	bool DrawIntegerEditor(
+	bool DrawIntegerEditor
+	(
 		const ui::InspectorRow& row,
 		ImGuiDataType dataType,
 		ImGuiSliderFlags flags,
@@ -470,7 +474,8 @@ namespace
 
 	bool IsDragWidget(ui::InspectorWidget widget)
 	{
-		return widget == ui::InspectorWidget::DRAG_FLOAT || widget == ui::InspectorWidget::DRAG_FLOAT_ARRAY ||
+		return widget == ui::InspectorWidget::DRAG_FLOAT ||
+			widget == ui::InspectorWidget::DRAG_FLOAT_ARRAY ||
 			widget == ui::InspectorWidget::DRAG_INT;
 	}
 

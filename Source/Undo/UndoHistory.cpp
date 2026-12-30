@@ -67,7 +67,8 @@ namespace
 	// True when `type` holds `field` where a patch of `size` bytes at `offset` expects it: at any depth of
 	// nested structs and in the elements of fixed arrays of structs. A byte patch may cover a part of the field;
 	// a string or a vector starts where the field does.
-	bool HasFieldAt(
+	bool HasFieldAt
+	(
 		const reflect::TypeInfo& type,
 		const reflect::FieldInfo& field,
 		undo::PayloadEncoding encoding,
@@ -101,8 +102,9 @@ namespace
 			const u64 memberSize = static_cast<u64>(member.m_ElementSize) * member.m_Count;
 
 			if (&member == &field &&
-				(encoding == undo::PayloadEncoding::BYTES ? inMember + size <= memberSize
-				: inMember == 0))
+				(encoding == undo::PayloadEncoding::BYTES
+					? inMember + size <= memberSize
+					: inMember == 0))
 			{
 				return true;
 			}
@@ -130,7 +132,8 @@ namespace
 	// vector only where the reflected type of the target has that field (the rules of ApplyFieldChange).
 	bool IsPatchValid(const undo::PatchTarget& target, const undo::UndoChange& change, u64 size)
 	{
-		if (target.m_Object == nullptr || change.m_Offset > target.m_Size ||
+		if (target.m_Object == nullptr ||
+			change.m_Offset > target.m_Size ||
 			(target.m_Type != nullptr && target.m_Type->m_Size > target.m_Size))
 		{
 			return false;
@@ -187,7 +190,8 @@ namespace
 		};
 	}
 
-	undo::UndoError ApplyChange(
+	undo::UndoError ApplyChange
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		const undo::UndoChange& change,
@@ -228,7 +232,8 @@ namespace
 	// and every generic patch suits its target. Where they, or the changes `writtenAlongside` them, hold a domain with
 	// its own m_Apply, which may create what a later m_Resolve looks up, only the patches of bound objects are checked
 	// here.
-	undo::UndoError CheckChanges(
+	undo::UndoError CheckChanges
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		std::span<const undo::UndoChange> changes,
@@ -270,7 +275,8 @@ namespace
 
 	// Applies the rollback `changes` (the ones a failed walk had already written) in the order given, in the direction given.
 	// Every one is tried even when an earlier one is refused, so as much as possible is put back; true when all were taken.
-	bool WasRollbackApplied(
+	bool WasRollbackApplied
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		std::span<const undo::UndoChange> changes,
@@ -293,7 +299,8 @@ namespace
 	// well sized payload that names an invalid target). The walk then stops and the changes already reverted are applied
 	// again, so a failed step leaves the state as it found it. When that rollback is refused too the state is neither side
 	// of the step: ROLLBACK_FAILED says so, instead of handing back the first refusal as if the state had been kept.
-	undo::UndoError RevertChanges(
+	undo::UndoError RevertChanges
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		std::span<const undo::UndoChange> changes
@@ -317,7 +324,8 @@ namespace
 
 	// Applies the changes, oldest first (same failure rule as RevertChanges: the ones already applied are reverted again,
 	// and a refused rollback is ROLLBACK_FAILED).
-	undo::UndoError ApplyChanges(
+	undo::UndoError ApplyChanges
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		std::span<const undo::UndoChange> changes
@@ -365,7 +373,8 @@ namespace
 		return ApplyChanges(history, bindings, changes);
 	}
 
-	void ReleaseChanges(
+	void ReleaseChanges
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
 		std::span<const undo::UndoChange> changes
@@ -535,8 +544,11 @@ namespace
 
 	bool IsSameTarget(const undo::UndoChange& change, const undo::ChangeDesc& desc)
 	{
-		return change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op && change.m_TargetIndex == desc.m_TargetIndex &&
-			change.m_TargetGeneration == desc.m_TargetGeneration && change.m_Encoding == desc.m_Encoding;
+		return change.m_Domain == desc.m_Domain &&
+			change.m_Op == desc.m_Op &&
+			change.m_TargetIndex == desc.m_TargetIndex &&
+			change.m_TargetGeneration == desc.m_TargetGeneration &&
+			change.m_Encoding == desc.m_Encoding;
 	}
 
 	bool OverlapsRange(const undo::UndoChange& change, u32 begin, u32 end)
@@ -554,7 +566,8 @@ namespace
 		{
 			const undo::UndoChange& change = history.m_Changes[i - 1];
 
-			if (change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op &&
+			if (change.m_Domain == desc.m_Domain &&
+				change.m_Op == desc.m_Op &&
 				(change.m_TargetIndex == undo::WHOLE_TABLE) != isWholeTable)
 			{
 				return i;
@@ -568,7 +581,8 @@ namespace
 	// patch whose range it touches. Otherwise: the change at the same place. The old sizes are not compared there:
 	// during a drag the caller's "old" value is the previous frame's, which for text has another length than the value
 	// before the drag.
-	u32 FindMergeTarget(
+	u32 FindMergeTarget
+	(
 		const undo::UndoHistory& history,
 		const undo::UndoStep& row,
 		u32 first,
@@ -591,7 +605,8 @@ namespace
 			const bool isChangePatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
 			const bool arePatches = isPatch && isChangePatch;
 
-			if (arePatches ? OverlapsRange(change, desc.m_Offset, desc.m_Offset + newSize)
+			if (arePatches
+				? OverlapsRange(change, desc.m_Offset, desc.m_Offset + newSize)
 				: change.m_Offset == desc.m_Offset)
 			{
 				return i - 1;
@@ -672,7 +687,8 @@ namespace
 	// False:
 	//   - When a touched patch names another field: one patch could not name what it writes.
 	//   - The edit is then appended as it was recorded.
-	bool WidenPatch(
+	bool WidenPatch
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::UndoChange> changes,
 		const undo::ChangeDesc& desc,
@@ -732,8 +748,11 @@ namespace
 
 		const std::size_t stepCount = history.m_Steps.size();
 
-		return current != undo::ROOT_STEP && row.m_CoalesceKey != undo::NO_COALESCE_KEY && current + 1 == stepCount &&
-			row.m_FirstChild == undo::NO_STEP && history.m_Saved != current;
+		return current != undo::ROOT_STEP &&
+			row.m_CoalesceKey != undo::NO_COALESCE_KEY &&
+			current + 1 == stepCount &&
+			row.m_FirstChild == undo::NO_STEP &&
+			history.m_Saved != current;
 	}
 
 	// True for a byte patch of one row or object; false for a change of a whole table, of text or of a vector, which is
@@ -747,7 +766,9 @@ namespace
 
 	bool WritesSameTarget(const undo::UndoChange& first, const undo::UndoChange& second)
 	{
-		return first.m_Domain == second.m_Domain && first.m_Op == second.m_Op && first.m_TargetIndex == second.m_TargetIndex &&
+		return first.m_Domain == second.m_Domain &&
+			first.m_Op == second.m_Op &&
+			first.m_TargetIndex == second.m_TargetIndex &&
 			first.m_TargetGeneration == second.m_TargetGeneration;
 	}
 
@@ -767,7 +788,8 @@ namespace
 	}
 
 	// The value the byte at `offset` holds after the last of `laterChanges` that writes it (0 when none does).
-	u8 LastWrittenByte(
+	u8 LastWrittenByte
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::UndoChange> laterChanges,
 		const undo::UndoChange& change,
@@ -789,7 +811,8 @@ namespace
 
 	// True when every byte of the patch changes[index] wrote ends, after the last patch that covers it, on the value
 	// it held before (`before`, the old bytes of that patch). A byte an earlier patch covers is compared there.
-	bool AreRewrittenBytesRestored(
+	bool AreRewrittenBytesRestored
+	(
 		const undo::UndoHistory& history,
 		std::span<const undo::UndoChange> changes,
 		std::size_t index,
@@ -922,7 +945,8 @@ namespace
 	// the current state's: newer branches are kept first, and from the first that does not fit all older ones go.
 	// `kept` is the cost of `parent` as the root with only the current state's branch.
 	// Returns one flag per step, set on the first step of each unlinked branch.
-	std::vector<u8> UnlinkOldestBranches(
+	std::vector<u8> UnlinkOldestBranches
+	(
 		undo::UndoHistory& history,
 		u32 parent,
 		std::span<const TreeCost> subtrees,
@@ -947,8 +971,9 @@ namespace
 			{
 				kept = isCurrent ? kept : withChild;
 				u32& link =
-					lastKept == undo::NO_STEP ? history.m_Steps[parent].m_FirstChild
-					: history.m_Steps[lastKept].m_NextSibling;
+					lastKept == undo::NO_STEP
+						? history.m_Steps[parent].m_FirstChild
+						: history.m_Steps[lastKept].m_NextSibling;
 				link = child;
 				history.m_Steps[child].m_NextSibling = undo::NO_STEP;
 				lastKept = child;
@@ -973,7 +998,8 @@ namespace
 
 	// Merges a new value into the existing change `target` of a reopened step when it can be done in place: its old
 	// bytes (the value before the drag) stay, the new ones are replaced. False when the patch has to be widened instead.
-	bool TryMergeIntoChange(
+	bool TryMergeIntoChange
+	(
 		undo::UndoHistory& history,
 		const undo::UndoStep& row,
 		u32 target,
@@ -1033,7 +1059,8 @@ namespace
 	// An edit to a reopened step. True when it was merged into an existing change of the step, so nothing is left to
 	// append. Otherwise a patch that reaches outside the change it meets is widened (isWidened) and the byte spans,
 	// sizes and offset then describe the widened patch, which `widened` owns.
-	bool MergeIntoReopenedStep(
+	bool MergeIntoReopenedStep
+	(
 		undo::UndoHistory& history,
 		u32 step,
 		const undo::ChangeDesc& desc,
@@ -1124,7 +1151,8 @@ namespace
 	// state itself. It stops one state short when the current state and its redo side fit under the limits below that
 	// state, and always when the current state is the newest step: the current state then keeps its undo, and branches
 	// beside its own go instead.
-	std::size_t ChooseNewRootIndex(
+	std::size_t ChooseNewRootIndex
+	(
 		const undo::UndoHistory& history,
 		std::span<const TreeCost> subtrees,
 		const std::vector<u32>& path,
@@ -1163,7 +1191,8 @@ namespace
 	}
 
 	// Old step -> new step, NO_STEP when dropped; `keptCount` receives the number of steps that stay.
-	std::vector<u32> MapKeptSteps(
+	std::vector<u32> MapKeptSteps
+	(
 		const undo::UndoHistory& history,
 		u32 newRoot,
 		const std::vector<u8>& isDroppedBranch,
@@ -1200,7 +1229,8 @@ namespace
 	}
 
 	// Copies the kept steps, from the new root on, into `pruned` with their links moved to the new indices.
-	void CopyKeptSteps(
+	void CopyKeptSteps
+	(
 		const undo::UndoHistory& history,
 		const std::vector<u32>& newIndex,
 		u32 newRoot,
@@ -1306,8 +1336,11 @@ namespace undo
 	{
 		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
 		const TreeCost held = { .m_StepCount = stepCount, .m_ByteCount = HistoryBytes(history) };
-		const PruneLimits limits = { .m_StepLimit = history.m_StepLimit,
-			.m_ByteLimit = history.m_ByteLimit };
+		const PruneLimits limits =
+		{
+			.m_StepLimit = history.m_StepLimit,
+			.m_ByteLimit = history.m_ByteLimit,
+		};
 
 		const bool isHeldWithinLimits = IsWithinLimits(limits, held);
 
@@ -1620,7 +1653,8 @@ namespace undo
 		return true;
 	}
 
-	void RecordChange(
+	void RecordChange
+	(
 		undo::UndoHistory& history,
 		const undo::ChangeDesc& desc,
 		std::span<const u8> oldBytes,
@@ -1860,8 +1894,8 @@ namespace undo
 
 		const u32 step =
 			after == history.m_Steps.begin()
-			? undo::ROOT_STEP
-			: static_cast<u32>(after - history.m_Steps.begin()) - 1;
+				? undo::ROOT_STEP
+				: static_cast<u32>(after - history.m_Steps.begin()) - 1;
 
 		return JumpToStep(history, bindings, step);
 	}
@@ -1985,7 +2019,8 @@ namespace undo
 		return { history.m_Bytes.data() + change.m_NewBegin, change.m_NewSize };
 	}
 
-	std::span<const u8> BytesToWrite(
+	std::span<const u8> BytesToWrite
+	(
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
 		undo::ApplyDirection direction
@@ -2041,7 +2076,8 @@ namespace undo
 		return history.m_Saved != history.m_Current;
 	}
 
-	undo::UndoError ApplyFieldChange(
+	undo::UndoError ApplyFieldChange
+	(
 		const undo::PatchTarget& target,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,

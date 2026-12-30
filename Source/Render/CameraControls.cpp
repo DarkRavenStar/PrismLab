@@ -27,18 +27,19 @@ namespace render
 {
 	core::Vec3 PreviewRestingEye(MeshShape shape)
 	{
-		return shape == MeshShape::PLANE ? core::Vec3
-		{
-			.x = 0.0f,
-			.y = 1.5f,
-			.z = 2.3f,
-		}
-										 : core::Vec3
-										 {
-										 	.x = 0.0f,
-										 	.y = 0.55f,
-										 	.z = 2.7f,
-										 };
+		return shape == MeshShape::PLANE
+			? core::Vec3
+			{
+				.x = 0.0f,
+				.y = 1.5f,
+				.z = 2.3f,
+			}
+			: core::Vec3
+			{
+				.x = 0.0f,
+				.y = 0.55f,
+				.z = 2.7f,
+			};
 	}
 
 	void TiltPreviewCamera(PreviewCamera& camera, core::Vec3 restingEye, f32 dragY)

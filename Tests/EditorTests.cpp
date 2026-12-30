@@ -350,7 +350,7 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 			{
 				found = found ||
 					(other.m_FromSocket == mockView.m_Links[l].m_FromSocket &&
-					 other.m_ToSocket == mockView.m_Links[l].m_ToSocket);
+						other.m_ToSocket == mockView.m_Links[l].m_ToSocket);
 			}
 
 			same = found;
@@ -436,10 +436,10 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 		{
 			flagEdit
 			(
-			"m_ShowThumbnail",
-			offsetof(editor::NodeSettings, m_ShowThumbnail),
-			isOn,
-			isOff
+				"m_ShowThumbnail",
+				offsetof(editor::NodeSettings, m_ShowThumbnail),
+				isOn,
+				isOff
 			),
 			flagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), isOff, isOn),
 		};

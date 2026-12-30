@@ -53,7 +53,8 @@ VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4
 	return output;
 }
 
-VertexOutputNoTangent TransformVertexNoTangent(
+VertexOutputNoTangent TransformVertexNoTangent
+(
 	VertexInputNoTangent input,
 	float4 row0,
 	float4 row1,
@@ -153,7 +154,8 @@ VertexOutputNoTangent VSBindlessAddressNoTangent(VertexInputNoTangent input)
 	);
 }
 
-float4 ShadeBindless(
+float4 ShadeBindless
+(
 	VertexOutput input,
 	BindlessMaterial material,
 	float3 camera,
@@ -208,7 +210,8 @@ float4 PSBindlessAddress(VertexOutput input)
 	);
 }
 
-float4 ShadeBindlessNoTangent(
+float4 ShadeBindlessNoTangent
+(
 	VertexOutputNoTangent input,
 	BindlessMaterial material,
 	float3 camera,

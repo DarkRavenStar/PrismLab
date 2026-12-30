@@ -196,7 +196,8 @@ namespace render
 		return farthest;
 	}
 
-	bool IsSphereOccluded(
+	bool IsSphereOccluded
+	(
 		const HizPyramid& pyramid,
 		const core::Mat4& viewProjection,
 		const core::Sphere& sphere,

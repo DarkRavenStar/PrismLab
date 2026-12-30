@@ -75,8 +75,13 @@ namespace
 				continue;
 			}
 
-			names.m_Series.push_back({ .m_Offset = field.m_Offset,
-				.m_ValueType = field.m_Type->m_Type });
+			names.m_Series.push_back
+			(
+				{
+					.m_Offset = field.m_Offset,
+					.m_ValueType = field.m_Type->m_Type,
+				}
+			);
 
 			names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
 		}

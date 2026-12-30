@@ -96,11 +96,13 @@ namespace editor
 			return "material result";
 		}
 
-		return HasGoodCompile(result) ? "material (last good compile)"
+		return HasGoodCompile(result)
+			? "material (last good compile)"
 			: "material (does not compile)";
 	}
 
-	inline const char* MaterialGPUPreviewTitle(
+	inline const char* MaterialGPUPreviewTitle
+	(
 		const MaterialResult& result,
 		render::MaterialProgramState state,
 		bool hasPipeline
@@ -126,7 +128,8 @@ namespace editor
 
 	// Title of the picture in the Viewport. `material` is null for a document without a material. The stress scene does
 	// not show the document.
-	inline const char* ViewportPictureTitle(
+	inline const char* ViewportPictureTitle
+	(
 		const MaterialResult* material,
 		render::MaterialProgramState state,
 		bool hasPipeline,

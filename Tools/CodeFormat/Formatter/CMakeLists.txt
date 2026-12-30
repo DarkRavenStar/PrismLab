@@ -27,7 +27,7 @@ if(NOT COMMAND engine_embed_manifest)
     endforeach()
 endif()
 
-add_library(codeformat_core STATIC Src/CodeFormat.cpp Src/ConfigFile.cpp Src/Passes.cpp Src/LayoutPasses.cpp Src/WrappedListPass.cpp Src/BlankLinePasses.cpp Src/AuthorBreaks.cpp Src/Document.cpp)
+add_library(codeformat_core STATIC Src/CodeFormat.cpp Src/ConfigFile.cpp Src/Passes.cpp Src/LayoutPasses.cpp Src/WrappedListPass.cpp Src/BlankLinePasses.cpp Src/AuthorBreaks.cpp Src/FinalLayout.cpp Src/Document.cpp)
 target_include_directories(codeformat_core PUBLIC Src)
 target_link_libraries(codeformat_core PUBLIC tools_common)
 

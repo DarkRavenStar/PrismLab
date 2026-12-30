@@ -140,7 +140,8 @@ namespace
 		return copy;
 	}
 
-	render::FrameGraphTexture AddTexture(
+	render::FrameGraphTexture AddTexture
+	(
 		render::FrameGraph& graph,
 		const render::FrameGraphTextureDesc& desc,
 		bool isImported,
@@ -177,7 +178,8 @@ namespace
 	// contiguous (an older builder used after the next BeginPass would interleave them). Such a row is dropped and the
 	// pass is marked, in every build type, so that compile reports it.
 	template <typename Row>
-	void AppendPassRow(
+	void AppendPassRow
+	(
 		const render::FrameGraphPassBuilder& builder,
 		std::vector<Row>& rows,
 		render::FrameGraphRange& range,
@@ -223,7 +225,8 @@ namespace
 namespace render
 {
 
-	render::FrameGraphTexture ImportTexture(
+	render::FrameGraphTexture ImportTexture
+	(
 		render::FrameGraph& graph,
 		const render::FrameGraphTextureDesc& desc,
 		bool hasContent,
@@ -233,7 +236,8 @@ namespace render
 		return AddTexture(graph, desc, true, hasContent, userData);
 	}
 
-	render::FrameGraphBuffer ImportBuffer(
+	render::FrameGraphBuffer ImportBuffer
+	(
 		render::FrameGraph& graph,
 		const FrameGraphBufferDesc& desc,
 		bool hasContent,
@@ -279,7 +283,8 @@ namespace render
 	}
 
 	// Runs the prepare function of each declared pass of `group` (a job with a job system); returns how many ran.
-	static u32 RunGroupPrepares(
+	static u32 RunGroupPrepares
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& group,
 		const RenderContext& context,
@@ -347,7 +352,8 @@ namespace render
 		return preparedCount;
 	}
 
-	render::FrameGraphTexture CreateTransientTexture(
+	render::FrameGraphTexture CreateTransientTexture
+	(
 		render::FrameGraphPassBuilder& builder,
 		const render::FrameGraphTextureDesc& desc
 	)
@@ -358,7 +364,8 @@ namespace render
 		return texture;
 	}
 
-	void WriteColorAttachment(
+	void WriteColorAttachment
+	(
 		render::FrameGraphPassBuilder& builder,
 		render::FrameGraphTexture texture,
 		const render::FrameGraphAttachmentDesc& desc
@@ -368,7 +375,8 @@ namespace render
 		AppendPassRow(builder, builder.m_Graph->m_PassColorAttachments, BuilderPass(builder).m_ColorAttachments, attachment);
 	}
 
-	void WriteDepthAttachment(
+	void WriteDepthAttachment
+	(
 		render::FrameGraphPassBuilder& builder,
 		render::FrameGraphTexture texture,
 		const render::FrameGraphAttachmentDesc& desc
@@ -380,8 +388,11 @@ namespace render
 			return;
 		}
 
-		builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment = { .m_Texture = texture,
-			.m_Desc = desc };
+		builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment =
+		{
+			.m_Texture = texture,
+			.m_Desc = desc,
+		};
 	}
 
 	void SampleTexture(render::FrameGraphPassBuilder& builder, render::FrameGraphTexture texture)
@@ -456,7 +467,8 @@ namespace render
 
 	// Error path only. `pass` and `texture` already live in the graph's storage (or are literals); the message is formatted and
 	// copied there, so the row stays plain data.
-	void AddDiagnostic(
+	void AddDiagnostic
+	(
 		render::FrameGraph& graph,
 		render::FrameGraphDiagnostic::Code code,
 		const char* pass,
@@ -471,13 +483,15 @@ namespace render
 		va_start(arguments, format);
 		std::vsnprintf(message, sizeof(message), format, arguments);
 		va_end(arguments);
-		graph.m_Diagnostics.push_back(
-		{
-			.m_Code = code,
-			.m_PassName = pass,
-			.m_TextureName = texture,
-			.m_Message = CopyName(graph, message),
-		});
+		graph.m_Diagnostics.push_back
+		(
+			{
+				.m_Code = code,
+				.m_PassName = pass,
+				.m_TextureName = texture,
+				.m_Message = CopyName(graph, message),
+			}
+		);
 	}
 
 	// Every compile failure ends the same way: one diagnostic, and the error count.
@@ -507,8 +521,11 @@ namespace
 	// slot with a single-sample one of the same size; a compute-writable one never shares with a plain one).
 	bool HaveSameSizeAndFormat(const render::FrameGraphTextureDesc& a, const render::FrameGraphTextureDesc& b)
 	{
-		return a.m_Width == b.m_Width && a.m_Height == b.m_Height && a.m_Format == b.m_Format &&
-			a.m_SampleCount == b.m_SampleCount && a.m_IsComputeWritable == b.m_IsComputeWritable;
+		return a.m_Width == b.m_Width &&
+			a.m_Height == b.m_Height &&
+			a.m_Format == b.m_Format &&
+			a.m_SampleCount == b.m_SampleCount &&
+			a.m_IsComputeWritable == b.m_IsComputeWritable;
 	}
 
 	// A total order over size, format and sample count (names do not take part), for the binary search of the free slot groups.
@@ -650,7 +667,8 @@ namespace
 	}
 
 	// Sorts the pool as it enters the frame (every slot free) into the lists. False when the allocator is out of memory.
-	bool BuildFreeSlotLists(
+	bool BuildFreeSlotLists
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphPool& pool,
 		std::span<const u32> transients,
@@ -990,7 +1008,8 @@ namespace
 	}
 
 	// Appends the sampled textures of a declared pass to a compiled pass.
-	void AppendSampledTextures(
+	void AppendSampledTextures
+	(
 		render::FrameGraph& graph,
 		render::FrameGraphCompiledPass& compiledPass,
 		const render::FrameGraphPassRecord& p
@@ -1053,7 +1072,8 @@ namespace
 	}
 
 	// True when `p` reads a buffer `earlier` writes, or writes a buffer `earlier` reads or writes.
-	bool HasBufferHazardWithPass(
+	bool HasBufferHazardWithPass
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& earlier,
 		const render::FrameGraphPassRecord& p
@@ -1091,7 +1111,8 @@ namespace
 
 	// True when `p` has a buffer hazard with a pass already in compiled pass `last`. The buffer transitions of a merged
 	// pass are recorded once, before it, so such a pair needs the barrier between two render passes and must not merge.
-	bool HasBufferHazardWithGroup(
+	bool HasBufferHazardWithGroup
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& last,
 		const render::FrameGraphPassRecord& p
@@ -1112,7 +1133,8 @@ namespace
 
 	// True when render pass `p` has the attachments of `last`, keeps what it drew, samples none of them and has no buffer hazard
 	// with the passes already in `last`.
-	bool CanMergeIntoPass(
+	bool CanMergeIntoPass
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& last,
 		const render::FrameGraphPassRecord& p
@@ -1428,7 +1450,8 @@ namespace
 	{
 		render::FrameGraph& graph = s.m_Graph;
 		const render::FrameGraphTextureRecord& texture = graph.m_Textures[attachment.m_Texture.m_Index];
-		const bool usedLater = texture.m_IsOutput || texture.m_IsImported ||
+		const bool usedLater = texture.m_IsOutput ||
+			texture.m_IsImported ||
 			s.m_LastReadingCompiledPass[attachment.m_Texture.m_Index] > static_cast<i32>(g);
 
 		attachment.m_StoreOp = usedLater ? render::StoreOp::STORE : render::StoreOp::DONT_CARE;

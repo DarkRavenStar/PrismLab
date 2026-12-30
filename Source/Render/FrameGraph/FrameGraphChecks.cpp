@@ -37,8 +37,11 @@ namespace
 		const render::FrameGraphTextureDesc& from = graph.m_Textures[source.m_Index].m_Desc;
 		const render::FrameGraphTextureDesc& to = graph.m_Textures[target.m_Index].m_Desc;
 
-		return from.m_SampleCount > render::SINGLE_SAMPLE && to.m_SampleCount == render::SINGLE_SAMPLE &&
-			from.m_Format == to.m_Format && from.m_Width == to.m_Width && from.m_Height == to.m_Height;
+		return from.m_SampleCount > render::SINGLE_SAMPLE &&
+			to.m_SampleCount == render::SINGLE_SAMPLE &&
+			from.m_Format == to.m_Format &&
+			from.m_Width == to.m_Width &&
+			from.m_Height == to.m_Height;
 	}
 
 	// Whether every texture of `list` has one sample.
@@ -99,7 +102,8 @@ namespace
 	}
 
 	// Step 0 for one texture list of a pass: a diagnostic for each handle outside the graph; false when there was any.
-	bool CheckTextureList(
+	bool CheckTextureList
+	(
 		render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& p,
 		const core::Array<render::FrameGraphTexture>& list,
@@ -185,7 +189,8 @@ namespace
 	}
 
 	// Step 0 for one buffer list of a pass: a diagnostic for each handle outside the graph; false when there was any.
-	bool CheckBufferList(
+	bool CheckBufferList
+	(
 		render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& p,
 		std::span<const render::FrameGraphBuffer> list,

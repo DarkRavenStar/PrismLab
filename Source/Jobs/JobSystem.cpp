@@ -1161,8 +1161,9 @@ namespace jobs
 		jobs::Job copy = job;
 		CallJobFunction(system, copy);
 		std::atomic<u64>& executedCount =
-			isLaneUnusable ? system.m_ThreadStats[0].m_ExecutedCount
-			: system.m_BackgroundLane->m_ExecutedCount;
+			isLaneUnusable
+				? system.m_ThreadStats[0].m_ExecutedCount
+				: system.m_BackgroundLane->m_ExecutedCount;
 		executedCount.fetch_add(1, std::memory_order_relaxed);
 	}
 
@@ -1702,7 +1703,8 @@ namespace jobs
 		const bool isLockedQueue = IsLockedQueue(system, self);
 		const bool canQueueJobs =
 			system.m_WorkerThreadCount != 0 &&
-			system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE && !isLockedQueue;
+			system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE &&
+			!isLockedQueue;
 
 		t_ThreadSlot.m_Isolation = jobs::IsolationRegion
 		{
@@ -2554,7 +2556,8 @@ namespace jobs
 	}
 
 	// Eager submission, SubmitBatch at a time: builds the jobs in a stack array instead of one Submit each.
-	static void SubmitBatchedChunks(
+	static void SubmitBatchedChunks
+	(
 		jobs::JobSystem& system,
 		const char* name,
 		ChunkFunction function,
@@ -2597,7 +2600,8 @@ namespace jobs
 	// Non-template body of ParallelFor (keeps the code out of every instantiation). Called with a type-erased chunk
 	// function and a pointer to the caller's lambda. Blocks until all chunks ran, so `context` and the local Counter stay alive
 	// for every job; that is the lifetime rule the Counter comment in JobSystem.h relies on.
-	void ParallelForErased(
+	void ParallelForErased
+	(
 		jobs::JobSystem* systemPointer,
 		const char* name,
 		u32 count,

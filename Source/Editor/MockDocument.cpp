@@ -225,7 +225,8 @@ namespace
 	}
 
 	template <typename T>
-	void RecordTable(
+	void RecordTable
+	(
 		undo::UndoHistory& history,
 		editor::MockDocumentOp op,
 		const char* name,
@@ -250,13 +251,15 @@ namespace editor
 	ui::GraphView MockDocument::View() const
 	{
 		return
-		{ .m_Nodes = std::span<const ui::NodeRow>(m_Rows.m_Nodes),
-				 .m_Sockets = std::span<const ui::SocketRow>(m_Rows.m_Sockets),
-				 .m_Links = std::span<const ui::LinkRow>(m_Rows.m_Links),
-				 .m_Frames = std::span<const ui::FrameRow>(m_Rows.m_Frames),
-				 .m_TypeCompatibility = MockSocketCompatibilityTable(),
-				 .m_TypeCount = MOCK_SOCKET_TYPE_COUNT,
-				 .m_Revision = m_Revision };
+		{
+			.m_Nodes = std::span<const ui::NodeRow>(m_Rows.m_Nodes),
+			.m_Sockets = std::span<const ui::SocketRow>(m_Rows.m_Sockets),
+			.m_Links = std::span<const ui::LinkRow>(m_Rows.m_Links),
+			.m_Frames = std::span<const ui::FrameRow>(m_Rows.m_Frames),
+			.m_TypeCompatibility = MockSocketCompatibilityTable(),
+			.m_TypeCount = MOCK_SOCKET_TYPE_COUNT,
+			.m_Revision = m_Revision,
+		};
 	}
 
 	void MockDocument::RebindFrameTitles()
@@ -275,7 +278,8 @@ namespace editor
 		.m_Apply = &MockDocument::ApplyMockChange,
 	};
 
-	undo::UndoError MockDocument::ApplyMockChange(
+	undo::UndoError MockDocument::ApplyMockChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -620,8 +624,13 @@ namespace editor
 			}
 		);
 
-		links.push_back({ .m_FromSocket = replaced.m_FromSocket,
-			.m_ToSocket = insert.m_InputSocket });
+		links.push_back
+		(
+			{
+				.m_FromSocket = replaced.m_FromSocket,
+				.m_ToSocket = insert.m_InputSocket,
+			}
+		);
 
 		view.m_Links = links;
 
@@ -764,7 +773,8 @@ namespace editor
 		m_Rows.m_Links = std::move(keptLinks);
 	}
 
-	void MockDocument::RemoveSelection(
+	void MockDocument::RemoveSelection
+	(
 		const ui::SelectionBitset& nodes,
 		const ui::SelectionBitset& frames,
 		const char* undoLabel

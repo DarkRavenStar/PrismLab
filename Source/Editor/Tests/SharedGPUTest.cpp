@@ -375,7 +375,8 @@ namespace
 
 	// Shows the stress picture in an area of `area` for some frames and checks the picture, its pixels and its texture have
 	// that size.
-	void CheckStressPictureSize(
+	void CheckStressPictureSize
+	(
 		Panels& panels,
 		editor::EditorGPU& editorGpu,
 		const SharedInputs& inputs,
@@ -414,9 +415,11 @@ namespace
 		std::printf("  stress picture %u x %u\n", gpu.m_Width, gpu.m_Height);
 		Check
 		(
-			gpu.m_Width == area.m_Width && gpu.m_Height == area.m_Height &&
-				gpu.m_Pixels.size() == static_cast<size_t>(area.m_Width) * area.m_Height * 4 &&
-				static_cast<u32>(textureWidth) == area.m_Width && static_cast<u32>(textureHeight) == area.m_Height,
+			gpu.m_Width == area.m_Width &&
+			gpu.m_Height == area.m_Height &&
+			gpu.m_Pixels.size() == static_cast<size_t>(area.m_Width) * area.m_Height * 4 &&
+			static_cast<u32>(textureWidth) == area.m_Width &&
+			static_cast<u32>(textureHeight) == area.m_Height,
 			what
 		);
 	}
@@ -437,7 +440,7 @@ namespace
 		Check
 		(
 			panels->m_StressGPU.m_Width == editor::STRESS_PICTURE_WIDTH &&
-				panels->m_StressGPU.m_Height == editor::STRESS_PICTURE_HEIGHT,
+			panels->m_StressGPU.m_Height == editor::STRESS_PICTURE_HEIGHT,
 			"the stress picture starts at its default size"
 		);
 
@@ -510,7 +513,7 @@ namespace
 				UpdatePanels(*panels, editorGpu, nativeInputs, STRESS_BIT);
 				isRecordedTargetAlive = isRecordedTargetAlive &&
 					(core::IsNullHandle(recordedTarget) ||
-					 render::GetVulkanTextureView(editorGpu.m_Device, recordedTarget) != VK_NULL_HANDLE);
+						render::GetVulkanTextureView(editorGpu.m_Device, recordedTarget) != VK_NULL_HANDLE);
 
 				// the host publishes the target to the UI only while the panel has a picture
 				recordedTarget = gpu.m_HasPicture ? gpu.m_Renderer.m_ColorTarget : render::TextureHandle{};
@@ -593,7 +596,7 @@ namespace
 			Check
 			(
 				panels->m_PreviewState == render::MaterialProgramState::READY &&
-					(panels->m_PreviewError == nullptr || panels->m_PreviewError->empty()),
+				(panels->m_PreviewError == nullptr || panels->m_PreviewError->empty()),
 				"the preview reports its shader as ready"
 			);
 		}
@@ -661,15 +664,17 @@ namespace
 
 		Check
 		(
-			panels->m_ModelViewerGpu.m_Texture == nullptr && panels->m_StressGPU.m_Texture == nullptr &&
-				panels->m_Preview.m_Texture == nullptr,
+			panels->m_ModelViewerGpu.m_Texture == nullptr &&
+			panels->m_StressGPU.m_Texture == nullptr &&
+			panels->m_Preview.m_Texture == nullptr,
 			"no panel has a texture"
 		);
 
 		Check
 		(
-			panels->m_ModelViewerGpu.m_HasTriedCreate && panels->m_StressGPU.m_HasTriedCreate &&
-				panels->m_Preview.m_HasTriedCreate,
+			panels->m_ModelViewerGpu.m_HasTriedCreate &&
+			panels->m_StressGPU.m_HasTriedCreate &&
+			panels->m_Preview.m_HasTriedCreate,
 			"every panel remembers that it tried"
 		);
 
@@ -684,7 +689,8 @@ namespace
 	}
 
 	// Updates the panels of `panelBits` for `frameCount` frames.
-	void UpdatePanelFrames(
+	void UpdatePanelFrames
+	(
 		Panels& panels,
 		editor::EditorGPU& editorGpu,
 		const SharedInputs& inputs,
@@ -730,8 +736,8 @@ namespace
 		Check
 		(
 			panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling ||
-				!editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw ||
-				editorGpu.m_Device.m_Capabilities.m_DeviceType == render::DeviceType::CPU,
+			!editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw ||
+			editorGpu.m_Device.m_Capabilities.m_DeviceType == render::DeviceType::CPU,
 			"GPU culling is used when it is chosen"
 		);
 

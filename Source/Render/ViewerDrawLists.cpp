@@ -25,8 +25,11 @@ namespace
 
 	bool HasSameKey(const render::ViewerBatchItem& a, const render::ViewerBatchItem& b)
 	{
-		return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material && a.m_FirstIndex == b.m_FirstIndex &&
-			a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex;
+		return a.m_KeyFlags == b.m_KeyFlags &&
+			a.m_Material == b.m_Material &&
+			a.m_FirstIndex == b.m_FirstIndex &&
+			a.m_IndexCount == b.m_IndexCount &&
+			a.m_BaseVertex == b.m_BaseVertex;
 	}
 
 	// Below this many items std::sort is used: it needs no key buffers, and at 50 items it takes as long as the radix sort
@@ -85,19 +88,22 @@ namespace
 
 		return core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
 			? render::ViewerPipelineVariant::MIRRORED
-																	 : render::ViewerPipelineVariant::SINGLE_SIDED;
+			: render::ViewerPipelineVariant::SINGLE_SIDED;
 	}
 
 	// Whether a draw of the opaque pass needs the alpha test: an alpha-masked material of the model (a graph material draws
 	// with its own pipelines; blended and transmissive draws are not in the opaque list).
 	bool IsMaskedOpaqueDraw(const render::ViewerMaterial& material, bool usesGraphMaterial, bool isOpaquePass)
 	{
-		return isOpaquePass && !usesGraphMaterial && !material.m_IsTransmissive &&
+		return isOpaquePass &&
+			!usesGraphMaterial &&
+			!material.m_IsTransmissive &&
 			material.m_AlphaMode == render::AlphaMode::MASK;
 	}
 
 	// The camera passes' item of a listed draw, at `position` in its list.
-	render::ViewerBatchItem MakeCameraItem(
+	render::ViewerBatchItem MakeCameraItem
+	(
 		const render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
@@ -112,8 +118,11 @@ namespace
 		const bool hasRanges = lists.m_DrawRanges.size() == draws.size();
 		const render::ViewerIndexRange range = hasRanges
 			? lists.m_DrawRanges[drawIndex]
-			: render::ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
-				.m_IndexCount = draw.m_IndexCount };
+			: render::ViewerIndexRange
+			{
+				.m_FirstIndex = draw.m_FirstIndex,
+				.m_IndexCount = draw.m_IndexCount,
+			};
 
 		return
 		{
@@ -130,7 +139,8 @@ namespace
 
 	// A new batch for the run of `items` that starts at `firstItem`. m_FirstInstance holds the item index until
 	// WriteBatchInstances turns it into the instance index.
-	render::ViewerDrawBatch StartBatch(
+	render::ViewerDrawBatch StartBatch
+	(
 		const render::ViewerBatchItem& item,
 		std::span<const render::ViewerDraw> draws,
 		u32 firstItem,
@@ -209,7 +219,8 @@ namespace
 	}
 
 	// The keys of a list whose fields fit in one 64-bit word: the fields from the top bit down, the item's index at the bottom.
-	void PackSingleWordKeys(
+	void PackSingleWordKeys
+	(
 		const std::vector<render::ViewerBatchItem>& items,
 		const u32 minimums[BATCH_KEY_FIELD_COUNT],
 		const u32 fieldBits[BATCH_KEY_FIELD_COUNT],
@@ -246,7 +257,8 @@ namespace
 	// alone gives that order. Each field is stored less its smallest value in as few bits as its range needs, the item's
 	// index below them, in one 128-bit key; a stable LSD radix sort then runs only over the bytes that hold key bits (a
 	// byte every key shares is skipped), and the items are gathered in key order. std::sort for short lists.
-	void PackBatchKeys(
+	void PackBatchKeys
+	(
 		const std::vector<render::ViewerBatchItem>& items,
 		const u32 minimums[BATCH_KEY_FIELD_COUNT],
 		const u32 fieldBits[BATCH_KEY_FIELD_COUNT],
@@ -280,7 +292,8 @@ namespace
 		}
 	}
 
-	void SortBatchItems(
+	void SortBatchItems
+	(
 		std::vector<render::ViewerBatchItem>& items,
 		std::vector<render::ViewerBatchItem>& itemScratch,
 		std::vector<render::ViewerBatchSortKey>& keyScratch
@@ -348,7 +361,7 @@ namespace
 			{
 				return byte < BYTES_PER_WORD
 					? static_cast<u8>(key.m_Low >> (byte * BITS_PER_BYTE))
-											 : static_cast<u8>(key.m_High >> ((byte - BYTES_PER_WORD) * BITS_PER_BYTE));
+					: static_cast<u8>(key.m_High >> ((byte - BYTES_PER_WORD) * BITS_PER_BYTE));
 			}
 		);
 
@@ -364,7 +377,8 @@ namespace
 	}
 
 	// Sorts the items by key and makes one batch of every run of equal keys, in key order.
-	void BatchSortedItems(
+	void BatchSortedItems
+	(
 		std::vector<render::ViewerBatchItem>& items,
 		std::vector<render::ViewerBatchItem>& itemScratch,
 		std::vector<render::ViewerBatchSortKey>& keyScratch,
@@ -413,7 +427,8 @@ namespace
 namespace
 {
 	// The batches of a list that keeps its order (back to front): a draw joins the batch before it only with the same key.
-	void BatchBackToFront(
+	void BatchBackToFront
+	(
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
@@ -491,7 +506,8 @@ namespace render
 		return grownSphere;
 	}
 
-	void BuildViewerDrawListsSystem(
+	void BuildViewerDrawListsSystem
+	(
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
@@ -572,7 +588,8 @@ namespace render
 		lists.m_OpaqueDraws.insert(lists.m_OpaqueDraws.end(), lists.m_SortScratch.begin(), lists.m_SortScratch.end());
 	}
 
-	static void BuildShadowBatches(
+	static void BuildShadowBatches
+	(
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
@@ -604,16 +621,18 @@ namespace render
 				}
 
 				const bool isMasked = alphaMode == AlphaMode::MASK;
-				lists.m_BatchScratch.push_back(
-				{
-					.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
-					.m_Material = isMasked ? draw.m_Material : 0u,
-					.m_FirstIndex = draw.m_FirstIndex,
-					.m_IndexCount = draw.m_IndexCount,
-					.m_BaseVertex = draw.m_BaseVertex,
-					.m_Position = i,
-					.m_Draw = i,
-				});
+				lists.m_BatchScratch.push_back
+				(
+					{
+						.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
+						.m_Material = isMasked ? draw.m_Material : 0u,
+						.m_FirstIndex = draw.m_FirstIndex,
+						.m_IndexCount = draw.m_IndexCount,
+						.m_BaseVertex = draw.m_BaseVertex,
+						.m_Position = i,
+						.m_Draw = i,
+					}
+				);
 			}
 		}
 
@@ -634,7 +653,8 @@ namespace render
 		}
 	}
 
-	void BuildViewerDrawBatchesSystem(
+	void BuildViewerDrawBatchesSystem
+	(
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,

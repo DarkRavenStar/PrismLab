@@ -36,7 +36,8 @@ namespace render
 	}
 
 	// Textures a pass reads (their contents matter to it).
-	inline void CollectReadTextures(
+	inline void CollectReadTextures
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& pass,
 		core::Array<render::FrameGraphTexture>& out
@@ -77,7 +78,8 @@ namespace render
 	}
 
 	// Textures a pass writes.
-	inline void CollectWrittenTextures(
+	inline void CollectWrittenTextures
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& pass,
 		core::Array<render::FrameGraphTexture>& out

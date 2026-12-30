@@ -94,7 +94,8 @@ namespace codeformat
 			return false;
 		}
 
-		bool Parse(
+		bool Parse
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -109,8 +110,11 @@ namespace codeformat
 				const TokenType type = tokens.m_Types[i];
 				const char c = Punct(source, tokens, i);
 
-				if (type == TokenType::LINE_COMMENT || type == TokenType::BLOCK_COMMENT || type == TokenType::PREPROCESSOR ||
-					c == '<' || c == ';')
+				if (type == TokenType::LINE_COMMENT ||
+					type == TokenType::BLOCK_COMMENT ||
+					type == TokenType::PREPROCESSOR ||
+					c == '<' ||
+					c == ';')
 				{
 					return false;
 				}
@@ -160,7 +164,8 @@ namespace codeformat
 			return !elements.empty();
 		}
 
-		void AppendElement(
+		void AppendElement
+		(
 			std::string& out,
 			const SourceText& source,
 			const TokenTable& tokens,
@@ -220,8 +225,15 @@ namespace codeformat
 		}
 	} // namespace
 
-	void
-	WrappedListPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void WrappedListPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 limit = scope.last == INVALID_INDEX ? tokens.Count() : std::min(scope.last, tokens.Count());
 		const std::string unit = DetectIndentUnit(source);

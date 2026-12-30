@@ -140,7 +140,7 @@ TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 	CHECK
 	(
 		(graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_LoadOp == rg::LoadOp::CLEAR &&
-		 graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp == rg::StoreOp::STORE)
+			graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp == rg::StoreOp::STORE)
 	);
 
 	CHECK((group.m_DepthAttachment.m_LoadOp == rg::LoadOp::CLEAR &&
@@ -226,8 +226,9 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 
 	CHECK
 	(
-		(graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_TransientTextureCount == 0 &&
-		 graph.m_Stats.m_UsedPoolSlotCount == 0)
+		(graph.m_Stats.m_RenderPassCount == 1 &&
+			graph.m_Stats.m_TransientTextureCount == 0 &&
+			graph.m_Stats.m_UsedPoolSlotCount == 0)
 	);
 }
 
@@ -998,7 +999,8 @@ namespace
 		return state >> 8;
 	}
 
-	std::vector<u64> ReferenceOffsets(
+	std::vector<u64> ReferenceOffsets
+	(
 		const std::vector<u64>& bytes,
 		const std::vector<u64>& alignments,
 		const std::vector<i32>& first,
@@ -1509,8 +1511,10 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 	const rg::FrameGraphDebugTexture& textureA = view.m_Textures[1];
 	CHECK
 	(
-		(textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 &&
-		 !textureA.m_IsImported)
+		(textureA.m_Name == "A" &&
+			textureA.m_FirstCompiledPass == 0 &&
+			textureA.m_LastCompiledPass == 1 &&
+			!textureA.m_IsImported)
 	);
 
 	REQUIRE(textureA.m_SharesSlotWith.size() == 1);
@@ -1896,8 +1900,7 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_Before =
 			{
 				.m_Stages = Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS | Stage::COMPUTE_SHADER,
-				.m_Access =
-				Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
+				.m_Access = Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
 				.m_Layout = Layout::SHADER_READ,
 			},
 			.m_After = DEPTH_TEST,

@@ -17,7 +17,8 @@ namespace
 
 	f32 LinearToSRGB(f32 linear)
 	{
-		return linear <= 0.0031308f ? linear * 12.92f
+		return linear <= 0.0031308f
+			? linear * 12.92f
 			: 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
 	}
 } // namespace

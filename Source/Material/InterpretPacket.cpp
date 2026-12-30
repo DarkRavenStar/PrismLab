@@ -240,7 +240,8 @@ namespace
 	}
 
 	// CONSTANT, PARAMETER and ATTRIBUTE: no arguments. False = not a source op.
-	bool EvaluateSource(
+	bool EvaluateSource
+	(
 		const material::IR& ir,
 		u32 i,
 		const material::MaterialInputs* inputs,
@@ -264,7 +265,8 @@ namespace
 	}
 
 	// The scalar path of one instruction for every lane: the same EvaluateOp / SampleTexture calls as Interpret.
-	void EvaluateLanesScalar(
+	void EvaluateLanesScalar
+	(
 		const material::IR& ir,
 		u32 i,
 		const material::MaterialInputs* inputs,
@@ -303,7 +305,8 @@ namespace
 		}
 	}
 
-	void EvaluateInstruction(
+	void EvaluateInstruction
+	(
 		const material::IR& ir,
 		u32 i,
 		const material::MaterialInputs* inputs,
@@ -355,7 +358,8 @@ namespace material
 		scratch.m_ScalarValues.assign(ir.Count(), Vec4{});
 	}
 
-	void InterpretPacket(
+	void InterpretPacket
+	(
 		const IR& ir,
 		const MaterialInputs* inputs,
 		const std::vector<Vec4>& parameters,

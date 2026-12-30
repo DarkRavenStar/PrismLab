@@ -425,8 +425,11 @@ TEST_CASE("DecompressIntoAnArrayReportsOutOfMemory")
 	const std::vector<u8> input = MakeShaderLikeBytes(100000);
 	std::vector<u8> packed;
 	REQUIRE(c::Compress(input.data(), input.size(), {}, packed) == c::Status::OK);
-	core::Array<u8> refused(core::Allocator{ .m_Context = nullptr,
-		.m_Functions = &REFUSING_FUNCTIONS });
+	core::Array<u8> refused(core::Allocator
+	{
+		.m_Context = nullptr,
+		.m_Functions = &REFUSING_FUNCTIONS,
+	});
 
 	CHECK(c::Decompress(packed.data(), packed.size(), {}, refused) == c::Status::OUT_OF_MEMORY);
 	CHECK(refused.m_Count == 0);
@@ -455,8 +458,11 @@ TEST_CASE("AFrameWithMissingBlocksIsCorruptBeforeAnyAllocation")
 
 	for (const std::vector<u8>& frame : frames)
 	{
-		core::Array<u8> refused(core::Allocator{ .m_Context = nullptr,
-			.m_Functions = &REFUSING_FUNCTIONS });
+		core::Array<u8> refused(core::Allocator
+		{
+			.m_Context = nullptr,
+			.m_Functions = &REFUSING_FUNCTIONS,
+		});
 
 		CHECK(c::Decompress(frame.data(), frame.size(), {}, refused) == c::Status::CORRUPT);
 		CHECK(refused.m_Capacity == 0);

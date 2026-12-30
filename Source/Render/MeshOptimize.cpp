@@ -23,7 +23,8 @@ namespace
 	constexpr size_t MAXIMUM_SHADOW_STREAM_COUNT = 3; // the vertex, the second UV and the bitangent sign
 
 	// Reorders one per-vertex float array (`components` floats per vertex) with the remap table of the fetch optimisation.
-	void RemapFloatStream(
+	void RemapFloatStream
+	(
 		std::vector<f32>& stream,
 		size_t vertexCount,
 		size_t components,
@@ -177,7 +178,8 @@ namespace
 	// One simplification step from `current` (indices that SimplificationIndices made) towards `target` indices; returns the
 	// number of indices kept in `simplified` and the step's error in `stepError`. Attribute aware: normal and UV count in the
 	// error; else the position alone does.
-	size_t SimplifyStep(
+	size_t SimplifyStep
+	(
 		std::vector<u32>& simplified,
 		const std::vector<u32>& current,
 		const render::MeshGeometry& mesh,
@@ -266,10 +268,14 @@ namespace
 			// an upper bound: the error of each step adds to the one before; with attributes a step's error also holds the
 			// weighted normal and UV error, so it is never below the position error of the same collapses
 			accumulatedError += stepError * scale;
-			primitive.m_Lods.push_back({ .m_FirstIndex =
-				static_cast<u32>(primitive.m_LodIndices.size()),
-										 .m_IndexCount = static_cast<u32>(kept),
-										 .m_Error = accumulatedError });
+			primitive.m_Lods.push_back
+			(
+				{
+					.m_FirstIndex = static_cast<u32>(primitive.m_LodIndices.size()),
+					.m_IndexCount = static_cast<u32>(kept),
+					.m_Error = accumulatedError,
+				}
+			);
 
 			primitive.m_LodIndices.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
 
@@ -397,7 +403,8 @@ namespace render
 		return 0;
 	}
 
-	OptimizeReport OptimizeModel(
+	OptimizeReport OptimizeModel
+	(
 		ModelAsset& model,
 		const render::MeshOptimizeOptions& options,
 		jobs::JobSystem* jobSystem,
@@ -470,7 +477,8 @@ namespace render
 		return SelectLODByErrors(errors.data(), static_cast<u32>(errors.size()), worldScale, distance, pixelsPerWorldUnit);
 	}
 
-	u32 SelectLODByErrors(
+	u32 SelectLODByErrors
+	(
 		const f32* errors,
 		u32 levelCount,
 		f32 worldScale,

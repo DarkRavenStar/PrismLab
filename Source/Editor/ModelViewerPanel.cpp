@@ -278,7 +278,8 @@ namespace
 	}
 
 	// Lists `folder` again. A folder that cannot be listed now keeps the files it showed, under the warning.
-	void RefreshFileList(
+	void RefreshFileList
+	(
 		const char* folder,
 		const std::vector<std::string>& extensions,
 		std::vector<std::string>& names,
@@ -301,7 +302,8 @@ namespace
 
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
 	// recorded in `widgets` as `widgetName`. True when an entry was picked this frame, also the one already chosen.
-	bool DrawFileCombo(
+	bool DrawFileCombo
+	(
 		const char* label,
 		const char* noneLabel,
 		const char* folder,
@@ -635,7 +637,8 @@ namespace editor
 		return !error;
 	}
 
-	void AppendManifestNames(
+	void AppendManifestNames
+	(
 		std::string_view manifest,
 		const std::vector<std::string>& extensions,
 		std::vector<std::string>& names
@@ -783,7 +786,8 @@ namespace editor
 			ImGui::TextDisabled
 			(
 				"%s",
-				panel.m_IsRendererAvailable ? "waiting for the first picture"
+				panel.m_IsRendererAvailable
+					? "waiting for the first picture"
 					: "no 3D picture: GPU or shaders unavailable"
 			);
 

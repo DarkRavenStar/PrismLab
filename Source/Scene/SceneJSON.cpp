@@ -78,9 +78,11 @@ namespace scene
 
 		if (!parsed.m_IsOk)
 		{
-			return { .m_IsValid = false,
-				.m_Message =
-				parsed.m_Message + " at offset " + std::to_string(parsed.m_Offset) };
+			return
+			{
+				.m_IsValid = false,
+				.m_Message = parsed.m_Message + " at offset " + std::to_string(parsed.m_Offset),
+			};
 		}
 
 		if (incoming.m_FileVersion == 0)
@@ -141,7 +143,8 @@ namespace scene
 		return result;
 	}
 
-	bool SaveSceneFile(
+	bool SaveSceneFile
+	(
 		SceneTables& scene,
 		const reflect::Registry& registry,
 		const char* path,
@@ -190,7 +193,8 @@ namespace scene
 		return true;
 	}
 
-	bool LoadSceneFile(
+	bool LoadSceneFile
+	(
 		SceneTables& scene,
 		const reflect::Registry& registry,
 		const char* path,

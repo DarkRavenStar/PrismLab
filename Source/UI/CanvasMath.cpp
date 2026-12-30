@@ -69,7 +69,8 @@ namespace
 	}
 
 	// The end of the whole words of `text` from `begin` that fit within `maxWidth`; `begin` when not even the first does.
-	size_t EndOfFittingWords(
+	size_t EndOfFittingWords
+	(
 		const char* text,
 		size_t length,
 		size_t begin,
@@ -127,7 +128,9 @@ namespace ui
 
 	bool ContainsRect(const Rect& outer, const Rect& inner)
 	{
-		return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y && inner.max.x <= outer.max.x &&
+		return inner.min.x >= outer.min.x &&
+			inner.min.y >= outer.min.y &&
+			inner.max.x <= outer.max.x &&
 			inner.max.y <= outer.max.y;
 	}
 
@@ -341,7 +344,8 @@ namespace ui
 		return length;
 	}
 
-	u32 WrapTextLines(
+	u32 WrapTextLines
+	(
 		const char* text,
 		f32 maxWidth,
 		u32 maxLines,

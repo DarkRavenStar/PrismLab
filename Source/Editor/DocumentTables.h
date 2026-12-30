@@ -98,7 +98,8 @@ namespace editor
 	{
 		// `allocator` holds the sidecar and view rows and must outlive the tables; the graph keeps the one it was created
 		// with (graph::GraphDesc::m_Allocator). The tables own the graph and destroy it.
-		DocumentTables(
+		DocumentTables
+		(
 			const char* name,
 			const std::vector<NodeType>* types,
 			graph::Graph&& graphValue,

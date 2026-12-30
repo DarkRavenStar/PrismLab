@@ -21,11 +21,14 @@ namespace prismlint
 
 		constexpr std::string_view ACCESS_WORDS[] = { "public", "private", "protected" };
 		constexpr std::string_view RECORD_WORDS[] = { "struct", "class", "union" };
-		constexpr std::string_view SCOPE_WORDS[] = { "namespace",
+		constexpr std::string_view SCOPE_WORDS[] =
+		{
+			"namespace",
 			"struct",
 			"class",
 			"union",
-			"enum" };
+			"enum",
+		};
 		constexpr std::string_view LOOP_WORDS[] = { "for", "while", "switch" };
 		constexpr std::string_view TRAILER_WORDS[] = { "const", "volatile", "noexcept",
 			"override", "final",

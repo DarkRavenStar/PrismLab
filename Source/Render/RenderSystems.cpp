@@ -66,7 +66,8 @@ namespace render
 		return (rows + core::simd::STREAM_WIDTH - 1) / core::simd::STREAM_WIDTH * core::simd::STREAM_WIDTH;
 	}
 
-	void CullSystem(
+	void CullSystem
+	(
 		const RenderContext& context,
 		const render::InstanceTable& table,
 		const render::CullView& view,
@@ -138,7 +139,8 @@ namespace render
 		);
 	}
 
-	void DrawItemSystem(
+	void DrawItemSystem
+	(
 		const RenderContext& context,
 		const render::InstanceTable& table,
 		const MaterialTable& materials,
@@ -179,7 +181,8 @@ namespace render
 	static constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * render::SORT_DIGIT_COUNT;
 
 	// Parallel: the histograms of every pass for every chunk in one scan.
-	static void CountAllPassHistograms(
+	static void CountAllPassHistograms
+	(
 		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& items,
 		u32 itemCount,
@@ -211,7 +214,8 @@ namespace render
 	}
 
 	// One pass's per-chunk digit counts, counted again over `from` in its current order (parallel).
-	static void RecountPassHistogram(
+	static void RecountPassHistogram
+	(
 		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& from,
 		u32 itemCount,
@@ -301,7 +305,8 @@ namespace render
 	}
 
 	// Parallel stable scatter of `source` into `target` by one digit.
-	static void ScatterPass(
+	static void ScatterPass
+	(
 		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& source,
 		std::vector<DrawItem>& target,
@@ -397,7 +402,8 @@ namespace render
 		}
 	}
 
-	void PrepareDrawStreamSystem(
+	void PrepareDrawStreamSystem
+	(
 		const RenderContext& context,
 		const render::InstanceTable& table,
 		const MaterialTable& materials,

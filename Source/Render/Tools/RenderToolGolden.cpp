@@ -70,7 +70,8 @@ namespace
 	}
 
 	// The image the golden test renders: a fixed material on a sphere.
-	bool RenderGolden(
+	bool RenderGolden
+	(
 		render::Device& device,
 		const render::ShaderBlobs& blobs,
 		std::vector<u8>& rgba,
@@ -105,7 +106,8 @@ namespace
 	}
 
 	// Compares `image` (size x size RGBA8) with the stored golden, or writes it when `write`. Prints the verdict; 0 = pass.
-	int CompareWithGolden(
+	int CompareWithGolden
+	(
 		const std::vector<u8>& image,
 		u32 size,
 		const char* goldenPath,
@@ -343,7 +345,8 @@ namespace
 
 	// One of the material-feature scenes against its stored image. The alpha scene is lit by the sun with a shadow map, so the
 	// alpha-masked card's cut-out shadow and the missing shadows of the blended panes are in the picture.
-	int RunViewerSceneGolden(
+	int RunViewerSceneGolden
+	(
 		const render_tool::FormatOptions& options,
 		const char* scene,
 		const char* goldenPath,

@@ -78,7 +78,8 @@ namespace editor
 			return width;
 		}
 
-		return std::isfinite(width) ? std::clamp(width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
+		return std::isfinite(width)
+			? std::clamp(width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
 			: NodeSettings{}.m_Width;
 	}
 
@@ -114,47 +115,54 @@ namespace editor
 			saved.m_Position[1] = node.m_Position.y;
 			saved.m_Settings =
 				i < describedSlots.size()
-				? document.StoredNodeSettingsOfSlot(describedSlots[i])
-				: NodeSettings{};
+					? document.StoredNodeSettingsOfSlot(describedSlots[i])
+					: NodeSettings{};
 		}
 
 		for (const material::DescriptionLink& link : description.m_Links)
 		{
-			file.m_Links.push_back(
-			{
-				.m_FromNode = link.m_FromNode,
-				.m_FromOutput = link.m_FromOutput,
-				.m_ToNode = link.m_ToNode,
-				.m_ToInput = link.m_ToInput,
-			});
+			file.m_Links.push_back
+			(
+				{
+					.m_FromNode = link.m_FromNode,
+					.m_FromOutput = link.m_FromOutput,
+					.m_ToNode = link.m_ToNode,
+					.m_ToInput = link.m_ToInput,
+				}
+			);
 		}
 
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
-			file.m_Values.push_back(
-			{
-				.m_Node = value.m_Node,
-				.m_Input = value.m_Input,
-				.m_Value = { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
-			});
+			file.m_Values.push_back
+			(
+				{
+					.m_Node = value.m_Node,
+					.m_Input = value.m_Input,
+					.m_Value = { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
+				}
+			);
 		}
 
 		for (const ui::FrameRow& frame : document.View().m_Frames)
 		{
-			file.m_Frames.push_back(
-			{
-				.m_Title = frame.m_Title,
-				.m_Position = { frame.m_Position.x, frame.m_Position.y },
-				.m_Size = { frame.m_Size.x, frame.m_Size.y },
-				.m_NestingDepth = frame.m_NestingDepth,
-			});
+			file.m_Frames.push_back
+			(
+				{
+					.m_Title = frame.m_Title,
+					.m_Position = { frame.m_Position.x, frame.m_Position.y },
+					.m_Size = { frame.m_Size.x, frame.m_Size.y },
+					.m_NestingDepth = frame.m_NestingDepth,
+				}
+			);
 		}
 
 		return file;
 	}
 
 	// Resolves the type of every node into `types`; false with `error` set when one is unknown.
-	static bool ResolveNodeTypes(
+	static bool ResolveNodeTypes
+	(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
 		std::vector<u32>& nodeTypes,
@@ -183,7 +191,8 @@ namespace editor
 	}
 
 	// Every link names nodes and sockets that exist, and no input is fed twice.
-	static bool ValidateDocumentLinks(
+	static bool ValidateDocumentLinks
+	(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
 		const std::vector<u32>& nodeTypes,
@@ -196,7 +205,8 @@ namespace editor
 		{
 			const editor::DocumentLink& link = file.m_Links[i];
 
-			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
+			if (link.m_FromNode >= nodeCount ||
+				link.m_ToNode >= nodeCount ||
 				link.m_FromOutput >= catalogue.m_OutputCount[nodeTypes[link.m_FromNode]] ||
 				link.m_ToInput >= catalogue.m_InputCount[nodeTypes[link.m_ToNode]])
 			{
@@ -265,7 +275,8 @@ namespace editor
 	}
 
 	// Every stored value names a node and input that exist.
-	static bool ValidateDocumentValues(
+	static bool ValidateDocumentValues
+	(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
 		const std::vector<u32>& nodeTypes,
@@ -419,7 +430,8 @@ namespace editor
 		return isGeometryValid;
 	}
 
-	std::unique_ptr<editor::MaterialDocument> BuildDocumentFromFile(
+	std::unique_ptr<editor::MaterialDocument> BuildDocumentFromFile
+	(
 		const editor::DocumentFile& file,
 		const char* name,
 		std::string* error,
@@ -441,38 +453,44 @@ namespace editor
 
 		for (const DocumentNode& node : file.m_Nodes)
 		{
-			description.m_Nodes.push_back(
-			{
-				.m_Type = material::FindNodeType(catalogue, node.m_Type),
-				.m_Position = { node.m_Position[0], node.m_Position[1] },
-			});
+			description.m_Nodes.push_back
+			(
+				{
+					.m_Type = material::FindNodeType(catalogue, node.m_Type),
+					.m_Position = { node.m_Position[0], node.m_Position[1] },
+				}
+			);
 		}
 
 		for (const editor::DocumentLink& link : file.m_Links)
 		{
-			description.m_Links.push_back(
-			{
-				.m_FromNode = link.m_FromNode,
-				.m_FromOutput = link.m_FromOutput,
-				.m_ToNode = link.m_ToNode,
-				.m_ToInput = link.m_ToInput,
-			});
+			description.m_Links.push_back
+			(
+				{
+					.m_FromNode = link.m_FromNode,
+					.m_FromOutput = link.m_FromOutput,
+					.m_ToNode = link.m_ToNode,
+					.m_ToInput = link.m_ToInput,
+				}
+			);
 		}
 
 		for (const DocumentValue& value : file.m_Values)
 		{
-			description.m_Values.push_back(
-			{
-				.m_Node = value.m_Node,
-				.m_Input = value.m_Input,
-				.m_Value =
+			description.m_Values.push_back
+			(
 				{
-					.x = value.m_Value[0],
-					.y = value.m_Value[1],
-					.z = value.m_Value[2],
-					.w = value.m_Value[3],
-				},
-			});
+					.m_Node = value.m_Node,
+					.m_Input = value.m_Input,
+					.m_Value =
+					{
+						.x = value.m_Value[0],
+						.y = value.m_Value[1],
+						.z = value.m_Value[2],
+						.w = value.m_Value[3],
+					},
+				}
+			);
 		}
 
 		std::unique_ptr<editor::MaterialDocument> document =
@@ -522,7 +540,8 @@ namespace editor
 		return text;
 	}
 
-	bool ReadDocumentText(
+	bool ReadDocumentText
+	(
 		const reflect::Registry& registry,
 		std::string_view text,
 		editor::DocumentFile& file,

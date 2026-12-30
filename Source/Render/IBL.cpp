@@ -196,7 +196,8 @@ namespace
 	}
 
 	// Averages 2 x 2 texels of two source rows into one row of `count` texels; alpha stays 1.
-	void DownsampleRow(
+	void DownsampleRow
+	(
 		const f32* PRISMLAB_RESTRICT row0,
 		const f32* PRISMLAB_RESTRICT row1,
 		f32* PRISMLAB_RESTRICT destination,
@@ -314,7 +315,8 @@ namespace
 	}
 
 	// One filtered specular texel: GGX importance samples around `normal` (N = V = R), weighted by N.L, from the source mips.
-	core::simd::Float4 PrefilterTexel(
+	core::simd::Float4 PrefilterTexel
+	(
 		const SourceMips& source,
 		core::Vec3 normal,
 		u32 sampleCount,
@@ -378,7 +380,8 @@ namespace
 	// One filtered specular mip: for every texel, GGX importance samples around the reflection direction (N = V = R).
 	// Every texel depends on the source only, so the (face, row) lines run as parallel jobs; each writes its own texels and the
 	// result is the same bytes for any thread count.
-	void PrefilterMip(
+	void PrefilterMip
+	(
 		const SourceMips& source,
 		f32 roughness,
 		u32 size,
@@ -646,7 +649,8 @@ namespace
 	}
 
 	// Adds radiance x basis x weight of one texel to the running sum of every SH coefficient.
-	void AddBasisTerms(
+	void AddBasisTerms
+	(
 		core::simd::Float4 radiance,
 		const f32 (&basis)[render::SH_COEFFICIENT_COUNT],
 		core::simd::Float4 weight,
@@ -662,7 +666,8 @@ namespace
 	}
 
 	// Adds the partial sums of one face to the totals (r, g, b of every coefficient).
-	void AddFacePartials(
+	void AddFacePartials
+	(
 		const f32 (&partials)[render::SH_COEFFICIENT_COUNT][4],
 		f32 (&projected)[render::SH_COEFFICIENT_COUNT][3]
 	)
@@ -738,7 +743,8 @@ namespace
 	}
 
 	// One cube face of an equirectangular image, turned by the yaw (as its cosine and sine).
-	void ConvertEquirectangularFace(
+	void ConvertEquirectangularFace
+	(
 		const f32* rgb,
 		u32 width,
 		u32 height,
@@ -767,7 +773,7 @@ namespace
 				const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
 				const core::Vec3 value = isSmooth
 					? SampleEquirectangularSmooth(rgb, width, height, u, v)
-												  : SampleEquirectangularBilinear(rgb, width, height, u, v);
+					: SampleEquirectangularBilinear(rgb, width, height, u, v);
 
 				StoreTexel(cube.m_Rgba, (static_cast<u64>(face) * size + row) * size + column, value);
 			}
@@ -836,7 +842,7 @@ namespace render
 		const core::Vec3 horizon = Vec3Of(sky.m_Horizon);
 		const core::Vec3 color = up >= 0.0f
 			? Mix(horizon, Vec3Of(sky.m_Zenith), std::pow(Saturate(up), 0.5f))
-											: Mix(horizon, Vec3Of(sky.m_Ground), SmoothStep(0.0f, 0.3f, -up));
+			: Mix(horizon, Vec3Of(sky.m_Ground), SmoothStep(0.0f, 0.3f, -up));
 
 		const f32 angle = std::acos(std::fmin(std::fmax(Dot(direction, Normalize(Vec3Of(sky.m_SunDirection))), -1.0f), 1.0f));
 
@@ -933,7 +939,8 @@ namespace render
 		}
 	}
 
-	void ConvertEquirectangularToCube(
+	void ConvertEquirectangularToCube
+	(
 		const f32* rgb,
 		u32 width,
 		u32 height,
@@ -998,7 +1005,8 @@ namespace render
 		return false;
 	}
 
-	bool LoadEnvironmentCube(
+	bool LoadEnvironmentCube
+	(
 		const char* path,
 		f32 yawRadians,
 		u32 size,
@@ -1210,8 +1218,8 @@ namespace render
 		{
 			const f32 roughness =
 				out.m_SpecularMipCount > 1
-				? static_cast<f32>(mip) / static_cast<f32>(out.m_SpecularMipCount - 1)
-				: 0.0f;
+					? static_cast<f32>(mip) / static_cast<f32>(out.m_SpecularMipCount - 1)
+					: 0.0f;
 			PrefilterMip
 			(
 				sourceMips,

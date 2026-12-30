@@ -71,12 +71,14 @@ namespace
 		local.m_Position[0] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[1] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[2] = random.Unit() * 4.0f - 2.0f;
-		const core::Vec3 axis = core::Normalize(
-		{
-			.x = random.Unit() + 0.1f,
-			.y = random.Unit(),
-			.z = random.Unit(),
-		});
+		const core::Vec3 axis = core::Normalize
+		(
+			{
+				.x = random.Unit() + 0.1f,
+				.y = random.Unit(),
+				.z = random.Unit(),
+			}
+		);
 
 		scene::QuaternionFromAxisAngle(axis, random.Unit() * 6.0f, local.m_Rotation);
 		local.m_Scale[0] = 0.5f + random.Unit();
@@ -151,7 +153,8 @@ namespace
 	{
 		for (u32 i = 0; i < 12; ++i)
 		{
-			if (!std::isfinite(a.m_Values[i]) || !std::isfinite(b.m_Values[i]) ||
+			if (!std::isfinite(a.m_Values[i]) ||
+				!std::isfinite(b.m_Values[i]) ||
 				std::fabs(a.m_Values[i] - b.m_Values[i]) > MATRIX_TOLERANCE)
 			{
 				return false;
@@ -858,8 +861,9 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	CHECK(scene::SceneFromJSON(scene, text, registry.m_Registry).m_IsValid);
 	CHECK
 	(
-		(!scene::IsAlive(scene, oldHandle) || scene::RowOf(scene, oldHandle) == scene::NO_ROW ||
-		 scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation)
+		(!scene::IsAlive(scene, oldHandle) ||
+			scene::RowOf(scene, oldHandle) == scene::NO_ROW ||
+			scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation)
 	);
 }
 
@@ -1260,7 +1264,8 @@ TEST_CASE("UndoOfAReparentPutsTheNodeBackAmongItsSiblings")
 	// Siblings are listed in row order.
 	const auto isInFirstOrder = [&]
 	{
-		return scene::RowOf(scene, a) < scene::RowOf(scene, b) && scene::RowOf(scene, b) < scene::RowOf(scene, c) &&
+		return scene::RowOf(scene, a) < scene::RowOf(scene, b) &&
+			scene::RowOf(scene, b) < scene::RowOf(scene, c) &&
 			scene::RowOf(scene, c) < scene::RowOf(scene, d);
 	};
 
@@ -1530,18 +1535,22 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	undo::BeginStep(history.m_Undo, "Corrupt");
 	record
 	(
-		{ .m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
-		  .m_TargetIndex = a.m_Index,
-		  .m_TargetGeneration = a.m_Generation },
+		{
+			.m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
+			.m_TargetIndex = a.m_Index,
+			.m_TargetGeneration = a.m_Generation,
+		},
 		bytesOf(scene::ReparentPayload{ .m_Parent = b }),
 		bytesOf(scene::ReparentPayload{ .m_Parent = b })
 	);
 
 	record
 	(
-		{ .m_Op = static_cast<u16>(scene::SceneChangeOp::SET_LOCAL),
-		  .m_TargetIndex = c.m_Index,
-		  .m_TargetGeneration = c.m_Generation },
+		{
+			.m_Op = static_cast<u16>(scene::SceneChangeOp::SET_LOCAL),
+			.m_TargetIndex = c.m_Index,
+			.m_TargetGeneration = c.m_Generation,
+		},
 		bytesOf(before),
 		bytesOf(after)
 	);
@@ -1551,8 +1560,10 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 
 	const undo::DomainBinding bindings[] =
 	{
-		{ .m_Domain = &scene::SCENE_CHANGES,
-			.m_Context = &scene },
+		{
+			.m_Domain = &scene::SCENE_CHANGES,
+			.m_Context = &scene,
+		},
 	};
 
 	const auto localOfC = [&]
@@ -1579,10 +1590,12 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 		undo::RecordChange
 		(
 			target.m_Undo,
-			{ .m_Domain = &scene::SCENE_CHANGES,
-			  .m_Op = static_cast<u16>(scene::SceneChangeOp::SET_LOCAL),
-			  .m_TargetIndex = c.m_Index,
-			  .m_TargetGeneration = c.m_Generation },
+			{
+				.m_Domain = &scene::SCENE_CHANGES,
+				.m_Op = static_cast<u16>(scene::SceneChangeOp::SET_LOCAL),
+				.m_TargetIndex = c.m_Index,
+				.m_TargetGeneration = c.m_Generation,
+			},
 			bytesOf(before),
 			bytesOf(after)
 		);
@@ -1590,10 +1603,12 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 		undo::RecordChange
 		(
 			target.m_Undo,
-			{ .m_Domain = &scene::SCENE_CHANGES,
-			  .m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
-			  .m_TargetIndex = a.m_Index,
-			  .m_TargetGeneration = a.m_Generation },
+			{
+				.m_Domain = &scene::SCENE_CHANGES,
+				.m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
+				.m_TargetIndex = a.m_Index,
+				.m_TargetGeneration = a.m_Generation,
+			},
 			bytesOf(scene::ReparentPayload{ .m_Parent = oldParent }),
 			bytesOf(scene::ReparentPayload{ .m_Parent = newParent })
 		);
@@ -1605,8 +1620,10 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	recordStep(redoHistory, "CyclicRedo", scene::NodeHandle{}, b);
 	const undo::DomainBinding redoBindings[] =
 	{
-		{ .m_Domain = &scene::SCENE_CHANGES,
-			.m_Context = &scene },
+		{
+			.m_Domain = &scene::SCENE_CHANGES,
+			.m_Context = &scene,
+		},
 	};
 
 	REQUIRE(undo::Undo(redoHistory.m_Undo, redoBindings) == undo::UndoError::NONE);

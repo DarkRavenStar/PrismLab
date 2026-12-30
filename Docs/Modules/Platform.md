@@ -198,7 +198,7 @@ It measures the time the frame took, rests the remainder, and returns the rest i
   the calling thread rests.
   All time goes through `FrameClock` (now, sleep), so tests drive `EndFrame` with a fake clock.
 
-`EndFrame`, step by step ([FrameLimiter.cpp](../../Source/Platform/FrameLimiter.cpp#L209-L254)):
+`EndFrame`, step by step ([FrameLimiter.cpp](../../Source/Platform/FrameLimiter.cpp#L213-L259)):
 
 ```mermaid
 flowchart TD
@@ -216,8 +216,8 @@ flowchart TD
   The spin keeps one core busy for at most `m_SpinNanoseconds` (1.5 ms) per frame, which is 9 percent of a 16.7 ms frame at 60 fps.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp#L337-L365)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHostWindow.cpp](../../Source/Editor/EditorHostWindow.cpp#L538-L544)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp#L343-L371)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHostWindow.cpp](../../Source/Editor/EditorHostWindow.cpp#L538-L545)).
 
 - **Windows**:
   `QueryPerformanceCounter`.

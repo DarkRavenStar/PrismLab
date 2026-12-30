@@ -215,7 +215,8 @@ namespace
 	}
 
 	// Applies one change of the document's own undo domain with `payload` on both sides, as a loaded history would.
-	undo::UndoError ApplyDocumentPayload(
+	undo::UndoError ApplyDocumentPayload
+	(
 		editor::GraphDocument& document,
 		editor::GraphDocumentOp op,
 		size_t offset,
@@ -422,34 +423,40 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(editor::BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
 
 	editor::DocumentFile badLink = good;
-	badLink.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 9999,
-		.m_ToInput = 0,
-	});
+	badLink.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 9999,
+			.m_ToInput = 0,
+		}
+	);
 
 	CHECK(!editor::ValidateDocumentFile(badLink, &error));
 
 	editor::DocumentFile badSocket = good;
-	badSocket.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 9999,
-		.m_ToNode = 0,
-		.m_ToInput = 0,
-	});
+	badSocket.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 9999,
+			.m_ToNode = 0,
+			.m_ToInput = 0,
+		}
+	);
 
 	CHECK(!editor::ValidateDocumentFile(badSocket, &error));
 
 	editor::DocumentFile badValue = good;
-	badValue.m_Values.push_back(
-	{
-		.m_Node = 0,
-		.m_Input = 9999,
-		.m_Value = {},
-	});
+	badValue.m_Values.push_back
+	(
+		{
+			.m_Node = 0,
+			.m_Input = 9999,
+			.m_Value = {},
+		}
+	);
 
 	CHECK(!editor::ValidateDocumentFile(badValue, &error));
 
@@ -560,18 +567,20 @@ TEST_CASE("APastedMinusZeroIsStoredAsZero")
 	editor::NodeInsertion insertion;
 	insertion.m_Nodes.resize(1);
 	insertion.m_Nodes[0].m_NodeTypeIndex = material::FindNodeType(editor::MaterialCatalogue(), "Add");
-	insertion.m_Values.push_back(
-	{
-		.m_Value = -0.0f,
-		.m_Color =
+	insertion.m_Values.push_back
+	(
 		{
-			.r = 0.5f,
-			.g = -0.0f,
-			.b = 0.5f,
-			.a = 1.0f,
-		},
-		.m_Vector = { 1.0f, -0.0f },
-	});
+			.m_Value = -0.0f,
+			.m_Color =
+			{
+				.r = 0.5f,
+				.g = -0.0f,
+				.b = 0.5f,
+				.a = 1.0f,
+			},
+			.m_Vector = { 1.0f, -0.0f },
+		}
+	);
 
 	const editor::InsertionResult added = document->InsertNodes(insertion, editor::PASTE_STEP_LABEL);
 	REQUIRE(added.m_Nodes.size() == 1);
@@ -1562,21 +1571,25 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	loop.m_Nodes.resize(2);
 	loop.m_Nodes[0].m_Type = "MixColor";
 	loop.m_Nodes[1].m_Type = "MixColor";
-	loop.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	loop.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
-	loop.m_Links.push_back(
-	{
-		.m_FromNode = 1,
-		.m_FromOutput = 0,
-		.m_ToNode = 0,
-		.m_ToInput = 0,
-	});
+	loop.m_Links.push_back
+	(
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 0,
+		}
+	);
 
 	CHECK(!editor::ValidateDocumentFile(loop, &error));
 	CHECK(error.find("cycle") != std::string::npos);
@@ -1628,33 +1641,41 @@ TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 
 	REQUIRE(input < catalogue.m_InputCount[mix]);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = mix,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = mix,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = mix,
-		.m_Position = { 300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = mix,
+			.m_Position = { 300.0f, 0.0f },
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = input,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = input,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 1,
-		.m_FromOutput = 0,
-		.m_ToNode = 0,
-		.m_ToInput = input,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = input,
+		}
+	);
 
 	u32 skippedLinkCount = 0;
 	std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "cycle", &skippedLinkCount);
@@ -1796,39 +1817,49 @@ TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
 	REQUIRE(output != material::INVALID_TYPE);
 	REQUIRE(normalize != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = surface,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = surface,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = output,
-		.m_Position = { 300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = output,
+			.m_Position = { 300.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = normalize,
-		.m_Position = { -300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = normalize,
+			.m_Position = { -300.0f, 0.0f },
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 2,
-		.m_FromOutput = 0,
-		.m_ToNode = 0,
-		.m_ToInput = 5,
-	}); // into the surface's normal
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 5,
+		}
+	); // into the surface's normal
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "exported");
 
@@ -2047,21 +2078,25 @@ TEST_CASE("AnInsertedCycleLosesItsClosingLinkInBothDocuments")
 		insertion.m_Nodes.resize(2);
 		insertion.m_Nodes[0].m_NodeTypeIndex = editor::FindNodeType("Math");
 		insertion.m_Nodes[1].m_NodeTypeIndex = editor::FindNodeType("Math");
-		insertion.m_Links.push_back(
-		{
-			.m_FromNode = 0,
-			.m_FromOutput = 0,
-			.m_ToNode = 1,
-			.m_ToInput = 0,
-		});
+		insertion.m_Links.push_back
+		(
+			{
+				.m_FromNode = 0,
+				.m_FromOutput = 0,
+				.m_ToNode = 1,
+				.m_ToInput = 0,
+			}
+		);
 
-		insertion.m_Links.push_back(
-		{
-			.m_FromNode = 1,
-			.m_FromOutput = 0,
-			.m_ToNode = 0,
-			.m_ToInput = 0,
-		}); // closes the loop
+		insertion.m_Links.push_back
+		(
+			{
+				.m_FromNode = 1,
+				.m_FromOutput = 0,
+				.m_ToNode = 0,
+				.m_ToInput = 0,
+			}
+		); // closes the loop
 
 		const editor::InsertionResult result = document->InsertNodes(insertion, editor::PASTE_STEP_LABEL);
 
@@ -2179,13 +2214,15 @@ TEST_CASE("MaterialOverTheInstructionLimitShowsItsErrorOnTheOutputNode")
 	material::MaterialDescription description;
 	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "OpenPbrSurface") });
 	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "MaterialOutput") });
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
 	std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "too large");
 	REQUIRE(document != nullptr);
@@ -2202,13 +2239,15 @@ TEST_CASE("MaterialOverTheInstructionLimitShowsItsErrorOnTheOutputNode")
 
 		if (i > 0)
 		{
-			chain.m_Links.push_back(
-			{
-				.m_FromNode = i - 1,
-				.m_FromOutput = 0,
-				.m_ToNode = i,
-				.m_ToInput = 0,
-			});
+			chain.m_Links.push_back
+			(
+				{
+					.m_FromNode = i - 1,
+					.m_FromOutput = 0,
+					.m_ToNode = i,
+					.m_ToInput = 0,
+				}
+			);
 		}
 	}
 
@@ -2647,25 +2686,31 @@ namespace
 		REQUIRE(surface != material::INVALID_TYPE);
 		REQUIRE(output != material::INVALID_TYPE);
 		const u32 surfaceNode = static_cast<u32>(description.m_Nodes.size());
-		description.m_Nodes.push_back(
-		{
-			.m_Type = surface,
-			.m_Position = { 0.0f, 600.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = surface,
+				.m_Position = { 0.0f, 600.0f },
+			}
+		);
 
-		description.m_Nodes.push_back(
-		{
-			.m_Type = output,
-			.m_Position = { 600.0f, 600.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = output,
+				.m_Position = { 600.0f, 600.0f },
+			}
+		);
 
-		description.m_Links.push_back(
-		{
-			.m_FromNode = surfaceNode,
-			.m_FromOutput = 0,
-			.m_ToNode = surfaceNode + 1,
-			.m_ToInput = 0,
-		});
+		description.m_Links.push_back
+		(
+			{
+				.m_FromNode = surfaceNode,
+				.m_FromOutput = 0,
+				.m_ToNode = surfaceNode + 1,
+				.m_ToInput = 0,
+			}
+		);
 	}
 } // namespace
 
@@ -2678,17 +2723,21 @@ TEST_CASE("AnImageTextureThumbnailShowsTheTextureNotItsScale")
 	REQUIRE(image != material::INVALID_TYPE);
 	REQUIRE(color != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = image,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = image,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = color,
-		.m_Position = { 300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = color,
+			.m_Position = { 300.0f, 0.0f },
+		}
+	);
 
 	description.m_Values =
 	{
@@ -2722,24 +2771,32 @@ TEST_CASE("ANodeShowsItsPictureWhileAnotherNodeHasAnError")
 
 	for (const material::Vec4& value : { material::Vec4{ 1.0f, 0.0f, 0.0f, 1.0f }, material::Vec4{ 0.0f, 1.0f, 0.0f, 1.0f } })
 	{
-		description.m_Values.push_back({
-			.m_Node = static_cast<u32>(description.m_Nodes.size()),
-			.m_Input = 0,
-			.m_Value = value,
-		});
+		description.m_Values.push_back
+		(
+			{
+				.m_Node = static_cast<u32>(description.m_Nodes.size()),
+				.m_Input = 0,
+				.m_Value = value,
+			}
+		);
 
-		description.m_Nodes.push_back({
-			.m_Type = color,
-			.m_Position = { 0.0f, 300.0f * static_cast<f32>(description.m_Nodes.size()) },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = color,
+				.m_Position = { 0.0f, 300.0f * static_cast<f32>(description.m_Nodes.size()) },
+			}
+		);
 	}
 
 	// nothing is linked to the output: the material has an error
-	description.m_Nodes.push_back(
-	{
-		.m_Type = output,
-		.m_Position = { 600.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = output,
+			.m_Position = { 600.0f, 0.0f },
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "unlinked output");
 	REQUIRE(document != nullptr);
@@ -2759,32 +2816,40 @@ TEST_CASE("AColourNodeFedByALinkShowsThePictureOfTheLink")
 	const u32 color = material::FindNodeType(editor::MaterialCatalogue(), "RGB");
 	REQUIRE(color != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = color,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = color,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = color,
-		.m_Position = { 300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = color,
+			.m_Position = { 300.0f, 0.0f },
+		}
+	);
 
-	description.m_Values.push_back(
-	{
-		.m_Node = 0,
-		.m_Input = 0,
-		.m_Value = { 1.0f, 0.0f, 0.0f, 1.0f },
-	});
+	description.m_Values.push_back
+	(
+		{
+			.m_Node = 0,
+			.m_Input = 0,
+			.m_Value = { 1.0f, 0.0f, 0.0f, 1.0f },
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "linked colour");
 	REQUIRE(document != nullptr);
@@ -2811,28 +2876,35 @@ TEST_CASE("ANodeWithAnErrorShowsNoPictureOfItsOtherInputs")
 
 	for (const u32 type : { value, image, mix })
 	{
-		description.m_Nodes.push_back({
-			.m_Type = type,
-			.m_Position = { 300.0f * static_cast<f32>(description.m_Nodes.size()), 0.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = type,
+				.m_Position = { 300.0f * static_cast<f32>(description.m_Nodes.size()), 0.0f },
+			}
+		);
 	}
 
 	// the texture slot takes no link: the image has an error, and the mix gets no colour from it
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = IMAGE_TEXTURE_SLOT_INPUT,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = IMAGE_TEXTURE_SLOT_INPUT,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 1,
-		.m_FromOutput = 0,
-		.m_ToNode = 2,
-		.m_ToInput = 1,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 1,
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "linked slot");
 	REQUIRE(document != nullptr);
@@ -2851,11 +2923,13 @@ TEST_CASE("ABypassedNodeThatPassesAValueThroughHasNoThumbnailOfAnUnusedInput")
 	const u32 mix = material::FindNodeType(editor::MaterialCatalogue(), "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = mix,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = mix,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
 	AddSurfaceAndOutput(description);
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "bypassed");
@@ -2889,50 +2963,63 @@ TEST_CASE("AGraphWithMoreValuesThanTheParameterBlockHoldsStillFitsIt")
 
 	for (u32 i = 0; i < MIX_COUNT; ++i)
 	{
-		description.m_Nodes.push_back({
-			.m_Type = mix,
-			.m_Position = { 200.0f * static_cast<f32>(i), 0.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = mix,
+				.m_Position = { 200.0f * static_cast<f32>(i), 0.0f },
+			}
+		);
 
 		if (i > 0)
 		{
-			description.m_Links.push_back(
-			{
-				.m_FromNode = i - 1,
-				.m_FromOutput = 0,
-				.m_ToNode = i,
-				.m_ToInput = 1,
-			});
+			description.m_Links.push_back
+			(
+				{
+					.m_FromNode = i - 1,
+					.m_FromOutput = 0,
+					.m_ToNode = i,
+					.m_ToInput = 1,
+				}
+			);
 		}
 	}
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = surface,
-		.m_Position = { 0.0f, 300.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = surface,
+			.m_Position = { 0.0f, 300.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = output,
-		.m_Position = { 300.0f, 300.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = output,
+			.m_Position = { 300.0f, 300.0f },
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = MIX_COUNT - 1,
-		.m_FromOutput = 0,
-		.m_ToNode = MIX_COUNT,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = MIX_COUNT - 1,
+			.m_FromOutput = 0,
+			.m_ToNode = MIX_COUNT,
+			.m_ToInput = 0,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = MIX_COUNT,
-		.m_FromOutput = 0,
-		.m_ToNode = MIX_COUNT + 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = MIX_COUNT,
+			.m_FromOutput = 0,
+			.m_ToNode = MIX_COUNT + 1,
+			.m_ToInput = 0,
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "large");
 	REQUIRE(document != nullptr);
@@ -2964,56 +3051,68 @@ TEST_CASE("ABakedOverflowOfALargeGraphIsAnErrorAndNotShaderText")
 
 		if (i > 0)
 		{
-			description.m_Links.push_back(
-			{
-				.m_FromNode = i - 1,
-				.m_FromOutput = 0,
-				.m_ToNode = i,
-				.m_ToInput = 1,
-			});
+			description.m_Links.push_back
+			(
+				{
+					.m_FromNode = i - 1,
+					.m_FromOutput = 0,
+					.m_ToNode = i,
+					.m_ToInput = 1,
+				}
+			);
 		}
 	}
 
 	description.m_Nodes.push_back({ .m_Type = surface });
 	description.m_Nodes.push_back({ .m_Type = output });
 	description.m_Nodes.push_back({ .m_Type = power });
-	description.m_Links.push_back(
-	{
-		.m_FromNode = MIX_COUNT - 1,
-		.m_FromOutput = 0,
-		.m_ToNode = MIX_COUNT,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = MIX_COUNT - 1,
+			.m_FromOutput = 0,
+			.m_ToNode = MIX_COUNT,
+			.m_ToInput = 0,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = MIX_COUNT,
-		.m_FromOutput = 0,
-		.m_ToNode = MIX_COUNT + 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = MIX_COUNT,
+			.m_FromOutput = 0,
+			.m_ToNode = MIX_COUNT + 1,
+			.m_ToInput = 0,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = MIX_COUNT + 2,
-		.m_FromOutput = 0,
-		.m_ToNode = MIX_COUNT,
-		.m_ToInput = 1,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = MIX_COUNT + 2,
+			.m_FromOutput = 0,
+			.m_ToNode = MIX_COUNT,
+			.m_ToInput = 1,
+		}
+	);
 
-	description.m_Values.push_back(
-	{
-		.m_Node = MIX_COUNT + 2,
-		.m_Input = 0,
-		.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
-	});
+	description.m_Values.push_back
+	(
+		{
+			.m_Node = MIX_COUNT + 2,
+			.m_Input = 0,
+			.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Values.push_back(
-	{
-		.m_Node = MIX_COUNT + 2,
-		.m_Input = 1,
-		.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
-	});
+	description.m_Values.push_back
+	(
+		{
+			.m_Node = MIX_COUNT + 2,
+			.m_Input = 1,
+			.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "overflow");
 	REQUIRE(document != nullptr);
@@ -3034,36 +3133,44 @@ TEST_CASE("AFailedBakeKeepsTheParameterPlacesOfTheLastGoodText")
 	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "OpenPbrSurface") });
 	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "MaterialOutput") });
 	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "Power") });
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 2,
-		.m_FromOutput = 0,
-		.m_ToNode = 0,
-		.m_ToInput = 1,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 1,
+		}
+	);
 
 	// the GPU works this out; written into the text it would overflow
-	description.m_Values.push_back(
-	{
-		.m_Node = 2,
-		.m_Input = 0,
-		.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
-	});
+	description.m_Values.push_back
+	(
+		{
+			.m_Node = 2,
+			.m_Input = 0,
+			.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Values.push_back(
-	{
-		.m_Node = 2,
-		.m_Input = 1,
-		.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
-	});
+	description.m_Values.push_back
+	(
+		{
+			.m_Node = 2,
+			.m_Input = 1,
+			.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
+		}
+	);
 
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "grown");
 	REQUIRE(document != nullptr);
@@ -3086,13 +3193,15 @@ TEST_CASE("AFailedBakeKeepsTheParameterPlacesOfTheLastGoodText")
 
 		if (i > 0)
 		{
-			chain.m_Links.push_back(
-			{
-				.m_FromNode = i - 1,
-				.m_FromOutput = 0,
-				.m_ToNode = i,
-				.m_ToInput = 1,
-			});
+			chain.m_Links.push_back
+			(
+				{
+					.m_FromNode = i - 1,
+					.m_FromOutput = 0,
+					.m_ToNode = i,
+					.m_ToInput = 1,
+				}
+			);
 		}
 	}
 
@@ -3116,33 +3225,41 @@ TEST_CASE("MaterialXImportReportsSkippedLinks")
 	const u32 mix = material::FindNodeType(editor::MaterialCatalogue(), "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back(
-	{
-		.m_Type = mix,
-		.m_Position = { 0.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = mix,
+			.m_Position = { 0.0f, 0.0f },
+		}
+	);
 
-	description.m_Nodes.push_back(
-	{
-		.m_Type = mix,
-		.m_Position = { 300.0f, 0.0f },
-	});
+	description.m_Nodes.push_back
+	(
+		{
+			.m_Type = mix,
+			.m_Position = { 300.0f, 0.0f },
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 1,
-	});
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 1,
+		}
+	);
 
-	description.m_Links.push_back(
-	{
-		.m_FromNode = 1,
-		.m_FromOutput = 0,
-		.m_ToNode = 0,
-		.m_ToInput = 1,
-	}); // closes a cycle: the graph refuses it
+	description.m_Links.push_back
+	(
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 1,
+		}
+	); // closes a cycle: the graph refuses it
 
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	REQUIRE(editor::OpenImportedMaterial(*workspace, description, "cycle", 0));
@@ -3682,8 +3799,11 @@ TEST_CASE("ADocumentOwnedByAPointerKeepsItsTablesAndTheViewStaysValidUntilTheNex
 
 TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
 {
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "graph document" };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "graph document",
+	};
 
 	{
 		editor::GraphDocument document("tracked", nullptr, nullptr, core::TrackingAllocator(tracker));
@@ -3722,7 +3842,8 @@ namespace
 	// and padding, so they are compared field by field.
 	bool AreViewsEqual(const ui::GraphView& a, const ui::GraphView& b)
 	{
-		if (a.m_Nodes.size() != b.m_Nodes.size() || a.m_Sockets.size() != b.m_Sockets.size() ||
+		if (a.m_Nodes.size() != b.m_Nodes.size() ||
+			a.m_Sockets.size() != b.m_Sockets.size() ||
 			a.m_Links.size() != b.m_Links.size())
 		{
 			return false;
@@ -3733,9 +3854,15 @@ namespace
 			const ui::NodeRow& x = a.m_Nodes[i];
 			const ui::NodeRow& y = b.m_Nodes[i];
 
-			if (x.m_Key != y.m_Key || x.m_Flags != y.m_Flags || x.m_FirstSocket != y.m_FirstSocket ||
-				x.m_OutputCount != y.m_OutputCount || x.m_InputCount != y.m_InputCount || x.m_Position.x != y.m_Position.x ||
-				x.m_Position.y != y.m_Position.y || x.m_Width != y.m_Width || x.m_PreviewColor.r != y.m_PreviewColor.r)
+			if (x.m_Key != y.m_Key ||
+				x.m_Flags != y.m_Flags ||
+				x.m_FirstSocket != y.m_FirstSocket ||
+				x.m_OutputCount != y.m_OutputCount ||
+				x.m_InputCount != y.m_InputCount ||
+				x.m_Position.x != y.m_Position.x ||
+				x.m_Position.y != y.m_Position.y ||
+				x.m_Width != y.m_Width ||
+				x.m_PreviewColor.r != y.m_PreviewColor.r)
 			{
 				return false;
 			}
@@ -3746,8 +3873,13 @@ namespace
 			const ui::SocketRow& x = a.m_Sockets[i];
 			const ui::SocketRow& y = b.m_Sockets[i];
 
-			if (std::strcmp(x.m_Name, y.m_Name) != 0 || x.m_Type != y.m_Type || x.m_TypeId != y.m_TypeId ||
-				x.m_HasValue != y.m_HasValue || x.m_Value != y.m_Value || x.m_Color != y.m_Color || x.m_Vector != y.m_Vector)
+			if (std::strcmp(x.m_Name, y.m_Name) != 0 ||
+				x.m_Type != y.m_Type ||
+				x.m_TypeId != y.m_TypeId ||
+				x.m_HasValue != y.m_HasValue ||
+				x.m_Value != y.m_Value ||
+				x.m_Color != y.m_Color ||
+				x.m_Vector != y.m_Vector)
 			{
 				return false;
 			}
@@ -4020,12 +4152,14 @@ TEST_CASE("APasteChecksCyclesAgainstOneAdjacencyThatFollowsReplacedInputs")
 
 	for (u32 i = 0; i < 3; ++i)
 	{
-		insertion.m_Nodes.push_back(
-		{
-			.m_NodeTypeIndex = math,
-			.m_Position = { .x = 300.0f * i, .y = 0.0f },
-			.m_Settings = {},
-		});
+		insertion.m_Nodes.push_back
+		(
+			{
+				.m_NodeTypeIndex = math,
+				.m_Position = { .x = 300.0f * i, .y = 0.0f },
+				.m_Settings = {},
+			}
+		);
 	}
 
 	insertion.m_Links =
@@ -4096,12 +4230,14 @@ TEST_CASE("APasteIntoADocumentWithLinksChecksCyclesThroughTheExistingOnes")
 
 		for (u32 i = 0; i < 2; ++i)
 		{
-			insertion.m_Nodes.push_back(
-			{
-				.m_NodeTypeIndex = math,
-				.m_Position = { .x = 300.0f * i, .y = 400.0f },
-				.m_Settings = {},
-			});
+			insertion.m_Nodes.push_back
+			(
+				{
+					.m_NodeTypeIndex = math,
+					.m_Position = { .x = 300.0f * i, .y = 400.0f },
+					.m_Settings = {},
+				}
+			);
 		}
 
 		insertion.m_Links =
@@ -4150,7 +4286,8 @@ namespace
 	}
 
 	// Baseline for the benchmark: a linear scan over every node until one owns the socket.
-	const editor::SocketDeclaration* FindInputDefaultByScan(
+	const editor::SocketDeclaration* FindInputDefaultByScan
+	(
 		const editor::IDocument& document,
 		const ui::GraphView& view,
 		u32 socket
@@ -4167,7 +4304,7 @@ namespace
 
 				return typeIndex < document.NodeTypes().size()
 					? &document.NodeTypes()[typeIndex].m_Inputs[socket - firstInput]
-															   : nullptr;
+					: nullptr;
 			}
 		}
 
@@ -4335,23 +4472,27 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < PASTED_NODES; ++i)
 		{
-			insertion.m_Nodes.push_back(
-			{
-				.m_NodeTypeIndex = editor::FindNodeType("Math"),
-				.m_Position = { .x = 300.0f * i, .y = -400.0f },
-				.m_Settings = {},
-			});
+			insertion.m_Nodes.push_back
+			(
+				{
+					.m_NodeTypeIndex = editor::FindNodeType("Math"),
+					.m_Position = { .x = 300.0f * i, .y = -400.0f },
+					.m_Settings = {},
+				}
+			);
 		}
 
 		for (u32 i = 0; i + 1 < PASTED_NODES; ++i)
 		{
-			insertion.m_Links.push_back(
-			{
-				.m_FromNode = i,
-				.m_FromOutput = 0,
-				.m_ToNode = i + 1,
-				.m_ToInput = 0,
-			});
+			insertion.m_Links.push_back
+			(
+				{
+					.m_FromNode = i,
+					.m_FromOutput = 0,
+					.m_ToNode = i + 1,
+					.m_ToInput = 0,
+				}
+			);
 		}
 
 		// the same nodes without links, to see what the links cost
@@ -4531,11 +4672,13 @@ TEST_CASE("MaterialXExportPassesThroughBypassedNodes")
 		const u32 type = material::FindNodeType(catalogue, typeName);
 		REQUIRE(type != material::INVALID_TYPE);
 		const f32 x = 300.0f * static_cast<f32>(description.m_Nodes.size());
-		description.m_Nodes.push_back(
-		{
-			.m_Type = type,
-			.m_Position = { x, 0.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = type,
+				.m_Position = { x, 0.0f },
+			}
+		);
 	}
 
 	description.m_Links =
@@ -4647,11 +4790,13 @@ TEST_CASE("MaterialXExportOfABypassedSourceReplacesTheStoredValueOfTheLinkedInpu
 		const u32 type = material::FindNodeType(catalogue, typeName);
 		REQUIRE(type != material::INVALID_TYPE);
 		const f32 x = 300.0f * static_cast<f32>(description.m_Nodes.size());
-		description.m_Nodes.push_back(
-		{
-			.m_Type = type,
-			.m_Position = { x, 0.0f },
-		});
+		description.m_Nodes.push_back
+		(
+			{
+				.m_Type = type,
+				.m_Position = { x, 0.0f },
+			}
+		);
 	}
 
 	description.m_Links =

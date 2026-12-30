@@ -63,7 +63,8 @@ float4 prism_texture(uint slot, float2 uv)
 	};
 	static_assert(PART_COUNT <= render::MAX_MATERIAL_COMPILE_PARTS);
 
-	render::ShaderHandle MakeShader(
+	render::ShaderHandle MakeShader
+	(
 		render::Device& device,
 		const std::vector<u8>& blob,
 		render::ShaderStage stage,
@@ -78,16 +79,18 @@ float4 prism_texture(uint slot, float2 uv)
 		return CreateShader
 		(
 			device,
-			{ .m_DebugName = name,
-			  .m_Stage = stage,
-			  .m_EntryPoint = entry,
-			  .m_Spirv = blob.data(),
-			  .m_SpirvSize = static_cast<u32>(blob.size()),
-			  .m_Dxil = blob.data(),
-			  .m_DxilSize = static_cast<u32>(blob.size()),
-			  .m_StorageBufferCount = storage,
-			  .m_UniformBufferCount = uniforms,
-			  .m_SamplerCount = samplerCount }
+			{
+				.m_DebugName = name,
+				.m_Stage = stage,
+				.m_EntryPoint = entry,
+				.m_Spirv = blob.data(),
+				.m_SpirvSize = static_cast<u32>(blob.size()),
+				.m_Dxil = blob.data(),
+				.m_DxilSize = static_cast<u32>(blob.size()),
+				.m_StorageBufferCount = storage,
+				.m_UniformBufferCount = uniforms,
+				.m_SamplerCount = samplerCount,
+			}
 		);
 	}
 
@@ -116,7 +119,8 @@ float4 prism_texture(uint slot, float2 uv)
 	}
 
 	// Writes the whole list into a block at that block's places; a list of another slot count belongs to another layout.
-	void WriteSlots(
+	void WriteSlots
+	(
 		std::vector<f32>& block,
 		const std::vector<material::ParameterPlace>& places,
 		const std::vector<f32>& params
@@ -171,7 +175,8 @@ namespace render
 			MATERIAL_WRAPPER_HLSL;
 	}
 
-	void SubmitMaterial(
+	void SubmitMaterial
+	(
 		MaterialProgram& program,
 		render::Device& device,
 		material::ShaderService& service,
@@ -254,7 +259,8 @@ namespace render
 		return isFilled;
 	}
 
-	void SubmitMaterialHLSL(
+	void SubmitMaterialHLSL
+	(
 		MaterialProgram& program,
 		render::Device& device,
 		material::ShaderService& service,
@@ -296,7 +302,8 @@ namespace render
 	}
 
 	// The lit pass's two shaders and its pipeline; false when the pipeline did not build.
-	static bool BuildLitPipeline(
+	static bool BuildLitPipeline
+	(
 		render::Device& device,
 		const material::ShaderResult* results,
 		u32 sampleCount,
@@ -369,7 +376,8 @@ namespace render
 	}
 
 	// The surface dump pass's two shaders and its pipeline; false when the pipeline did not build.
-	static bool BuildDumpPipeline(
+	static bool BuildDumpPipeline
+	(
 		render::Device& device,
 		const material::ShaderResult* results,
 		render::MaterialPipelines& candidate
@@ -473,7 +481,8 @@ namespace render
 		return PollMaterial(program);
 	}
 
-	MaterialProgramState SyncMaterial(
+	MaterialProgramState SyncMaterial
+	(
 		MaterialProgram& program,
 		MaterialFeed& feed,
 		render::Device& device,
@@ -557,17 +566,19 @@ namespace render
 	MaterialBinding MakeMaterialBinding(const MaterialProgram& program)
 	{
 		MaterialBinding result =
-		{ .m_Pipeline = program.m_Pipelines.m_LitPipeline,
-								   .m_Textures = {},
-								   .m_Parameters = program.m_Compile.m_Parameters.data(),
-								   .m_ParameterBytes = static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32)) };
+		{
+			.m_Pipeline = program.m_Pipelines.m_LitPipeline,
+			.m_Textures = {},
+			.m_Parameters = program.m_Compile.m_Parameters.data(),
+			.m_ParameterBytes = static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32)),
+		};
 
 		for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 		{
 			result.m_Textures[slot] =
 				core::IsNullHandle(program.m_Textures[slot])
-				? program.m_WhiteTexture
-				: program.m_Textures[slot];
+					? program.m_WhiteTexture
+					: program.m_Textures[slot];
 
 			// No white texture (it could not be made): nothing to bind in an empty slot, so no material pipeline either.
 			if (core::IsNullHandle(result.m_Textures[slot]))
@@ -585,12 +596,14 @@ namespace render
 		const f32 inverse = 1.0f / static_cast<f32>(size);
 		inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
 		inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
-		const core::Vec3 normal = core::Normalize(
-		{
-			.x = inputs.m_Uv[0] - 0.5f,
-			.y = inputs.m_Uv[1] - 0.5f,
-			.z = 1.0f,
-		});
+		const core::Vec3 normal = core::Normalize
+		(
+			{
+				.x = inputs.m_Uv[0] - 0.5f,
+				.y = inputs.m_Uv[1] - 0.5f,
+				.z = 1.0f,
+			}
+		);
 
 		inputs.m_Normal[0] = normal.x;
 		inputs.m_Normal[1] = normal.y;
@@ -598,12 +611,14 @@ namespace render
 		inputs.m_Position[0] = inputs.m_Uv[0];
 		inputs.m_Position[1] = inputs.m_Uv[1];
 		inputs.m_Position[2] = 0.0f;
-		const core::Vec3 view = core::Normalize(
-		{
-			.x = 0.3f,
-			.y = 0.2f,
-			.z = 1.0f,
-		});
+		const core::Vec3 view = core::Normalize
+		(
+			{
+				.x = 0.3f,
+				.y = 0.2f,
+				.z = 1.0f,
+			}
+		);
 
 		inputs.m_View[0] = view.x;
 		inputs.m_View[1] = view.y;

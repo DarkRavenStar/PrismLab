@@ -36,7 +36,8 @@ namespace
 	}
 
 	// Where the frames run, for the Performance panel: adapter, backend, output size, UI scale, thermal state and memory.
-	void FillPerformanceContext(
+	void FillPerformanceContext
+	(
 		const editor_host::HostRun& host,
 		const editor_host::FrameLoop& loop,
 		editor::PerformanceContext& context
@@ -46,7 +47,7 @@ namespace
 		const render::Capabilities& capabilities = editorGpu.m_Device.m_Capabilities;
 		const char* rendererName = host.m_Window.m_IsNativeVulkan
 			? editor::NATIVE_VULKAN_RENDERER_NAME
-																  : SDL_GetRendererName(host.m_Window.m_Renderer);
+			: SDL_GetRendererName(host.m_Window.m_Renderer);
 
 		const bool hasGpuDriver = editorGpu.m_IsReady && capabilities.m_Driver[0] != '\0';
 		std::snprintf

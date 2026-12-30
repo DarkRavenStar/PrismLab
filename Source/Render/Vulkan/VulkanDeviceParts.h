@@ -50,8 +50,7 @@ namespace render
 			};
 			VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR m_LocalRead =
 			{
-				.sType =
-				VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR,
+				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR,
 			};
 		};
 

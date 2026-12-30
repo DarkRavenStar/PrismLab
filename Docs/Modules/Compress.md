@@ -45,7 +45,7 @@ flowchart LR
 
 ## How compress and decompress work
 
-Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L410-L480)):
+Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L412-L483)):
 
 1. The block size is clamped to 4 KiB .. 1 GiB (`MIN_BLOCK_SIZE`, `MAX_BLOCK_SIZE` in [Compress.h](../../Source/Compression/Compress.h#L48-L49)) and the level to what zstd supports.
    The block count is `ceil(size / blockSize)`.
@@ -54,11 +54,11 @@ Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L410-L480)):
    one scratch buffer with one slot of `ZSTD_compressBound(blockSize)` bytes per block, and one `u32` compressed size per block.
    The jobs allocate only zstd contexts, so a failed big allocation is a status (`OUT_OF_MEMORY`) before any job runs.
 3. `ParallelFor` over the blocks.
-   Each chunk creates one zstd context (level and checksum flag set once) and compresses its blocks one after another with `ZSTD_compress2`, each into its own slot ([CompressChunk](../../Source/Compression/Compress.cpp#L277-L318)).
+   Each chunk creates one zstd context (level and checksum flag set once) and compresses its blocks one after another with `ZSTD_compress2`, each into its own slot ([CompressChunk](../../Source/Compression/Compress.cpp#L278-L319)).
    No two blocks share an output byte, so there is no lock; the only shared write is an atomic failure flag.
-4. The calling thread writes the header and the size table, then copies the used part of every slot into `out`, back to back ([AssembleFrame](../../Source/Compression/Compress.cpp#L329-L369)).
+4. The calling thread writes the header and the size table, then copies the used part of every slot into `out`, back to back ([AssembleFrame](../../Source/Compression/Compress.cpp#L330-L371)).
 
-Decompress ([Compress.cpp](../../Source/Compression/Compress.cpp#L553-L597)):
+Decompress ([Compress.cpp](../../Source/Compression/Compress.cpp#L557-L602)):
 
 1. `CheckFrame` ([Compress.cpp](../../Source/Compression/Compress.cpp#L124-L173)) validates before anything is allocated:
    - magic and minimum length (`NOT_A_FRAME`)
@@ -108,7 +108,7 @@ flowchart TD
 ## Where it is used
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob:
-the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L743-L751)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1421-L1430)).
+the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L747-L755)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1427-L1436)).
 A file that is not a valid frame (an uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
 The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
 For a large asset, pass `m_Jobs`.

@@ -41,7 +41,8 @@ namespace
 
 	// Queues the rows [firstRow, endRow) of one moved placement, each below its new transform when the scene has rows below,
 	// and writes the batch to the instance table whenever it is full.
-	void QueuePlacementRows(
+	void QueuePlacementRows
+	(
 		render::StressScene& scene,
 		const core::Affine& placementTransform,
 		u32 firstRow,
@@ -58,8 +59,8 @@ namespace
 			rows[batch] = row;
 			const core::Affine rowTransform =
 				hasRowsBelow
-				? core::Compose(placementTransform, scene.m_RowFromPlacement[row])
-				: placementTransform;
+					? core::Compose(placementTransform, scene.m_RowFromPlacement[row])
+					: placementTransform;
 			transforms[batch] = rowTransform;
 			++batch;
 			++movedRows;
@@ -101,12 +102,14 @@ namespace render
 
 			const f32 scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * rng.NextUnitFloat();
 			const f32 yaw = rng.NextUnitFloat() * 2.0f * core::PI;
-			out.push_back(
-			{
-				.m_Shape = rng.Next() % MESH_SHAPE_COUNT,
-				.m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
-				.m_WorldFromLocal = MakeAffine(position, yaw, scale),
-			});
+			out.push_back
+			(
+				{
+					.m_Shape = rng.Next() % MESH_SHAPE_COUNT,
+					.m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
+					.m_WorldFromLocal = MakeAffine(position, yaw, scale),
+				}
+			);
 		}
 
 		return out;
@@ -198,8 +201,8 @@ namespace render
 			const StressInstance& source = scene.m_SourceInstances[i];
 			const u32 slotsOfShape =
 				desc.m_MeshCount > MESH_SHAPE_COUNT
-				? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / MESH_SHAPE_COUNT
-				: 1;
+					? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / MESH_SHAPE_COUNT
+					: 1;
 			const u32 slot = source.m_Shape + MESH_SHAPE_COUNT * (i % slotsOfShape);
 			AddInstance
 			(

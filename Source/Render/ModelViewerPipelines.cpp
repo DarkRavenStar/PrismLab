@@ -37,7 +37,8 @@ namespace
 	constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
 	constexpr u32 VERTEX_LOCATION_TANGENT = 4;
 
-	[[nodiscard]] render::ShaderHandle LoadShader(
+	[[nodiscard]] render::ShaderHandle LoadShader
+	(
 		render::Device& device,
 		core::Allocator allocator,
 		const char* directory,
@@ -89,8 +90,11 @@ namespace render
 	void FillModelVertexLayout(render::GraphicsPipelineDesc& desc)
 	{
 		desc.m_Slots[0] = { .m_Stride = sizeof(render::PackedVertex), .m_IsPerInstance = false };
-		desc.m_Slots[VERTEX_SLOT_INSTANCE_INDEX] = { .m_Stride = INSTANCE_INDEX_STRIDE,
-			.m_IsPerInstance = true };
+		desc.m_Slots[VERTEX_SLOT_INSTANCE_INDEX] =
+		{
+			.m_Stride = INSTANCE_INDEX_STRIDE,
+			.m_IsPerInstance = true,
+		};
 
 		desc.m_SlotCount = 2;
 		desc.m_Attributes[0] =
@@ -144,7 +148,8 @@ namespace render
 		desc.m_AttributeCount = 6;
 	}
 
-	void LoadViewerModelShaders(
+	void LoadViewerModelShaders
+	(
 		render::ModelViewer& viewer,
 		render::Device& device,
 		const char* shaderDirectory,
@@ -250,7 +255,8 @@ namespace render
 		);
 	}
 
-	void LoadViewerPostShaders(
+	void LoadViewerPostShaders
+	(
 		render::ModelViewer& viewer,
 		render::Device& device,
 		const char* shaderDirectory,

@@ -198,7 +198,9 @@ namespace editor_host
 		if (hasSize)
 		{
 			const bool isSizeParsed = ParseWindowSizeText(storage.m_Size, options.m_Width, options.m_Height);
-			const bool isSizeInRange = options.m_Width > 0 && options.m_Width <= MAX_WINDOW_DIMENSION && options.m_Height > 0 &&
+			const bool isSizeInRange = options.m_Width > 0 &&
+				options.m_Width <= MAX_WINDOW_DIMENSION &&
+				options.m_Height > 0 &&
 				options.m_Height <= MAX_WINDOW_DIMENSION;
 
 			if (!isSizeParsed || !isSizeInRange)
@@ -270,8 +272,11 @@ namespace editor_host
 	bool ParseTourOptions(const editor::AppOptions& storage, HostArguments& options, int* exitCode)
 	{
 		const bool hasTourPath = !storage.m_TourPath.empty();
-		const bool hasOtherScript = storage.m_IsSelfTest || storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() ||
-			storage.m_TourStepCount != 0 || !storage.m_DemoName.empty();
+		const bool hasOtherScript = storage.m_IsSelfTest ||
+			storage.m_IsSmokeRun ||
+			!storage.m_ScreenshotPath.empty() ||
+			storage.m_TourStepCount != 0 ||
+			!storage.m_DemoName.empty();
 
 		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
 
@@ -338,7 +343,8 @@ namespace editor_host
 
 	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h), plus COMMAND_LINE_ALIASES. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
-	bool ParseOptionsReflected(
+	bool ParseOptionsReflected
+	(
 		const reflect::Registry& registry,
 		int argc,
 		char** argv,
@@ -397,8 +403,12 @@ namespace editor_host
 		}
 
 		if (options.m_SelfTestFramePrefix &&
-			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath || hasTourPath || hasTourFramePrefix ||
-			 hasDemoName))
+			(!storage.m_IsSelfTest ||
+				storage.m_IsSmokeRun ||
+				hasScreenshotPath ||
+				hasTourPath ||
+				hasTourFramePrefix ||
+				hasDemoName))
 		{
 			std::fprintf(stderr, "PrismLabEditor: --selftest-frames requires --selftest and no other scripted mode\n");
 

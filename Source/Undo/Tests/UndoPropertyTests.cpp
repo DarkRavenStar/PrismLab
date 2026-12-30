@@ -259,8 +259,9 @@ namespace
 		const bool isPossible = isRedo ? undo::CanRedo(history) : undo::CanUndo(history);
 		const u32 expected = isPossible ? (isRedo ? row.m_RedoChild : row.m_Parent) : before;
 		const undo::UndoError error =
-			isRedo ? undo::Redo(fixture.m_History, bindings)
-			: undo::Undo(fixture.m_History, bindings);
+			isRedo
+				? undo::Redo(fixture.m_History, bindings)
+				: undo::Undo(fixture.m_History, bindings);
 
 		CheckNavigationError(history, error, isPossible);
 		CHECK(history.m_Current == expected);

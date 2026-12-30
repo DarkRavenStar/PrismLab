@@ -164,7 +164,8 @@ namespace
 		}
 	}
 
-	bool EncodeASTCRows(
+	bool EncodeASTCRows
+	(
 		astcenc_context*& slotContext,
 		render::TextureRole role,
 		bool isSrgb,
@@ -272,7 +273,8 @@ namespace
 	}
 
 	// Encodes one gathered 4 x 4 block as BC7, BC5 or BC4 into `destination`; false for any other format.
-	bool EncodeBcBlock(
+	bool EncodeBcBlock
+	(
 		render::TextureFormat format,
 		render::CompressionQuality quality,
 		const bc7enc_compress_block_params& bc7Parameters,
@@ -381,7 +383,8 @@ namespace
 	}
 
 	// Encodes the blocks of one block row of `rgba` into `destinationRow`; false when a block failed.
-	bool EncodeBcBlockRow(
+	bool EncodeBcBlockRow
+	(
 		render::TextureFormat format,
 		render::CompressionQuality quality,
 		const bc7enc_compress_block_params& bc7Parameters,
@@ -412,7 +415,8 @@ namespace
 	}
 
 	// Decodes the blocks of one block row from `sourceRow` into `rgba`; false when a block failed.
-	bool DecodeBcBlockRow(
+	bool DecodeBcBlockRow
+	(
 		render::TextureFormat format,
 		const u8* sourceRow,
 		u32 blockRow,
@@ -455,7 +459,8 @@ namespace render
 		}
 	}
 
-	void PrepareTextureEncoderContexts(
+	void PrepareTextureEncoderContexts
+	(
 		TextureEncoderContexts& contexts,
 		TextureFormat format,
 		TextureRole role,
@@ -469,7 +474,8 @@ namespace render
 		contexts.m_Astc.assign(slotCount, nullptr);
 	}
 
-	bool EncodeBlockRows(
+	bool EncodeBlockRows
+	(
 		TextureEncoderContexts& contexts,
 		u32 slot,
 		const u8* rgba,

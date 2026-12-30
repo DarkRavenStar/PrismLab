@@ -43,7 +43,8 @@ namespace
 		ui::Rect m_World;
 	};
 
-	MinimapTransform MakeMinimapTransform(
+	MinimapTransform MakeMinimapTransform
+	(
 		const ui::CanvasState& canvasState,
 		const ui::Rect& minimapRect,
 		const ui::Rect& viewWorld
@@ -52,7 +53,7 @@ namespace
 		MinimapTransform map;
 		map.m_World = canvasState.m_DragType == ui::DragType::MINIMAP
 			? canvasState.m_MinimapWorld
-																	  : ui::MinimapShownWorld(canvasState, viewWorld);
+			: ui::MinimapShownWorld(canvasState, viewWorld);
 
 		const core::Vec2 worldSize = ui::RectSize(map.m_World);
 		const core::Vec2 minimapSize = ui::RectSize(minimapRect);
@@ -118,7 +119,8 @@ namespace
 		(
 			a,
 			b,
-			isHovered ? ui::ThemeColor(ui::ColorRole::BUTTON_HOVERED)
+			isHovered
+				? ui::ThemeColor(ui::ColorRole::BUTTON_HOVERED)
 				: ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
 			painter.Px(OVERLAY_BUTTON_ROUNDING)
 		);
@@ -220,8 +222,10 @@ namespace ui
 		{
 			rects.m_Minimap = ui::MakeRect
 			(
-				{ .x = bottomRight.x - margin - minimapWidth,
-				.y = bottomRight.y - margin - minimapHeight },
+				{
+					.x = bottomRight.x - margin - minimapWidth,
+					.y = bottomRight.y - margin - minimapHeight,
+				},
 				{ .x = minimapWidth, .y = minimapHeight }
 			);
 		}
@@ -255,7 +259,8 @@ namespace ui
 		return ui::ExpandRect(ui::RectUnion(canvasState.m_Bounds, viewWorld), MINIMAP_WORLD_PADDING);
 	}
 
-	void DrawMinimap(
+	void DrawMinimap
+	(
 		const Painter& painter,
 		const ui::CanvasState& canvasState,
 		const OverlayRects& overlays,
@@ -342,15 +347,15 @@ namespace ui
 			{
 				.x = std::clamp
 				(
-				mouseScreen.x,
-				overlays.m_Minimap.min.x,
-				overlays.m_Minimap.max.x
+					mouseScreen.x,
+					overlays.m_Minimap.min.x,
+					overlays.m_Minimap.max.x
 				),
 				.y = std::clamp
 				(
-				mouseScreen.y,
-				overlays.m_Minimap.min.y,
-				overlays.m_Minimap.max.y
+					mouseScreen.y,
+					overlays.m_Minimap.min.y,
+					overlays.m_Minimap.max.y
 				),
 			};
 

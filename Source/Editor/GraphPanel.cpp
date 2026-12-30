@@ -418,7 +418,9 @@ namespace
 	{
 		const bool hasRemovedLink = !events.m_RemovedLinks.empty();
 		const bool isRemoving =
-			hasRemovedLink || events.m_IsDeleteRequested || events.m_IsDeleteAndReconnectRequested ||
+			hasRemovedLink ||
+			events.m_IsDeleteRequested ||
+			events.m_IsDeleteAndReconnectRequested ||
 			events.m_IsCutRequested;
 
 		const bool isAdding = events.m_IsAddNodeRequested || events.m_IsPasteRequested || events.m_IsDuplicateRequested;

@@ -130,7 +130,8 @@ namespace editor
 		return ~0u;
 	}
 
-	void TransitionVulkanColorImage(
+	void TransitionVulkanColorImage
+	(
 		VkCommandBuffer commandBuffer,
 		VkImage image,
 		VkImageLayout oldLayout,
@@ -173,7 +174,8 @@ namespace editor
 		vkCmdPipelineBarrier2(commandBuffer, &dependency);
 	}
 
-	bool CreateVulkanPreRotation(
+	bool CreateVulkanPreRotation
+	(
 		VulkanPreRotation& preRotation,
 		const render::VulkanPresentationHandles& handles,
 		SurfaceRotation rotation,

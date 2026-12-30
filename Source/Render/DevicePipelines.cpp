@@ -53,7 +53,8 @@ namespace render
 		return SDL_GPU_VERTEXELEMENTFORMAT_INVALID;
 	}
 
-	ShaderHandle CreateShaderFromBlobs(
+	ShaderHandle CreateShaderFromBlobs
+	(
 		Device& device,
 		core::Allocator allocator,
 		const char* directory,
@@ -145,8 +146,9 @@ namespace render
 			.code = code,
 			.entrypoint = desc.m_EntryPoint,
 			.format = useSpirv ? SDL_GPU_SHADERFORMAT_SPIRV : SDL_GPU_SHADERFORMAT_DXIL,
-			.stage = desc.m_Stage == ShaderStage::VERTEX ? SDL_GPU_SHADERSTAGE_VERTEX
-			: SDL_GPU_SHADERSTAGE_FRAGMENT,
+			.stage = desc.m_Stage == ShaderStage::VERTEX
+				? SDL_GPU_SHADERSTAGE_VERTEX
+				: SDL_GPU_SHADERSTAGE_FRAGMENT,
 			.num_samplers = desc.m_SamplerCount,
 			.num_storage_textures = 0,
 			.num_storage_buffers = desc.m_StorageBufferCount,
@@ -236,7 +238,8 @@ namespace render
 		return handle;
 	}
 
-	static void FillSDLVertexInput(
+	static void FillSDLVertexInput
+	(
 		SDL_GPUVertexBufferDescription (&slots)[MAX_VERTEX_SLOTS],
 		SDL_GPUVertexAttribute (&attributes)[MAX_VERTEX_ATTRIBUTES],
 		const GraphicsPipelineDesc& desc
@@ -248,8 +251,7 @@ namespace render
 			{
 				.slot = i,
 				.pitch = desc.m_Slots[i].m_Stride,
-				.input_rate =
-					desc.m_Slots[i].m_IsPerInstance
+				.input_rate = desc.m_Slots[i].m_IsPerInstance
 					? SDL_GPU_VERTEXINPUTRATE_INSTANCE
 					: SDL_GPU_VERTEXINPUTRATE_VERTEX,
 				.instance_step_rate = 0,
@@ -333,8 +335,8 @@ namespace render
 		info.rasterizer_state.cull_mode = desc.m_IsBackFaceCullingEnabled ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
 		info.rasterizer_state.front_face =
 			desc.m_IsFrontFaceClockwise
-			? SDL_GPU_FRONTFACE_CLOCKWISE
-			: SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+				? SDL_GPU_FRONTFACE_CLOCKWISE
+				: SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
 		info.rasterizer_state.enable_depth_clip = true;
 		info.multisample_state.sample_count = ToSDLSampleCount(desc.m_SampleCount);
 		info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;

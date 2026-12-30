@@ -85,7 +85,8 @@ namespace
 	static_assert(offsetof(FrameConstants, m_AmbientColor) == BINDLESS_FRAME_AMBIENT_COLOR_OFFSET);
 	static_assert(offsetof(BindlessFrameConstants, m_Environment) == BINDLESS_ENVIRONMENT_OFFSET);
 	static_assert(sizeof(render::BindlessEnvironmentConstants) == BINDLESS_ENVIRONMENT_BYTES);
-	static_assert(
+	static_assert
+	(
 		offsetof(render::BindlessEnvironmentConstants, m_ExposureAndSpecularMip) ==
 		BINDLESS_ENVIRONMENT_PARAMETERS_OFFSET - BINDLESS_ENVIRONMENT_OFFSET
 	);
@@ -147,11 +148,13 @@ namespace
 	{
 		render::Device& device = *renderer.m_Device;
 		const std::vector<u8>& vertex =
-			usesAddresses ? blobs.m_BindlessAddressNoTangentVertexSpirv
-			: blobs.m_BindlessHeapNoTangentVertexSpirv;
+			usesAddresses
+				? blobs.m_BindlessAddressNoTangentVertexSpirv
+				: blobs.m_BindlessHeapNoTangentVertexSpirv;
 		const std::vector<u8>& fragment =
-			usesAddresses ? blobs.m_BindlessAddressNoTangentFragmentSpirv
-			: blobs.m_BindlessHeapNoTangentFragmentSpirv;
+			usesAddresses
+				? blobs.m_BindlessAddressNoTangentFragmentSpirv
+				: blobs.m_BindlessHeapNoTangentFragmentSpirv;
 
 		const bool hasVertexBlob = !vertex.empty();
 		const bool hasFragmentBlob = !fragment.empty();
@@ -209,11 +212,13 @@ namespace
 		}
 
 		const bool usesAddresses = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_BUFFER_ADDRESS);
-		const std::vector<u8>& vertex = usesAddresses ? blobs.m_BindlessAddressVertexSpirv
+		const std::vector<u8>& vertex = usesAddresses
+			? blobs.m_BindlessAddressVertexSpirv
 			: blobs.m_BindlessHeapVertexSpirv;
 		const std::vector<u8>& fragment =
-			usesAddresses ? blobs.m_BindlessAddressFragmentSpirv
-			: blobs.m_BindlessHeapFragmentSpirv;
+			usesAddresses
+				? blobs.m_BindlessAddressFragmentSpirv
+				: blobs.m_BindlessHeapFragmentSpirv;
 
 		const bool isVertexEmpty = vertex.empty();
 		const bool isFragmentEmpty = fragment.empty();
@@ -228,21 +233,25 @@ namespace
 		renderer.m_BindlessVertexShader = CreateShader
 		(
 			device,
-			{ .m_DebugName = "ForwardBindless.VS",
-			  .m_Stage = render::ShaderStage::VERTEX,
-			  .m_EntryPoint = usesAddresses ? "VSBindlessAddress" : "VSBindlessHeap",
-			  .m_Spirv = vertex.data(),
-			  .m_SpirvSize = static_cast<u32>(vertex.size()) }
+			{
+				.m_DebugName = "ForwardBindless.VS",
+				.m_Stage = render::ShaderStage::VERTEX,
+				.m_EntryPoint = usesAddresses ? "VSBindlessAddress" : "VSBindlessHeap",
+				.m_Spirv = vertex.data(),
+				.m_SpirvSize = static_cast<u32>(vertex.size()),
+			}
 		);
 
 		renderer.m_BindlessFragmentShader = CreateShader
 		(
 			device,
-			{ .m_DebugName = "ForwardBindless.PS",
-			  .m_Stage = render::ShaderStage::FRAGMENT,
-			  .m_EntryPoint = usesAddresses ? "PSBindlessAddress" : "PSBindlessHeap",
-			  .m_Spirv = fragment.data(),
-			  .m_SpirvSize = static_cast<u32>(fragment.size()) }
+			{
+				.m_DebugName = "ForwardBindless.PS",
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_EntryPoint = usesAddresses ? "PSBindlessAddress" : "PSBindlessHeap",
+				.m_Spirv = fragment.data(),
+				.m_SpirvSize = static_cast<u32>(fragment.size()),
+			}
 		);
 
 		render::GraphicsPipelineDesc pipeline =
@@ -345,7 +354,8 @@ namespace
 	// handles. It lives on RenderScene's stack for the whole frame, so the pass callbacks keep a reference to it.
 	struct SceneFrame
 	{
-		SceneFrame(
+		SceneFrame
+		(
 			render::Renderer& renderer,
 			const render::MeshTable& meshes,
 			const render::MaterialTable& materials,
@@ -464,7 +474,8 @@ namespace
 		const bool shouldAutoUseGPU = render::ShouldAutoUseGPUCulling(instanceRowCount, renderer.m_DidLastFrameUseGpuCulling);
 		const bool autoUsesGpu = renderer.m_CullMode == render::CullMode::AUTO && shouldAutoUseGPU;
 
-		frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady && instanceRowCount <= render::MAX_CULL_ROWS &&
+		frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady &&
+			instanceRowCount <= render::MAX_CULL_ROWS &&
 			(renderer.m_CullMode == render::CullMode::GPU || autoUsesGpu);
 
 		renderer.m_DidLastFrameUseGpuCulling = frame.m_UsesGpuCulling;
@@ -482,14 +493,17 @@ namespace
 
 		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline, the environment's
 		// pipeline and a compiled material read the 64-byte InstanceGPU.
-		frame.m_UsesPackedInstances = renderer.m_UsesPackedInstances && !frame.m_UsesEnvironment &&
-			!core::IsNullHandle(renderer.m_PackedPipeline) && core::IsNullHandle(renderer.m_BindlessPipeline) &&
+		frame.m_UsesPackedInstances = renderer.m_UsesPackedInstances &&
+			!frame.m_UsesEnvironment &&
+			!core::IsNullHandle(renderer.m_PackedPipeline) &&
+			core::IsNullHandle(renderer.m_BindlessPipeline) &&
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 	}
 
 	// Copies the vertex and index rows written since the version the renderer holds (or both tables whole). False when a ring
 	// recycle failed part way and the buffers are partly stale.
-	bool UploadGeometryChanges(
+	bool UploadGeometryChanges
+	(
 		render::Device& device,
 		render::Renderer& renderer,
 		const render::MeshTable& meshes,
@@ -500,7 +514,7 @@ namespace
 		CORE_ASSERT_MESSAGE
 		(
 			vertexGrowth != core::BufferGrowth::FAILED &&
-				indexGrowth != core::BufferGrowth::FAILED,
+			indexGrowth != core::BufferGrowth::FAILED,
 			"a failed growth is handled before the upload"
 		);
 
@@ -611,17 +625,20 @@ namespace
 			"Vertices"
 		);
 
-		const core::BufferGrowth indexGrowth = vertexGrowth == core::BufferGrowth::FAILED
-			? core::BufferGrowth::FAILED
-																						  : render::GrowBuffer
-																							(
-																								device,
-																								renderer.m_Indices,
-																								renderer.m_IndexBytes,
-																								indexCount * sizeof(u32),
-																								render::BUFFER_USAGE_INDEX,
-																								"Indices"
-																							);
+		core::BufferGrowth indexGrowth = core::BufferGrowth::FAILED;
+
+		if (vertexGrowth != core::BufferGrowth::FAILED)
+		{
+			indexGrowth = render::GrowBuffer
+			(
+				device,
+				renderer.m_Indices,
+				renderer.m_IndexBytes,
+				indexCount * sizeof(u32),
+				render::BUFFER_USAGE_INDEX,
+				"Indices"
+			);
+		}
 
 		if (vertexGrowth == core::BufferGrowth::FAILED ||
 			indexGrowth == core::BufferGrowth::FAILED)
@@ -674,13 +691,13 @@ namespace
 		}
 
 		if (!render::UploadToBuffer
-			(
-				device,
-				renderer.m_Materials,
-				0,
-				renderer.m_MaterialStaging.data(),
-				static_cast<u32>(bytes)
-			))
+		(
+			device,
+			renderer.m_Materials,
+			0,
+			renderer.m_MaterialStaging.data(),
+			static_cast<u32>(bytes)
+		))
 		{
 			// the version stays: the whole table uploads again next frame
 			return false;
@@ -783,7 +800,8 @@ namespace
 
 		// A renderer that never read this table (or read another one) has no version to compare: it uploads every row. So does
 		// a switch between the 64-byte and the packed record: every row the buffer holds has the other layout.
-		recreated = instanceGrowth == core::BufferGrowth::RECREATED || renderer.m_AreInstancesStale ||
+		recreated = instanceGrowth == core::BufferGrowth::RECREATED ||
+			renderer.m_AreInstancesStale ||
 			IsNewDirtyRowsReader(instances.m_DirtyRows, renderer.m_InstanceReader) ||
 			renderer.m_AreInstancesPacked != usesPackedInstances;
 		renderer.m_AreInstancesStale = false;
@@ -964,7 +982,8 @@ namespace
 	}
 
 	// Imports a device buffer into the frame graph; an invalid handle gives an invalid graph buffer.
-	render::FrameGraphBuffer ImportFrameBuffer(
+	render::FrameGraphBuffer ImportFrameBuffer
+	(
 		SceneFrame& frame,
 		const char* name,
 		render::BufferHandle handle,
@@ -1045,7 +1064,7 @@ namespace
 		frame.m_IndicesBuffer = ImportFrameBuffer(frame, "Indices", renderer.m_Indices, true);
 		frame.m_FrameDataBuffer = frame.m_UsesBindless
 			? ImportFrameBuffer(frame, "FrameConstants", renderer.m_FrameData, true)
-													   : render::FrameGraphBuffer{};
+			: render::FrameGraphBuffer{};
 
 		if (frame.m_UsesGpuCulling)
 		{
@@ -1090,21 +1109,21 @@ namespace
 				const f64 rowUploadStart = render::GetTimeInSeconds();
 				const u32 rowBytes =
 					frame.m_UsesGpuCulling
-					? 0u
-					: static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
+						? 0u
+						: static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
 
 				if (rowBytes != 0)
 				{
 					// Inside the graph, too late to abandon the frame: the row list is rebuilt every frame, so a failed upload costs
 					// this frame's draws only.
 					if (!render::UploadToBuffer
-						(
-							device,
-							renderer.m_InstanceRows,
-							0,
-							renderer.m_DrawStream.m_InstanceRows.data(),
-							rowBytes
-						))
+					(
+						device,
+						renderer.m_InstanceRows,
+						0,
+						renderer.m_DrawStream.m_InstanceRows.data(),
+						rowBytes
+					))
 					{
 						CORE_LOG_ERROR("RenderScene: the instance row list could not be uploaded, this frame draws stale rows");
 					}
@@ -1410,8 +1429,11 @@ namespace
 			);
 		}
 
-		render::FrameGraphAttachmentDesc colorAttachment = { .m_KeepsContents = !isFirst,
-			.m_HasClear = isFirst };
+		render::FrameGraphAttachmentDesc colorAttachment =
+		{
+			.m_KeepsContents = !isFirst,
+			.m_HasClear = isFirst,
+		};
 
 		for (u32 c = 0; c < 4; ++c)
 		{
@@ -1420,8 +1442,11 @@ namespace
 
 		colorAttachment.m_ResolveTarget = isMultisampled ? frame.m_Target : render::FrameGraphTexture{};
 		render::WriteColorAttachment(builder, isMultisampled ? frame.m_MultisampleColor : frame.m_Target, colorAttachment);
-		render::FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst,
-			.m_HasClear = isFirst };
+		render::FrameGraphAttachmentDesc depthAttachment =
+		{
+			.m_KeepsContents = !isFirst,
+			.m_HasClear = isFirst,
+		};
 
 		depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
 
@@ -1453,7 +1478,8 @@ namespace
 
 	// Declares the attachments and reads of a forward pass; `phaseSet` -1 = the CPU stream, otherwise the output set of the
 	// GPU culling phase this pass draws.
-	void DeclareForwardPass(
+	void DeclareForwardPass
+	(
 		SceneFrame& frame,
 		render::FrameGraphPassBuilder& builder,
 		bool isFirst,
@@ -2152,7 +2178,8 @@ namespace render
 		return pipeline;
 	}
 
-	bool CreateRenderer(
+	bool CreateRenderer
+	(
 		render::Renderer& renderer,
 		render::Device& device,
 		u32 width,
@@ -2172,29 +2199,33 @@ namespace render
 		renderer.m_VertexShader = CreateShader
 		(
 			device,
-			{ .m_DebugName = "forward.VSMain",
-			  .m_Stage = render::ShaderStage::VERTEX,
-			  .m_EntryPoint = "VSMain",
-			  .m_Spirv = blobs.m_VertexSpirv.data(),
-			  .m_SpirvSize = static_cast<u32>(blobs.m_VertexSpirv.size()),
-			  .m_Dxil = blobs.m_VertexDxil.data(),
-			  .m_DxilSize = static_cast<u32>(blobs.m_VertexDxil.size()),
-			  .m_StorageBufferCount = 1,
-			  .m_UniformBufferCount = 1 }
+			{
+				.m_DebugName = "forward.VSMain",
+				.m_Stage = render::ShaderStage::VERTEX,
+				.m_EntryPoint = "VSMain",
+				.m_Spirv = blobs.m_VertexSpirv.data(),
+				.m_SpirvSize = static_cast<u32>(blobs.m_VertexSpirv.size()),
+				.m_Dxil = blobs.m_VertexDxil.data(),
+				.m_DxilSize = static_cast<u32>(blobs.m_VertexDxil.size()),
+				.m_StorageBufferCount = 1,
+				.m_UniformBufferCount = 1,
+			}
 		);
 
 		renderer.m_FragmentShader = CreateShader
 		(
 			device,
-			{ .m_DebugName = "forward.PSMain",
-			  .m_Stage = render::ShaderStage::FRAGMENT,
-			  .m_EntryPoint = "PSMain",
-			  .m_Spirv = blobs.m_FragmentSpirv.data(),
-			  .m_SpirvSize = static_cast<u32>(blobs.m_FragmentSpirv.size()),
-			  .m_Dxil = blobs.m_FragmentDxil.data(),
-			  .m_DxilSize = static_cast<u32>(blobs.m_FragmentDxil.size()),
-			  .m_StorageBufferCount = 1,
-			  .m_UniformBufferCount = 1 }
+			{
+				.m_DebugName = "forward.PSMain",
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_EntryPoint = "PSMain",
+				.m_Spirv = blobs.m_FragmentSpirv.data(),
+				.m_SpirvSize = static_cast<u32>(blobs.m_FragmentSpirv.size()),
+				.m_Dxil = blobs.m_FragmentDxil.data(),
+				.m_DxilSize = static_cast<u32>(blobs.m_FragmentDxil.size()),
+				.m_StorageBufferCount = 1,
+				.m_UniformBufferCount = 1,
+			}
 		);
 
 		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
@@ -2212,15 +2243,17 @@ namespace render
 			renderer.m_PackedVertexShader = CreateShader
 			(
 				device,
-				{ .m_DebugName = "forward.VSMainPacked",
-				  .m_Stage = render::ShaderStage::VERTEX,
-				  .m_EntryPoint = "VSMainPacked",
-				  .m_Spirv = blobs.m_PackedVertexSpirv.data(),
-				  .m_SpirvSize = static_cast<u32>(blobs.m_PackedVertexSpirv.size()),
-				  .m_Dxil = blobs.m_PackedVertexDxil.data(),
-				  .m_DxilSize = static_cast<u32>(blobs.m_PackedVertexDxil.size()),
-				  .m_StorageBufferCount = 1,
-				  .m_UniformBufferCount = 1 }
+				{
+					.m_DebugName = "forward.VSMainPacked",
+					.m_Stage = render::ShaderStage::VERTEX,
+					.m_EntryPoint = "VSMainPacked",
+					.m_Spirv = blobs.m_PackedVertexSpirv.data(),
+					.m_SpirvSize = static_cast<u32>(blobs.m_PackedVertexSpirv.size()),
+					.m_Dxil = blobs.m_PackedVertexDxil.data(),
+					.m_DxilSize = static_cast<u32>(blobs.m_PackedVertexDxil.size()),
+					.m_StorageBufferCount = 1,
+					.m_UniformBufferCount = 1,
+				}
 			);
 
 			render::GraphicsPipelineDesc packed = pipeline;
@@ -2349,7 +2382,8 @@ namespace render
 	//      On the CPU path the Forward pass's prepare job does the cull, sort and stream.
 	//      The Uploads pass then uploads the row list it built.
 	//   4. Fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
-	bool RenderScene(
+	bool RenderScene
+	(
 		render::Renderer& renderer,
 		const render::MeshTable& meshes,
 		const render::MaterialTable& materials,

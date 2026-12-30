@@ -15,7 +15,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L540), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L687-L725)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L540), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L690-L728)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L80-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -28,9 +28,9 @@ The canvas never writes into the graph, and the same canvas serves the material 
   Zoom is 0.1 to 2.5 (`MIN_ZOOM`, `MAX_ZOOM`), a wheel notch is a factor 1.1, and zooming keeps the world point under the cursor still.
   `pixelScale` is the UI scale, so a card keeps its size on a high-density screen.
 - There is no layout solver.
-  A card is `NODE_WIDTH` (240) wide; its height is `header 30 + padding 8 + rows * 24 + padding 4`, plus 96 when it shows a preview (the preview is 92 and its padding 4) ([NodeCardHeight](../../Source/UI/Canvas.cpp#L542-L580)).
+  A card is `NODE_WIDTH` (240) wide; its height is `header 30 + padding 8 + rows * 24 + padding 4`, plus 96 when it shows a preview (the preview is 92 and its padding 4) ([NodeCardHeight](../../Source/UI/Canvas.cpp#L546-L583)).
   A socket takes one row, except an unlinked vector input, which takes one row per component.
-  The position of every socket follows from its row, so the sockets are one array of world positions ([ComputeLayout](../../Source/UI/Canvas.cpp#L584-L663)).
+  The position of every socket follows from its row, so the sockets are one array of world positions ([ComputeLayout](../../Source/UI/Canvas.cpp#L588-L670)).
 - `ComputeLayout` rebuilds the layout arrays (card rectangles, socket positions and owners, the link that feeds each input, bounds) only when the graph revision, the counts or the move drag change.
   A frame in which nothing changed reads the arrays as they are.
 
@@ -47,8 +47,8 @@ The canvas never writes into the graph, and the same canvas serves the material 
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
 Culling is done on rectangles.
-A card is skipped when its rectangle, grown by 12 world units for its glow and shadow, does not overlap the visible world rectangle ([DrawNodeCards](../../Source/UI/CanvasCards.cpp#L1263-L1311)).
-On the CPU path a link is skipped when the bounds of its Bezier curve do not overlap the screen ([DrawLinks](../../Source/UI/CanvasLinks.cpp#L277-L327)); the GPU path sends every link and the GPU clips them.
+A card is skipped when its rectangle, grown by 12 world units for its glow and shadow, does not overlap the visible world rectangle ([DrawNodeCards](../../Source/UI/CanvasCards.cpp#L1275-L1323)).
+On the CPU path a link is skipped when the bounds of its Bezier curve do not overlap the screen ([DrawLinks](../../Source/UI/CanvasLinks.cpp#L278-L331)); the GPU path sends every link and the GPU clips them.
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L112-L113)).
 
 **Level of detail.**
@@ -61,7 +61,7 @@ Only the value fields stop reacting when they are not drawn, so a drag that star
 
 Glyph quads are queued per layer in `MSDFTextBatch` and drawn in one run.
 Queued text must not show through a card drawn above it.
-So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasCards.cpp#L1282-L1286)).
+So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasCards.cpp#L1294-L1298)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack and is reset in O(1) by a generation counter.
@@ -71,7 +71,7 @@ On a canvas of cards that do not overlap, all card text is drawn in one run.
 ### Hit tests
 
 A mouse hit test must not test every card, socket and link each frame.
-`BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L677-L736)) therefore prepares a `HitGrid`: the same 32 x 32 cells over the visible world rectangle.
+`BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L686-L744)) therefore prepares a `HitGrid`: the same 32 x 32 cells over the visible world rectangle.
 A counting sort (count, prefix sum, place) fills one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L114)).
 Cards are filed grown by the socket hit radius and frames by their header; the link layer, filed with the link hover distance, is built when the first link test asks.
 A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), tests those items exactly, topmost first, and returns the result.
@@ -83,7 +83,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp#L143-L149)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp#L149-L155)).
 
 ```mermaid
 flowchart LR
@@ -99,7 +99,7 @@ flowchart LR
   no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L15)).
   Cards are rounded boxes, pins are a circle, diamond or square, and a wire uses the nearest point on the cubic.
 - Panning and zooming change only the camera, which travels as push constants.
-  A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L200-L215)).
+  A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L201-L216)).
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
 - The text of the cards is still queued and flushed through the MSDF text batch above.
 - Without the callback (software or SDL renderers, or the environment variable), the same canvas tessellates the grid, cards, sockets and links into the Dear ImGui draw list on the CPU.
@@ -139,7 +139,7 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
 
 ### How the atlas and the shader work
 
-**Building the atlas** ([BuildMSDFAtlas](../../Source/UI/MSDFAtlas.cpp#L494-L550)):
+**Building the atlas** ([BuildMSDFAtlas](../../Source/UI/MSDFAtlas.cpp#L507-L564)):
 
 1. Read the font's outlines and metrics with FreeType (default) or stb_truetype, for the code point ranges of `FontSettings` (ASCII and Latin-1 by default), on the calling thread, and read kerning with stb_truetype.
 2. Size one cell per glyph:
@@ -148,11 +148,11 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
    The atlas starts at 256 x 256 and grows (256 x 256, 512 x 256, 512 x 512, 1024 x 512, ... width first) up to `m_MaxAtlasSize`, 2048 by default, taking the first size where everything fits.
    The same input gives the same placement.
 4. Generate the fields:
-   one `ParallelFor` item per glyph with a minimum of 1, and each item writes only its own cell, so the job system needs no lock and the bytes are the same for any worker count ([GenerateAtlasFields](../../Source/UI/MSDFAtlas.cpp#L301-L326)).
+   one `ParallelFor` item per glyph with a minimum of 1, and each item writes only its own cell, so the job system needs no lock and the bytes are the same for any worker count ([GenerateAtlasFields](../../Source/UI/MSDFAtlas.cpp#L306-L333)).
    For each glyph, msdfgen colours the edges of the outline so that the two sides of a corner land in different channels.
    A change of direction of more than `m_CornerAngleDegrees` (3 by default) counts as a corner.
    For each texel it computes the signed distance to the nearest edge of each colour class, scaled over the field range.
-   The result is stored as three bytes ([GenerateGlyphField](../../Source/UI/MSDFAtlas.cpp#L139-L183)).
+   The result is stored as three bytes ([GenerateGlyphField](../../Source/UI/MSDFAtlas.cpp#L140-L185)).
    Texels no glyph writes are black with alpha 255, meaning "far outside".
 5. Fill the glyph table (sorted by code point; positions in em relative to the pen) and the kerning table.
    `BuildGlyphLookup` adds a direct table for code points below 256 and a hash (open addressing, linear probing, at most half full) for kerning pairs, so layout does no search for Latin text.

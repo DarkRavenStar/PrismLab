@@ -41,50 +41,50 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1044-L1119)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1062-L1141)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
-2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L178-L203)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L805-L863)):
+2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L180-L205)).
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L818-L876)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
    - lower each input.
-     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L409-L463)).
-     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L466-L548));
+     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L412-L469)).
+     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L472-L559));
    - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`.
-     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L621-L665)).
+     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L631-L675)).
    - the one `MaterialOutput` node becomes the `OUTPUT` instruction.
 4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`.
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
 `Lower` lowers every node of the graph, also a node nothing reads.
-The editor builds a thumbnail for every node from this unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L1061-L1066)); `Optimize` removes the dead ones.
+The editor builds a thumbnail for every node from this unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L1067-L1072)); `Optimize` removes the dead ones.
 All temporaries come from the `scratch` allocator, a per-thread arena in the editor.
 Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only after a structural edit, see [Graph.md](Graph.md#topological-order-kahn)).
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1848-L1945)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1885-L1982)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1613-L1645)):
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1645-L1682)):
    when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1654-L1683)):
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1690-L1719)):
    the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1789-L1835)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1825-L1873)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
 
 ### EmitHLSL: IR to text
 
-`EmitHLSL` ([HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp#L473-L526)) writes a fixed prelude (the structs, and helpers such as `prism_div` and `prism_pow` that spell the safe-division and clamped-power rules), the constant buffer declaration, and then one statement per instruction in instruction order: `float3 v12 = v10 * v11;`.
+`EmitHLSL` ([HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp#L477-L530)) writes a fixed prelude (the structs, and helpers such as `prism_div` and `prism_pow` that spell the safe-division and clamped-power rules), the constant buffer declaration, and then one statement per instruction in instruction order: `float3 v12 = v10 * v11;`.
 A `PARAMETER` is `g_MaterialParams[row]` with a swizzle for a slot that is narrower than a row; a `CONSTANT` is a literal printed with 9 significant digits.
 There is no register allocation or scheduling here: the text stays in SSA form and DXC does the rest.
 Cost: O(instructions), 186 KB of text for a 2000-node material (table below).
@@ -128,9 +128,9 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L999-L1097) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L1005-L1103) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
-- The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
+- The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L117-L205).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.
   If every part is `READY` and its hash is the one already built, only the parameter block is swapped.
   If the hash is the one that failed before, the old error is kept.
@@ -291,9 +291,9 @@ material::ShaderServiceDestroy(service);
   Windows uses `%TEMP%\prismlab_shaders` and keeps it.
   Other platforms make a new private folder (`mkdtemp`, mode 0700) and remove it at destroy.
   It is made under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder.
-  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1349-L1374)).
+  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1354-L1379)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
-  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L705-L720)).
+  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L709-L724)).
   The disk file is a compressed frame of [Source/Compression](Compress.md).
   A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
@@ -319,28 +319,28 @@ material::ShaderServiceDestroy(service);
 
 ### How a request moves through ShaderService
 
-`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1512-L1551)) and the compile job do this:
+`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1519-L1558)) and the compile job do this:
 
 1. Compute the hash of the request (above).
 2. Take a ticket under the lock:
    a counter, so the order of the tickets is the order of the calls.
-3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1386-L1438)).
+3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1391-L1444)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
    This runs on the calling thread and outside the lock.
-4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1447-L1512)):
+4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1453-L1519)):
    - publish the blob that was found into the memory cache;
    - if the key's slot already holds a newer ticket, return (a slow older call never replaces a newer one);
    - set the cancel flag of the slot's previous request and give the slot a new ticket and a new flag;
    - bump the revision;
    - if the memory cache now holds the hash, the slot becomes `READY` (`m_IsFromCache`) and nothing else happens; otherwise it becomes `COMPILING` and a `CompileJob` is made.
 5. The job is queued with `jobs::SubmitBlocking` on the blocking lane of the job system; with no job system it runs on the calling thread.
-6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L887-L901)).
-   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L818-L882) compiles in process, or with glslang (SPIR-V, no DXC that can write it), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
+6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L892-L906)).
+   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L823-L887) compiles in process, or with glslang (SPIR-V, no DXC that can write it), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
    Only the child-process path writes files; the temporary files it wrote are removed afterwards.
    The lock is not held during the compile.
 7. A successful blob goes into the memory cache and, as a compressed frame, to the disk cache, even when the request was superseded, because the user may go back to that graph.
-8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L755-L787) takes the lock again.
+8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L759-L791) takes the lock again.
    If the job was cancelled or its ticket is no longer the slot's latest, the result is dropped and counted as cancelled.
    Otherwise the revision moves, and the slot becomes `READY` with the new blob, or `FAILED` with DXC's text while the old blob stays in place.
 

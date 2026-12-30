@@ -328,8 +328,13 @@ int main(int argc, char** argv)
 
 	for (u32 nodes : { 200u, 2000u })
 	{
-		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules(),
-			.m_ShouldRecordHistory = false });
+		graph::Graph g = graph::CreateGraph
+		(
+			{
+				.m_TypeRules = material::MakeTypeRules(),
+				.m_ShouldRecordHistory = false,
+			}
+		);
 
 		material::bench::BuildChain(g, catalogue, nodes);
 		char name[64];

@@ -218,7 +218,7 @@ namespace
 	{
 		return (type == cgltf_filter_type_nearest ||
 			type == cgltf_filter_type_nearest_mipmap_nearest ||
-				type == cgltf_filter_type_nearest_mipmap_linear)
+			type == cgltf_filter_type_nearest_mipmap_linear)
 			? render::SamplerFilter::NEAREST
 			: render::SamplerFilter::LINEAR;
 	}
@@ -263,8 +263,12 @@ namespace
 	// Whether two texture slots read their image the same way (UV set, transform, sampler).
 	bool HaveSameMapping(const render::ModelTextureSlot& a, const render::ModelTextureSlot& b)
 	{
-		return a.m_Sampler == b.m_Sampler && a.m_TexCoord == b.m_TexCoord && a.m_Offset[0] == b.m_Offset[0] &&
-			a.m_Offset[1] == b.m_Offset[1] && a.m_Rotation == b.m_Rotation && a.m_Scale[0] == b.m_Scale[0] &&
+		return a.m_Sampler == b.m_Sampler &&
+			a.m_TexCoord == b.m_TexCoord &&
+			a.m_Offset[0] == b.m_Offset[0] &&
+			a.m_Offset[1] == b.m_Offset[1] &&
+			a.m_Rotation == b.m_Rotation &&
+			a.m_Scale[0] == b.m_Scale[0] &&
 			a.m_Scale[1] == b.m_Scale[1];
 	}
 
@@ -304,7 +308,8 @@ namespace
 	// is; two different images get a packed image appended to ModelAsset::m_Images (filled once the images are decoded:
 	// FillDerivedImages), read through the primary texture's UV set, transform and sampler. `isPrimaryColor` marks the
 	// slot's image sRGB when it holds the primary texture (sRGB leaves alpha alone). `what` names the pair in warnings.
-	PackedSlot ImportPackedSlot(
+	PackedSlot ImportPackedSlot
+	(
 		ImportContext& context,
 		const render::ModelMaterial& material,
 		const cgltf_texture_view& primary,
@@ -744,7 +749,8 @@ namespace
 
 	// cgltf's file reader for external buffers, refusing a path that leaves the model's folder. cgltf hands over the joined
 	// path (base directory + percent-decoded URI), so the URI is the part after the base directory.
-	cgltf_result ReadBufferFileInsideModelFolder(
+	cgltf_result ReadBufferFileInsideModelFolder
+	(
 		const cgltf_memory_options* memoryOptions,
 		const cgltf_file_options* fileOptions,
 		const char* path,
@@ -888,7 +894,8 @@ namespace
 
 	// Decodes the base64 payload of the data URI `uri` with the context's allocator. On success `encoded` points into
 	// `allocated` (the caller frees it); otherwise `refusal` says why not.
-	void ReadDataURIImage(
+	void ReadDataURIImage
+	(
 		const ImportContext& context,
 		const char* uri,
 		void*& allocated,
@@ -938,7 +945,8 @@ namespace
 	}
 
 	// Reads the file `uri` names (relative to the model's folder) into `bytes`; `encoded` then points at them.
-	void ReadFileImage(
+	void ReadFileImage
+	(
 		const ImportContext& context,
 		const char* uri,
 		core::Array<u8>& bytes,
@@ -957,11 +965,11 @@ namespace
 			refusal = " ('" + relative + "') is outside the model's folder and was not read";
 		}
 		else if (platform::TryReadWholeFile
-				 (
-					 (context.m_BaseDirectory + normalized).c_str(),
-					 bytes,
-					 render::MAX_IMAGE_FILE_BYTES
-				 ))
+		(
+			(context.m_BaseDirectory + normalized).c_str(),
+			bytes,
+			render::MAX_IMAGE_FILE_BYTES
+		))
 		{
 			encoded = bytes.m_Items;
 			encodedSize = static_cast<size_t>(bytes.m_Count);
@@ -1099,7 +1107,8 @@ namespace
 
 	// The vertex a corner of a flat face uses: `vertex` itself while it has no normal yet, or it or a copy of it with the same
 	// normal, or else a new copy with the face's normal. The copies of one vertex form a list through `nextCopy`.
-	u32 VertexWithFlatNormal(
+	u32 VertexWithFlatNormal
+	(
 		render::ModelPrimitive& primitive,
 		std::span<u32> nextCopy,
 		u32 vertex,
@@ -1243,7 +1252,7 @@ namespace
 	{
 		return accessor.buffer_view != nullptr
 			? cgltf_buffer_view_data(accessor.buffer_view) != nullptr
-											   : accessor.count <= MAX_ELEMENTS_WITHOUT_BUFFER_VIEW;
+			: accessor.count <= MAX_ELEMENTS_WITHOUT_BUFFER_VIEW;
 	}
 
 	// True when `count` elements of `elementBytes`, `stride` apart from `offset` on, end inside `totalBytes`. Written
@@ -1255,7 +1264,9 @@ namespace
 			return offset <= totalBytes;
 		}
 
-		return stride != 0 && offset <= totalBytes && elementBytes <= totalBytes - offset &&
+		return stride != 0 &&
+			offset <= totalBytes &&
+			elementBytes <= totalBytes - offset &&
 			count - 1 <= (totalBytes - offset - elementBytes) / stride;
 	}
 
@@ -1479,7 +1490,8 @@ namespace
 
 	// Reads the vertex attributes into `primitive`; returns the name of the first attribute that could not be read, or nullptr.
 	// `hasNormals` tells whether the file supplied the normals.
-	const char* ReadVertexAttributes(
+	const char* ReadVertexAttributes
+	(
 		const PrimitiveAttributes& attributes,
 		render::ModelPrimitive& primitive,
 		bool& hasNormals,
@@ -1539,7 +1551,8 @@ namespace
 			}
 		}
 
-		const bool hasTangents = attributes.m_Tangents != nullptr && attributes.m_Tangents->count == vertexCount &&
+		const bool hasTangents = attributes.m_Tangents != nullptr &&
+			attributes.m_Tangents->count == vertexCount &&
 			attributes.m_Tangents->type == cgltf_type_vec4;
 
 		if (hasTangents)
@@ -1602,7 +1615,8 @@ namespace
 	// Converts one primitive. Reads only the (already loaded) glTF data and writes only its two outputs, so any number of calls
 	// run at once; the reason a primitive is skipped goes to `warning`. False when it is not an indexed or plain triangle list,
 	// or an accessor could not be read.
-	bool ImportPrimitive(
+	bool ImportPrimitive
+	(
 		const cgltf_data& gltf,
 		const cgltf_primitive& source,
 		render::ModelPrimitive& primitive,
@@ -1679,8 +1693,8 @@ namespace
 		render::ComputeBoundingSphere(mesh);
 		primitive.m_Material =
 			source.material != nullptr
-			? static_cast<u32>(source.material - gltf.materials)
-			: render::NO_MODEL_INDEX;
+				? static_cast<u32>(source.material - gltf.materials)
+				: render::NO_MODEL_INDEX;
 
 		return true;
 	}
@@ -1717,7 +1731,7 @@ namespace
 		render::LightRecord light;
 		light.m_Type = node.light->type == cgltf_light_type_directional ? render::LightType::DIRECTIONAL
 			: node.light->type == cgltf_light_type_point                ? render::LightType::POINT
-																		: render::LightType::SPOT;
+			: render::LightType::SPOT;
 		light.m_Color[0] = node.light->color[0];
 		light.m_Color[1] = node.light->color[1];
 		light.m_Color[2] = node.light->color[2];
@@ -1767,13 +1781,15 @@ namespace
 
 			// Until the pending primitives are converted, m_Primitive holds the slot (ConvertPendingPrimitives remaps it).
 			const bool isMirrored = core::LinearDeterminant(worldFromLocal) < 0.0f;
-			context.m_Model->m_Instances.push_back(
-			{
-				.m_Primitive = slot,
-				.m_Node = nodeIndex,
-				.m_WorldFromLocal = worldFromLocal,
-				.m_IsMirrored = isMirrored,
-			});
+			context.m_Model->m_Instances.push_back
+			(
+				{
+					.m_Primitive = slot,
+					.m_Node = nodeIndex,
+					.m_WorldFromLocal = worldFromLocal,
+					.m_IsMirrored = isMirrored,
+				}
+			);
 		}
 	}
 
@@ -2057,7 +2073,8 @@ namespace
 
 	// A packed image: the texels of `source`, with `channel` taken from `channelSource`; the larger width and height of both,
 	// the longer side halved until the image has at most MAX_DECODED_IMAGE_PIXELS pixels. True when a side was halved.
-	bool FillPackedImage(
+	bool FillPackedImage
+	(
 		const render::ModelImage& source,
 		const render::ModelImage& channelSource,
 		u32 channel,
@@ -2274,8 +2291,9 @@ namespace
 			isMeshOutside |= data.nodes[i].mesh != nullptr && !isShown;
 		}
 
-		return isMeshOutside ? "the scene the file shows has no triangle mesh; the file has meshes outside it"
-							 : "the file contains no triangle mesh";
+		return isMeshOutside
+			? "the scene the file shows has no triangle mesh; the file has meshes outside it"
+			: "the file contains no triangle mesh";
 	}
 
 	bool IsNamed(std::span<const char* const> names, const char* name)
@@ -2321,7 +2339,8 @@ namespace
 	}
 
 	// Reads the JSON and the binary container; false with the reason in `report`.
-	bool ParseGLTF(
+	bool ParseGLTF
+	(
 		const cgltf_options& options,
 		const void* bytes,
 		size_t size,
@@ -2554,7 +2573,8 @@ namespace
 
 namespace render
 {
-	bool ImportGLTFMemory(
+	bool ImportGLTFMemory
+	(
 		const u8* data,
 		u64 size,
 		const char* baseDirectory,
@@ -2633,8 +2653,8 @@ namespace render
 		{
 			report.m_Error =
 				bufferScope.m_Error.empty()
-				? "a buffer of the glTF file could not be loaded"
-				: bufferScope.m_Error;
+					? "a buffer of the glTF file could not be loaded"
+					: bufferScope.m_Error;
 		}
 		else if (!ValidateParsedGLTF(*parsed))
 		{
@@ -2662,7 +2682,8 @@ namespace render
 		return ok;
 	}
 
-	bool ImportGLTFFile(
+	bool ImportGLTFFile
+	(
 		const char* path,
 		render::ModelAsset& model,
 		render::GLTFReport& report,

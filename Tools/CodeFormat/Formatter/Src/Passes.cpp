@@ -18,7 +18,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+			return tokens.m_Types[i] == TokenType::PUNCTUATION
+				? source.m_Text[tokens.m_Offsets[i]]
 				: '\0';
 		}
 
@@ -192,8 +193,19 @@ namespace codeformat
 		// limit).
 		bool IsOperatorWord(std::string_view w)
 		{
-			return w == "and" || w == "or" || w == "not" || w == "xor" || w == "bitand" || w == "bitor" || w == "compl" ||
-				w == "not_eq" || w == "throw" || w == "co_await" || w == "co_yield" || w == "return" || w == "co_return";
+			return w == "and" ||
+				w == "or" ||
+				w == "not" ||
+				w == "xor" ||
+				w == "bitand" ||
+				w == "bitor" ||
+				w == "compl" ||
+				w == "not_eq" ||
+				w == "throw" ||
+				w == "co_await" ||
+				w == "co_yield" ||
+				w == "return" ||
+				w == "co_return";
 		}
 
 		// Words between a lambda's parameter list (or `[...]`) and its body: `[]() mutable constexpr noexcept {`.
@@ -207,7 +219,8 @@ namespace codeformat
 		{
 			const u32 word = PreviousCode(tokens, brace);
 
-			return word + 1 == brace && tokens.m_Types[word] == TokenType::IDENTIFIER &&
+			return word + 1 == brace &&
+				tokens.m_Types[word] == TokenType::IDENTIFIER &&
 				tokens.m_Offsets[brace] == tokens.m_Offsets[word] + tokens.m_Lengths[word];
 		}
 
@@ -274,7 +287,8 @@ namespace codeformat
 		//   - `mutable`, `constexpr`, `consteval` and `noexcept` mark a lambda body only right after a lambda's `)` or `]`.
 		//   - Example: `[]() mutable noexcept {`.
 		//   - `if consteval {` is a statement in a body.
-		bool IsLambdaBodyBrace(
+		bool IsLambdaBodyBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 prev,
@@ -312,8 +326,10 @@ namespace codeformat
 				(specifierStart == scan.m_LambdaParamsClose ||
 					specifierStart == scan.m_LambdaCaptureClose);
 
-			return scan.m_LambdaDepth > 0 || prev == scan.m_LambdaCaptureClose ||
-				(before == ')' && prev == scan.m_LambdaParamsClose) || afterSpecifiers;
+			return scan.m_LambdaDepth > 0 ||
+				prev == scan.m_LambdaCaptureClose ||
+				(before == ')' && prev == scan.m_LambdaParamsClose) ||
+				afterSpecifiers;
 		}
 
 		// The identifier that starts the `scope::` qualifier ending right before `nameStart`, or `nameStart` itself when there is none.
@@ -326,8 +342,12 @@ namespace codeformat
 			const char colonPunctuation = PunctuationAt(source, tokens, colon);
 			const char firstColonPunctuation = PunctuationAt(source, tokens, firstColon);
 
-			if (colon == nameStart || firstColon == colon || scope == firstColon || colonPunctuation != ':' ||
-				firstColonPunctuation != ':' || tokens.m_Types[scope] != TokenType::IDENTIFIER)
+			if (colon == nameStart ||
+				firstColon == colon ||
+				scope == firstColon ||
+				colonPunctuation != ':' ||
+				firstColonPunctuation != ':' ||
+				tokens.m_Types[scope] != TokenType::IDENTIFIER)
 			{
 				return nameStart;
 			}
@@ -352,7 +372,9 @@ namespace codeformat
 			const char globalColonPunctuation = PunctuationAt(source, tokens, globalColon);
 			const char globalFirstPunctuation = PunctuationAt(source, tokens, globalFirst);
 
-			if (globalColon != nameStart && globalFirst != globalColon && globalColonPunctuation == ':' &&
+			if (globalColon != nameStart &&
+				globalFirst != globalColon &&
+				globalColonPunctuation == ':' &&
 				globalFirstPunctuation == ':')
 			{
 				nameStart = globalFirst;
@@ -375,8 +397,8 @@ namespace codeformat
 
 			const std::string_view word =
 				tokens.m_Types[prev] == TokenType::IDENTIFIER
-				? WordAt(source, tokens, prev)
-				: std::string_view{};
+					? WordAt(source, tokens, prev)
+					: std::string_view{};
 
 			const bool isAdjacentWord = IsAdjacentWordBrace(tokens, brace);
 
@@ -425,7 +447,8 @@ namespace codeformat
 
 		// An inner `{` of the scan: records it and answers true when it is a lambda body or a nested list; a label `x: {`, a macro
 		// statement `FOREACH(x) {`, `else {`, `[[likely]] {` is a body, so false.
-		bool AcceptInnerBrace(
+		bool AcceptInnerBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 brace,
@@ -646,13 +669,19 @@ namespace codeformat
 			const char a = PunctuationAt(source, tokens, after);
 			const std::string_view w =
 				tokens.m_Types[after] == TokenType::IDENTIFIER
-				? WordAt(source, tokens, after)
-				: std::string_view{};
+					? WordAt(source, tokens, after)
+					: std::string_view{};
 
 			// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete`.
 			const bool isAndAssign = a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
-			const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) || a == '-' || w == "noexcept" ||
-				w == "override" || w == "final" || w == "requires";
+			const bool qualifierPart = a == '{' ||
+				a == ';' ||
+				(a == '=' && !isAndAssign) ||
+				a == '-' ||
+				w == "noexcept" ||
+				w == "override" ||
+				w == "final" ||
+				w == "requires";
 
 			if (qualifierPart)
 			{
@@ -720,7 +749,8 @@ namespace codeformat
 
 			if (c == '=' && !isEqualsPair)
 			{
-				return IsBodylessInitializer(source, tokens, next + 1) ? TailKind::BODYLESS
+				return IsBodylessInitializer(source, tokens, next + 1)
+					? TailKind::BODYLESS
 					: TailKind::BODY;
 			}
 
@@ -864,7 +894,7 @@ namespace codeformat
 			return ClassifyScannedTail(source, tokens, next);
 		}
 
-		// Does a body follow the closing ')' (definition)? Never moved by paren-own-line.
+		// Does a body follow the closing ')' (definition)? paren-own-line moves one only in the mode ALL.
 		bool IsDefinitionTail(const SourceText& source, const TokenTable& tokens, u32 close)
 		{
 			return ClassifyTail(source, tokens, close) == TailKind::BODY;
@@ -1004,7 +1034,10 @@ namespace codeformat
 
 			const char c = beforeQualifier > 0 ? PunctuationAt(source, tokens, beforeQualifier - 1) : ';';
 
-			return beforeQualifier == 0 || c == ';' || c == '{' || c == '}' ||
+			return beforeQualifier == 0 ||
+				c == ';' ||
+				c == '{' ||
+				c == '}' ||
 				tokens.m_Types[beforeQualifier - 1] == TokenType::PREPROCESSOR;
 		}
 
@@ -1045,8 +1078,12 @@ namespace codeformat
 
 					break; // `public:` or a label ends the previous statement
 				}
-				else if (kind == TokenType::PREPROCESSOR || kind == TokenType::LINE_COMMENT ||
-						 kind == TokenType::BLOCK_COMMENT || c == ';' || c == '{' || c == '}')
+				else if (kind == TokenType::PREPROCESSOR ||
+					kind == TokenType::LINE_COMMENT ||
+					kind == TokenType::BLOCK_COMMENT ||
+					c == ';' ||
+					c == '{' ||
+					c == '}')
 				{
 					break;
 				}
@@ -1150,7 +1187,8 @@ namespace codeformat
 
 		// How many top-level arguments or parameters the list between `open` and `close` holds: the commas outside every
 		// bracket and outside a template argument list (`Make<int, int>(x)` is one argument), plus one.
-		u32 CountTopLevelItems(
+		u32 CountTopLevelItems
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 open,
@@ -1201,7 +1239,8 @@ namespace codeformat
 	// onto it (and the rest of the `)` line after it, trailing comments left out). Such a list was broken by its author, not by
 	// clang-format, and keeps its layout. A comment inside the list or a token that itself spans lines (a raw string) never
 	// fits.
-	static bool FitsJoined(
+	static bool FitsJoined
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		u32 open,
@@ -1285,7 +1324,8 @@ namespace codeformat
 
 	// paren-own-line: true when the list from `open` to `close` keeps its layout: it is short (under ParenOwnLineMinArguments
 	// items), or the author broke it although it fits the column limit joined. False when the minimum is 0.
-	static bool KeepsListLayout(
+	static bool KeepsListLayout
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		u32 open,
@@ -1308,26 +1348,34 @@ namespace codeformat
 		return FitsJoined(source, tokens, open, close, options);
 	}
 
-	// Is the token before the `(` at `open` a name that can be called (not `if`, `while` ...)
-	// or the `>` of a template argument list?
-	static bool IsAfterCallName(const SourceText& source, const TokenTable& tokens, u32 open)
+	// Is the token before the `(` at `open` a name whose list the mode may move, or the `>` of a template argument list?
+	// `if`, `while` and the other control keywords never count, nor does the `constexpr` of `if constexpr (`.
+	// `static_assert` counts in the mode ALL.
+	static bool IsAfterCallName(const SourceText& source, const TokenTable& tokens, u32 open, ParenOwnLineMode mode)
 	{
-		const char previousPunctuation = PunctuationAt(source, tokens, open - 1);
-		bool isCallName = false;
-
 		if (tokens.m_Types[open - 1] == TokenType::IDENTIFIER)
 		{
-			isCallName = !IsNonCallKeyword(WordAt(source, tokens, open - 1));
+			const std::string_view word = WordAt(source, tokens, open - 1);
+
+			if (word == "static_assert")
+			{
+				return mode == ParenOwnLineMode::ALL;
+			}
+
+			const bool isControlWord = word == "constexpr" || IsNonCallKeyword(word);
+
+			return !isControlWord;
 		}
 
-		return isCallName || previousPunctuation == '>';
+		return PunctuationAt(source, tokens, open - 1) == '>';
 	}
 
 	// paren-own-line, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line.
-	// When the list has at least ParenOwnLineMinArguments arguments, each on one line, no comments, and the call is not a
-	// definition or (in Calls mode) a declaration, it becomes `Name` / `(` / one argument per line one indent in / `)` followed
-	// by what came after the `)`.
-	static void AddAlignedCallEdits(
+	// When the list has at least ParenOwnLineMinArguments arguments, each on one line, no comments, and the mode covers it (a
+	// definition only in the mode ALL, a declaration not in the mode CALLS), it becomes `Name` / `(` / one argument per line one
+	// indent in / `)` followed by what came after the `)`.
+	static void AddAlignedCallEdits
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		u32 open,
@@ -1344,7 +1392,9 @@ namespace codeformat
 			isCallDeclaration = IsDeclaration(source, tokens, open, close);
 		}
 
-		if (isDefinition || isCallDeclaration)
+		const bool isDefinitionKept = isDefinition && options.m_ParenOwnLineMode != ParenOwnLineMode::ALL;
+
+		if (isDefinitionKept || isCallDeclaration)
 		{
 			return;
 		}
@@ -1424,7 +1474,8 @@ namespace codeformat
 		);
 	}
 
-	void ParenOwnLinePass(
+	void ParenOwnLinePass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,
@@ -1451,7 +1502,7 @@ namespace codeformat
 				continue;
 			}
 
-			const bool isAfterName = IsAfterCallName(source, tokens, i);
+			const bool isAfterName = IsAfterCallName(source, tokens, i, options.m_ParenOwnLineMode);
 
 			if (!isAfterName || tokens.m_EndLines[i - 1] != tokens.m_Lines[i])
 			{
@@ -1483,14 +1534,14 @@ namespace codeformat
 				isMetaMacro = WordAt(source, tokens, i - 1).starts_with("META_");
 			}
 
-			bool isDefinitionTail = false;
+			bool isDefinitionKept = false;
 
-			if (!isMetaMacro)
+			if (!isMetaMacro && options.m_ParenOwnLineMode != ParenOwnLineMode::ALL)
 			{
-				isDefinitionTail = IsDefinitionTail(source, tokens, close);
+				isDefinitionKept = IsDefinitionTail(source, tokens, close);
 			}
 
-			if (isDefinitionTail)
+			if (isDefinitionKept)
 			{
 				continue;
 			}
@@ -1523,8 +1574,15 @@ namespace codeformat
 	}
 
 	// Trailing comma after the last element of a braced list or enum body that is written one element per line.
-	void
-	TrailingCommaPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void TrailingCommaPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 

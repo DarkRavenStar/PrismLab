@@ -219,7 +219,7 @@ namespace core
 
 			// Blocks that began at or after the mark are gone with it.
 			while (stack.m_BackBlockCount > 0 &&
-				   stack.m_BackBlocks[stack.m_BackBlockCount - 1].m_PreviousBackSize >= mark.m_Size)
+				stack.m_BackBlocks[stack.m_BackBlockCount - 1].m_PreviousBackSize >= mark.m_Size)
 			{
 				--stack.m_BackBlockCount;
 			}

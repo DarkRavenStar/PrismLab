@@ -29,7 +29,8 @@ namespace
 	// ---------------------------------------------------------------------------------------------------------------------
 	// The add-node search popup
 
-	static void ResolveSearchLink(
+	static void ResolveSearchLink
+	(
 		const editor::Workspace& workspace,
 		const ui::GraphView& view,
 		bool filterByLink,
@@ -56,7 +57,8 @@ namespace
 		}
 	}
 
-	static void CollectSearchHits(
+	static void CollectSearchHits
+	(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		bool filterByLink,
@@ -99,15 +101,19 @@ namespace
 		{
 			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
 			const bool mouseKnown = ImGui::IsMousePosValid(&mouse); // headless runs have no mouse position
-			ImGui::SetNextWindowPos
-			(
-				mouseKnown ? ImVec2(mouse.x + ui::Scaled(SEARCH_MOUSE_OFFSET), mouse.y + ui::Scaled(SEARCH_MOUSE_OFFSET))
-						   : ImVec2
-							 (
-								 mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.42f,
-								 mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.25f
-							 )
-			);
+			ImVec2 position = mainViewport->WorkPos;
+
+			if (mouseKnown)
+			{
+				position = ImVec2(mouse.x + ui::Scaled(SEARCH_MOUSE_OFFSET), mouse.y + ui::Scaled(SEARCH_MOUSE_OFFSET));
+			}
+			else
+			{
+				position.x += mainViewport->WorkSize.x * 0.42f;
+				position.y += mainViewport->WorkSize.y * 0.25f;
+			}
+
+			ImGui::SetNextWindowPos(position);
 		}
 	}
 
@@ -165,7 +171,8 @@ namespace
 		return isSelectionMoved;
 	}
 
-	static void DrawSearchRow(
+	static void DrawSearchRow
+	(
 		editor::Workspace& workspace,
 		const std::vector<editor::NodeType>& nodeTypes,
 		const std::vector<u32>& hits,
@@ -178,12 +185,12 @@ namespace
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 
 		if (ImGui::Selectable
-			(
-				"##hit",
-				static_cast<i32>(row) == workspace.m_SearchIndex,
-				ImGuiSelectableFlags_None,
-				ImVec2(0.0f, ui::Scaled(editor::ROW_HEIGHT - 2.0f))
-			))
+		(
+			"##hit",
+			static_cast<i32>(row) == workspace.m_SearchIndex,
+			ImGuiSelectableFlags_None,
+			ImVec2(0.0f, ui::Scaled(editor::ROW_HEIGHT - 2.0f))
+		))
 		{
 			chosen = static_cast<i32>(row);
 		}
@@ -218,7 +225,8 @@ namespace
 		ImGui::PopID();
 	}
 
-	static void DrawSearchResults(
+	static void DrawSearchResults
+	(
 		editor::Workspace& workspace,
 		const std::vector<editor::NodeType>& nodeTypes,
 		const std::vector<u32>& hits,
@@ -253,7 +261,8 @@ namespace
 		ImGui::EndChild();
 	}
 
-	static void AddSearchedNode(
+	static void AddSearchedNode
+	(
 		editor::Workspace& workspace,
 		const std::vector<editor::NodeType>& nodeTypes,
 		const std::vector<u32>& hits,

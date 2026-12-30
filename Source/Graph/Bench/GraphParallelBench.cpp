@@ -167,7 +167,7 @@ namespace
 				++issues;
 			}
 			else if (g.m_Sockets.m_Direction[from.m_Index] != graph::Direction::OUTPUT ||
-					 g.m_Sockets.m_Direction[to.m_Index] != graph::Direction::INPUT)
+				g.m_Sockets.m_Direction[to.m_Index] != graph::Direction::INPUT)
 			{
 				++issues;
 			}
@@ -264,7 +264,8 @@ namespace
 	{
 		const graph::SocketHandle to = g.m_Links.m_ToSocket[link];
 
-		return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index
+		return core::IsHandleValid(g.m_Sockets.m_Pool, to)
+			? g.m_Sockets.m_Node[to.m_Index].m_Index
 			: graph::INVALID_SLOT_INDEX;
 	}
 
@@ -367,7 +368,8 @@ namespace
 	// atomically, and the thread that brings one to zero pushes it to its chunk's list. A chunk holds at least
 	// `minimumFrontierItemsPerJob` nodes, so a small frontier is not split: a deep narrow graph runs as a serial loop plus one
 	// ParallelFor call per level.
-	void SortKahnByLevels(
+	void SortKahnByLevels
+	(
 		jobs::JobSystem& system,
 		const graph::Graph& g,
 		LevelScratch& scratch,

@@ -158,13 +158,15 @@ namespace
 		ed::DocumentFile file;
 		file.m_Type = GRAPH_CLIPBOARD_TYPE;
 		file.m_Nodes = { NodeOfType("Value"), NodeOfType("Value") };
-		file.m_Links.push_back(
-		{
-			.m_FromNode = 0,
-			.m_FromOutput = 0,
-			.m_ToNode = 1,
-			.m_ToInput = 0,
-		});
+		file.m_Links.push_back
+		(
+			{
+				.m_FromNode = 0,
+				.m_FromOutput = 0,
+				.m_ToNode = 1,
+				.m_ToInput = 0,
+			}
+		);
 
 		return file;
 	}
@@ -203,7 +205,8 @@ namespace
 	}
 
 	// Copies the marked nodes of `source` through the clipboard text into `target`.
-	ed::InsertionResult CopyThroughText(
+	ed::InsertionResult CopyThroughText
+	(
 		const ed::IDocument& source,
 		const ui::SelectionBitset& selection,
 		ed::IDocument& target
@@ -407,12 +410,14 @@ TEST_CASE("APastedTwoComponentVectorKeepsItsCountAndItsDeclaredRest")
 	ed::DocumentFile file;
 	file.m_Type = GRAPH_CLIPBOARD_TYPE;
 	file.m_Nodes = { NodeOfType(nodeType.m_Name) };
-	file.m_Values.push_back(
-	{
-		.m_Node = 0,
-		.m_Input = MAPPING_SCALE_INPUT,
-		.m_Value = { TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
-	});
+	file.m_Values.push_back
+	(
+		{
+			.m_Node = 0,
+			.m_Input = MAPPING_SCALE_INPUT,
+			.m_Value = { TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
+		}
+	);
 
 	std::vector<std::string> skippedTypes;
 	const ed::NodeInsertion insertion = ed::PlanNodeInsertion(file, nodeTypes, true, skippedTypes);
@@ -493,32 +498,39 @@ TEST_CASE("ClipboardTextThatIsNotCopiedNodesIsRefused")
 	CHECK(IsRefused(TextOf(danglingLink)));
 
 	ed::DocumentFile doubleLink = valid;
-	doubleLink.m_Links.push_back(
-	{
-		.m_FromNode = 0,
-		.m_FromOutput = 0,
-		.m_ToNode = 1,
-		.m_ToInput = 0,
-	});
+	doubleLink.m_Links.push_back
+	(
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		}
+	);
 
 	CHECK(IsRefused(TextOf(doubleLink)));
 
 	ed::DocumentFile danglingValue = valid;
-	danglingValue.m_Values.push_back(
-	{
-		.m_Node = 2,
-		.m_Input = 0,
-		.m_Value = { 0.0f, 0.0f, 0.0f, 0.0f },
-	});
+	danglingValue.m_Values.push_back
+	(
+		{
+			.m_Node = 2,
+			.m_Input = 0,
+			.m_Value = { 0.0f, 0.0f, 0.0f, 0.0f },
+		}
+	);
 
 	CHECK(IsRefused(TextOf(danglingValue)));
 
 	ed::DocumentFile brokenValue = valid;
-	brokenValue.m_Values.push_back({
-		.m_Node = 0,
-		.m_Input = 0,
-		.m_Value = { std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
-	});
+	brokenValue.m_Values.push_back
+	(
+		{
+			.m_Node = 0,
+			.m_Input = 0,
+			.m_Value = { std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
+		}
+	);
 
 	CHECK(IsRefused(TextOf(brokenValue)));
 
@@ -584,13 +596,15 @@ TEST_CASE("InsertedNodesAreOneUndoStep")
 		std::vector<std::string> skippedTypes;
 		ed::NodeInsertion insertion = ed::PlanNodeInsertion(TwoLinkedValues(), ed::MockNodeTypes(), true, skippedTypes);
 
-		insertion.m_Links.push_back(
-		{
-			.m_FromNode = 1,
-			.m_FromOutput = 5,
-			.m_ToNode = 0,
-			.m_ToInput = 0,
-		}); // a "Value" node has no sixth output
+		insertion.m_Links.push_back
+		(
+			{
+				.m_FromNode = 1,
+				.m_FromOutput = 5,
+				.m_ToNode = 0,
+				.m_ToInput = 0,
+			}
+		); // a "Value" node has no sixth output
 
 		const ed::InsertionResult result = document->InsertNodes(insertion, ed::PASTE_STEP_LABEL);
 

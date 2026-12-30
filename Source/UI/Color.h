@@ -53,10 +53,12 @@ namespace ui
 		constexpr f32 INVERSE_CHANNEL_MAX = 1.0f / static_cast<f32>(COLOR_CHANNEL_MAX);
 
 		return
-		{ static_cast<f32>(packed & 0xffu) * INVERSE_CHANNEL_MAX,
-				 static_cast<f32>((packed >> 8) & 0xffu) * INVERSE_CHANNEL_MAX,
-				 static_cast<f32>((packed >> 16) & 0xffu) * INVERSE_CHANNEL_MAX,
-				 static_cast<f32>((packed >> 24) & 0xffu) * INVERSE_CHANNEL_MAX };
+		{
+			static_cast<f32>(packed & 0xffu) * INVERSE_CHANNEL_MAX,
+			static_cast<f32>((packed >> 8) & 0xffu) * INVERSE_CHANNEL_MAX,
+			static_cast<f32>((packed >> 16) & 0xffu) * INVERSE_CHANNEL_MAX,
+			static_cast<f32>((packed >> 24) & 0xffu) * INVERSE_CHANNEL_MAX,
+		};
 	}
 
 	// Whether a colour widget needs Dear ImGui's HDR flag: without it a drag cuts an emission colour to 1. The flag also takes

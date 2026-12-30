@@ -234,7 +234,8 @@ namespace
 	// Lists every struct and enum reachable from `type` once; a type reached again (recursive vectors) stops the walk. OK when
 	// the list is complete, OUT_OF_MEMORY when it could not grow, UNRESOLVED_TYPE when a stored field has no element type yet
 	// (the registry was not finalized): nothing reads or writes such a field.
-	[[nodiscard]] reflect::BinaryStatus CollectTypes(
+	[[nodiscard]] reflect::BinaryStatus CollectTypes
+	(
 		core::Array<const reflect::TypeInfo*>& types,
 		core::Array<const reflect::TypeInfo*>& packedStructs,
 		const reflect::TypeInfo& type
@@ -350,7 +351,8 @@ namespace
 		return reflect::BinaryStatus::OK;
 	}
 
-	void AppendTypeAndTypeIndex(
+	void AppendTypeAndTypeIndex
+	(
 		WriteState& writer,
 		const core::Array<const reflect::TypeInfo*>& types,
 		const reflect::TypeInfo& type
@@ -378,7 +380,8 @@ namespace
 		}
 	}
 
-	void AppendStructSchema(
+	void AppendStructSchema
+	(
 		WriteState& writer,
 		const core::Array<const reflect::TypeInfo*>& types,
 		const reflect::TypeInfo& type
@@ -1035,8 +1038,9 @@ namespace
 			}
 
 			const bool isParsed =
-				type.m_Type == reflect::TypeCode::ENUM ? ParseEnumType(reader, type)
-				: ParseStructType(reader, type);
+				type.m_Type == reflect::TypeCode::ENUM
+					? ParseEnumType(reader, type)
+					: ParseStructType(reader, type);
 
 			if (!isParsed)
 			{
@@ -1120,9 +1124,12 @@ namespace
 	bool IsCopyableField(ReadState& reader, const WireField& wire, const reflect::FieldInfo& local, u32 expectedOffset)
 	{
 		const reflect::TypeInfo& element = *local.m_Type;
-		const bool isSameShape = wire.m_Type == element.m_Type && wire.m_Container == local.m_Container &&
-			wire.m_Container != reflect::ContainerType::VECTOR && wire.m_Count == local.m_Count &&
-			local.m_Offset == expectedOffset && local.m_ElementSize == element.m_Size;
+		const bool isSameShape = wire.m_Type == element.m_Type &&
+			wire.m_Container == local.m_Container &&
+			wire.m_Container != reflect::ContainerType::VECTOR &&
+			wire.m_Count == local.m_Count &&
+			local.m_Offset == expectedOffset &&
+			local.m_ElementSize == element.m_Size;
 
 		if (!isSameShape)
 		{
@@ -1298,7 +1305,8 @@ namespace
 		if (number.m_IsSigned)
 		{
 			isNegative = number.m_Signed < 0;
-			magnitude = isNegative ? 0ull - static_cast<u64>(number.m_Signed)
+			magnitude = isNegative
+				? 0ull - static_cast<u64>(number.m_Signed)
 				: static_cast<u64>(number.m_Signed);
 
 			return true;
@@ -1318,7 +1326,8 @@ namespace
 
 			if (!number.m_IsFloat)
 			{
-				value = number.m_IsSigned ? static_cast<f64>(number.m_Signed)
+				value = number.m_IsSigned
+					? static_cast<f64>(number.m_Signed)
 					: static_cast<f64>(number.m_Unsigned);
 			}
 
@@ -1528,7 +1537,8 @@ namespace
 		return true;
 	}
 
-	bool ReadEnumValue(
+	bool ReadEnumValue
+	(
 		ReadState& reader,
 		reflect::TypeCode wireType,
 		u32 wireTypeIndex,
@@ -1627,7 +1637,8 @@ namespace
 		return true;
 	}
 
-	bool ReadValue(
+	bool ReadValue
+	(
 		ReadState& reader,
 		reflect::TypeCode wireType,
 		u32 wireTypeIndex,
@@ -1747,7 +1758,8 @@ namespace
 
 	// Reads `readCount` stored elements (each at least `elementBytes` on the wire) into `elements`: one memcpy when the
 	// wire layout equals the local one, otherwise element by element through ReadValue.
-	bool ReadElements(
+	bool ReadElements
+	(
 		ReadState& reader,
 		const WireField& wire,
 		const reflect::FieldInfo& local,
@@ -1917,7 +1929,8 @@ namespace reflect
 		return "UNKNOWN";
 	}
 
-	reflect::BinaryStatus WriteBinary(
+	reflect::BinaryStatus WriteBinary
+	(
 		core::Array<u8>& output,
 		const void* object,
 		const reflect::TypeInfo& type,
@@ -1998,7 +2011,7 @@ namespace reflect
 
 		return header.m_FormatVersion > BINARY_FORMAT_VERSION
 			? reflect::BinaryStatus::UNSUPPORTED_FORMAT_VERSION
-															  : reflect::BinaryStatus::OK;
+			: reflect::BinaryStatus::OK;
 	}
 
 	BinaryReadResult ReadBinary(std::span<const u8> bytes, void* object, const reflect::TypeInfo& type, core::Allocator scratch)

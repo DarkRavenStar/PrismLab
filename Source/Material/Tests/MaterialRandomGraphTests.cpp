@@ -125,7 +125,8 @@ namespace
 		return material::test::NumbersOf(surface);
 	}
 
-	void CheckSameSurface(
+	void CheckSameSurface
+	(
 		const material::IR& first,
 		const material::IR& second,
 		const std::vector<material::MaterialInputs>& pixels,
@@ -234,7 +235,8 @@ namespace
 	}
 
 	// True when the file held the whole graph, so the comparison was made.
-	bool CheckMaterialXRoundTrip(
+	bool CheckMaterialXRoundTrip
+	(
 		const material::MaterialDescription& description,
 		const material::IR& ir,
 		const std::vector<material::MaterialInputs>& pixels

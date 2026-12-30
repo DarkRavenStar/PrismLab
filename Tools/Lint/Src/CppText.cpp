@@ -40,8 +40,8 @@ namespace prismlint
 				const void* const newline = std::memchr(data + start, '\n', stop - start);
 				const std::size_t lineEnd =
 					newline == nullptr
-					? stop
-					: static_cast<std::size_t>(static_cast<const char*>(newline) - data);
+						? stop
+						: static_cast<std::size_t>(static_cast<const char*>(newline) - data);
 
 				std::memset(data + start, ' ', lineEnd - start);
 				start = lineEnd + 1;

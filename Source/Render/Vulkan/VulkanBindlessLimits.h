@@ -34,7 +34,8 @@ namespace render::vulkan
 		// and storage images, uniform and storage buffers, input attachments), so the total is the images and the buffers.
 		const u64 stageTotal = u64{ BINDLESS_TEXTURE_CAPACITY } + BINDLESS_BUFFER_CAPACITY;
 
-		return limits.m_SetSampledImages >= BINDLESS_TEXTURE_CAPACITY && limits.m_SetSamplers >= BINDLESS_TEXTURE_CAPACITY &&
+		return limits.m_SetSampledImages >= BINDLESS_TEXTURE_CAPACITY &&
+			limits.m_SetSamplers >= BINDLESS_TEXTURE_CAPACITY &&
 			limits.m_SetStorageBuffers >= BINDLESS_BUFFER_CAPACITY &&
 			limits.m_StageSampledImages >= BINDLESS_TEXTURE_CAPACITY &&
 			limits.m_StageSamplers >= BINDLESS_TEXTURE_CAPACITY &&

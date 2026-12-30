@@ -76,7 +76,8 @@ namespace
 
 		for (u32 copy = 0; isOk && copy < slot.m_CopyCount; ++copy)
 		{
-			isOk = bytes != nullptr && size > 0 &&
+			isOk = bytes != nullptr &&
+				size > 0 &&
 				WriteFileBytes(SequenceFilePath(slot.m_Prefix, slot.m_FirstNumber + copy), bytes, static_cast<size_t>(size));
 		}
 
@@ -120,7 +121,8 @@ namespace editor
 		writer.m_Slots = std::make_unique<FrameSequenceSlot[]>(writer.m_SlotCount);
 	}
 
-	bool QueueSequenceSurface(
+	bool QueueSequenceSurface
+	(
 		FrameSequenceWriter& writer,
 		SDL_Surface* pixels,
 		const std::string& prefix,
@@ -177,7 +179,8 @@ namespace editor
 		return true;
 	}
 
-	bool QueueSequenceFrame(
+	bool QueueSequenceFrame
+	(
 		FrameSequenceWriter& writer,
 		SDL_Renderer* renderer,
 		const std::string& prefix,

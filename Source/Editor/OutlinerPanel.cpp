@@ -107,13 +107,15 @@ namespace
 			}
 
 			const bool isOpen = hasChildren && isOpenStateSet;
-			tree.m_Lines.push_back(
-			{
-				.m_Row = row,
-				.m_Depth = depth,
-				.m_OpenStateId = openStateId,
-				.m_IsOpen = isOpen,
-			});
+			tree.m_Lines.push_back
+			(
+				{
+					.m_Row = row,
+					.m_Depth = depth,
+					.m_OpenStateId = openStateId,
+					.m_IsOpen = isOpen,
+				}
+			);
 
 			if (isOpen)
 			{
@@ -219,11 +221,13 @@ namespace
 			[&path](const editor::OwnSceneFile& file) { return file.m_Path == path; }
 		);
 
-		panel.m_OwnSceneFiles.push_back(
-		{
-			.m_Path = path,
-			.m_Stamp = stamp,
-		});
+		panel.m_OwnSceneFiles.push_back
+		(
+			{
+				.m_Path = path,
+				.m_Stamp = stamp,
+			}
+		);
 	}
 
 	// m_HasUnsavedEdits after an edit, an undo or a redo.
@@ -381,7 +385,8 @@ namespace
 		return true;
 	}
 
-	bool DrawNamedRow(
+	bool DrawNamedRow
+	(
 		editor::OutlinerPanel& panel,
 		const editor::OutlinerTreeLine& line,
 		scene::NodeHandle node,
@@ -623,7 +628,8 @@ namespace
 		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
 		ImGui::SetNextItemAllowOverlap();
 
-		const bool isOpen = isRenaming ? DrawRenamingRow(panel, line, flags)
+		const bool isOpen = isRenaming
+			? DrawRenamingRow(panel, line, flags)
 			: DrawNamedRow(panel, line, node, flags);
 
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/TreeNodeEx/(dynamic)");
@@ -635,14 +641,16 @@ namespace
 		}
 
 		// Where the row is on screen: the cursor before the row and the width of the window's content area.
-		panel.m_RowRects.push_back(
-		{
-			.m_Node = node,
-			.m_MinX = rowCursor.x,
-			.m_MinY = rowCursor.y,
-			.m_MaxX = ImGui::GetItemRectMax().x,
-			.m_MaxY = rowCursor.y + ImGui::GetFrameHeight(),
-		});
+		panel.m_RowRects.push_back
+		(
+			{
+				.m_Node = node,
+				.m_MinX = rowCursor.x,
+				.m_MinY = rowCursor.y,
+				.m_MaxX = ImGui::GetItemRectMax().x,
+				.m_MaxY = rowCursor.y + ImGui::GetFrameHeight(),
+			}
+		);
 
 		DrawRowContextMenu(panel, line, node);
 		DrawRowDragDrop(panel, line, node);
@@ -1156,7 +1164,7 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = isImportComplete
 			? "scene from " + (key.empty() ? std::string("the built-in model") : key)
-										  : "model hierarchy exceeds the scene depth limit";
+			: "model hierarchy exceeds the scene depth limit";
 
 		return true;
 	}

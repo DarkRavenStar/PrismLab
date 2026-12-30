@@ -80,7 +80,8 @@ namespace
 		u32 m_WriteCount = 0;
 	};
 
-	platform::PlatformStatus ReadTruncatingTarget(
+	platform::PlatformStatus ReadTruncatingTarget
+	(
 		const char* uri,
 		void* userData,
 		platform::ContentURIAppendFn append,
@@ -687,11 +688,13 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 {
 	const WriteHandlerRestore restore;
 	MockTarget mock;
-	platform::SetContentURIHandler(
-	{
-		.m_Write = WriteMockTarget,
-		.m_UserData = &mock,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Write = WriteMockTarget,
+			.m_UserData = &mock,
+		}
+	);
 
 	const std::vector<u8> bytes = { 'a', 0, 'b' };
 	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
@@ -718,12 +721,14 @@ TEST_CASE("AFailedWriteToAContentURIKeepsThePreviousContent")
 	const WriteHandlerRestore restore;
 	TruncatingTarget target;
 	target.m_Content = "the saved document";
-	platform::SetContentURIHandler(
-	{
-		.m_Read = ReadTruncatingTarget,
-		.m_Write = WriteTruncatingTarget,
-		.m_UserData = &target,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Read = ReadTruncatingTarget,
+			.m_Write = WriteTruncatingTarget,
+			.m_UserData = &target,
+		}
+	);
 
 	target.m_IsNextWriteFailing = true;
 	CHECK
@@ -743,12 +748,14 @@ TEST_CASE("AFailureThatLeftAWholeDocumentWritesNothingMore")
 	const WriteHandlerRestore restore;
 	TruncatingTarget target;
 	target.m_Content = "the saved document";
-	platform::SetContentURIHandler(
-	{
-		.m_Read = ReadTruncatingTarget,
-		.m_Write = WriteTruncatingTarget,
-		.m_UserData = &target,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Read = ReadTruncatingTarget,
+			.m_Write = WriteTruncatingTarget,
+			.m_UserData = &target,
+		}
+	);
 
 	target.m_IsNextFlushFailing = true;
 	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("newer")) == platform::PlatformStatus::IO_ERROR);

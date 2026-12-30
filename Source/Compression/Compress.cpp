@@ -173,7 +173,8 @@ namespace
 	}
 
 	// Decodes every block of a checked frame into `destination`, which holds layout.m_Size bytes.
-	compress::Status DecodeBlocks(
+	compress::Status DecodeBlocks
+	(
 		const u8* bytes,
 		const FrameLayout& layout,
 		const compress::CompressOptions& options,
@@ -326,7 +327,8 @@ namespace
 	}
 
 	// Writes the header, the size table and the compressed blocks of a finished compress into `out`.
-	static compress::Status AssembleFrame(
+	static compress::Status AssembleFrame
+	(
 		u64 size,
 		u32 blockSize,
 		u32 blockCount,
@@ -427,7 +429,7 @@ namespace compress
 		const u64 lastLength = blockCount > 0 ? size - static_cast<u64>(blockCount - 1) * blockSize : 0;
 		const u64 scratchBytes = blockCount > 0
 			? static_cast<u64>(blockCount - 1) * slotBytes +
-			ZSTD_compressBound(static_cast<size_t>(lastLength))
+				ZSTD_compressBound(static_cast<size_t>(lastLength))
 			: 0;
 		core::Array<u8> scratch(options.m_Allocator);
 		core::Array<u32> compressedSizes(options.m_Allocator);
@@ -448,7 +450,8 @@ namespace compress
 
 		std::atomic<bool> hasFailed{ false };
 		core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
-		const CompressChunkInputs chunkInputs{
+		const CompressChunkInputs chunkInputs
+		{
 			.m_Input = static_cast<const u8*>(data),
 			.m_Size = size,
 			.m_BlockSize = blockSize,
@@ -518,7 +521,8 @@ namespace compress
 	}
 
 	// Keeps a private copy of `frame` through `options.m_Allocator` when `frame` aliases `out`'s storage.
-	static bool CopyFrameIfInside(
+	static bool CopyFrameIfInside
+	(
 		const void*& frame,
 		u64 frameSize,
 		const u8* storage,
@@ -550,7 +554,8 @@ namespace compress
 		return true;
 	}
 
-	compress::Status Decompress(
+	compress::Status Decompress
+	(
 		const void* frame,
 		u64 frameSize,
 		const compress::CompressOptions& options,
@@ -596,7 +601,8 @@ namespace compress
 		return status;
 	}
 
-	compress::Status Decompress(
+	compress::Status Decompress
+	(
 		const void* frame,
 		u64 frameSize,
 		const compress::CompressOptions& options,

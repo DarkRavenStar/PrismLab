@@ -23,8 +23,11 @@ namespace
 	{
 		const u32 slot = core::AllocateSlot(table);
 
-		return { .m_Slot = slot,
-			.m_Generation = slot == core::SLOT_INDEX_NONE ? 0 : core::GetSlotGeneration(table, slot) };
+		return
+		{
+			.m_Slot = slot,
+			.m_Generation = slot == core::SLOT_INDEX_NONE ? 0 : core::GetSlotGeneration(table, slot),
+		};
 	}
 
 	std::vector<u32> LiveByForEach(const core::SlotTable& table)

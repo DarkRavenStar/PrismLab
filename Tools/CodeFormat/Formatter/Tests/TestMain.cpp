@@ -67,8 +67,13 @@ namespace
 			else if (key == "lines")
 			{
 				const std::size_t colon = value.find(':');
-				options.ranges.push_back({ static_cast<codeformat::u32>(std::atoi(value.c_str())),
-										   static_cast<codeformat::u32>(std::atoi(value.c_str() + colon + 1)) });
+				options.ranges.push_back
+				(
+					{
+						static_cast<codeformat::u32>(std::atoi(value.c_str())),
+						static_cast<codeformat::u32>(std::atoi(value.c_str() + colon + 1)),
+					}
+				);
 			}
 			else if (key == "nested_lists")
 			{
@@ -77,6 +82,10 @@ namespace
 			else if (key == "column_limit")
 			{
 				options.m_ColumnLimit = static_cast<codeformat::u32>(std::atoi(value.c_str()));
+			}
+			else if (key == "final_layout")
+			{
+				options.m_FinalLayout = value == "true";
 			}
 			else if (key == "header")
 			{
@@ -88,9 +97,9 @@ namespace
 			}
 			else if (key == "paren_mode")
 			{
-				options.m_ParenOwnLineMode = value == "Calls"
-					? codeformat::ParenOwnLineMode::CALLS
-															  : codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
+				REQUIRE((value == "Calls" || value == "All"));
+				options.m_ParenOwnLineMode =
+					value == "Calls" ? codeformat::ParenOwnLineMode::CALLS : codeformat::ParenOwnLineMode::ALL;
 			}
 		}
 
@@ -100,8 +109,14 @@ namespace
 	std::string FormatText(const std::string& text, const codeformat::FormatOptions& options, codeformat::Workspace& work)
 	{
 		std::string out;
+		std::string formatted = codeformat::Format(text, options, work, out) ? out : text;
 
-		return codeformat::Format(text, options, work, out) ? out : text;
+		if (options.m_FinalLayout && codeformat::ApplyFinalLayout(formatted, options, out))
+		{
+			formatted = out;
+		}
+
+		return formatted;
 	}
 
 	void ShowDiff(const std::string& want, const std::string& got)
@@ -243,8 +258,11 @@ namespace
 
 		for (codeformat::u32 i = 0; i < a.Count(); ++i)
 		{
-			if (a.m_Types[i] != b.m_Types[i] || a.m_Offsets[i] != b.m_Offsets[i] || a.m_Lengths[i] != b.m_Lengths[i] ||
-				a.m_Lines[i] != b.m_Lines[i] || a.m_EndLines[i] != b.m_EndLines[i])
+			if (a.m_Types[i] != b.m_Types[i] ||
+				a.m_Offsets[i] != b.m_Offsets[i] ||
+				a.m_Lengths[i] != b.m_Lengths[i] ||
+				a.m_Lines[i] != b.m_Lines[i] ||
+				a.m_EndLines[i] != b.m_EndLines[i])
 			{
 				return false;
 			}
@@ -307,8 +325,9 @@ namespace
 
 			for (codeformat::u32 n = next() % 4; n > 0; --n)
 			{
-				insert += round % 2 == 0 ? ALPHABET[next() % (sizeof(ALPHABET) - 1)]
-										 : SPLICE_ALPHABET[next() % (sizeof(SPLICE_ALPHABET) - 1)];
+				insert += round % 2 == 0
+					? ALPHABET[next() % (sizeof(ALPHABET) - 1)]
+					: SPLICE_ALPHABET[next() % (sizeof(SPLICE_ALPHABET) - 1)];
 			}
 
 			doc.ApplyEdit(offset, remove, insert);
@@ -343,7 +362,8 @@ namespace
 					harmless += BENIGN[next() % (sizeof(BENIGN) - 1)];
 				}
 
-				quiet.ApplyEdit(quiet.text.empty() ? 0
+				quiet.ApplyEdit(quiet.text.empty()
+					? 0
 					: next() % static_cast<codeformat::u32>(quiet.text.size()), 0, harmless);
 
 				const codeformat::u32 lines = quiet.tokens.Count() > 0
@@ -517,7 +537,8 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 			{
 				const std::string ext = entry.path().extension().string();
 
-				if (entry.is_regular_file() && (ext == ".cpp" || ext == ".h" || ext == ".hpp") &&
+				if (entry.is_regular_file() &&
+					(ext == ".cpp" || ext == ".h" || ext == ".hpp") &&
 					entry.path().string().find("build") == std::string::npos &&
 					entry.path().string().find("Build") == std::string::npos)
 				{

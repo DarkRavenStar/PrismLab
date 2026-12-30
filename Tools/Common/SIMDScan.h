@@ -95,7 +95,8 @@ namespace simdscan
 		}
 
 		// Appends to `out` the offset (plus `base`) of every byte of [data, data + size) that is in `set`, in order.
-		inline void CollectPositions(
+		inline void CollectPositions
+		(
 			const char* data,
 			std::size_t size,
 			const ByteSet& set,
@@ -318,7 +319,8 @@ namespace simdscan
 			return scalar::FindFirstOf(data, size, i, set);
 		}
 
-		inline void CollectPositions(
+		inline void CollectPositions
+		(
 			const char* data,
 			std::size_t size,
 			const ByteSet& set,

@@ -110,7 +110,8 @@ namespace
 	}
 
 	// The reflected struct that owns `field`, and the field's index in it (false when the registry does not hold it).
-	bool FindFieldOwner(
+	bool FindFieldOwner
+	(
 		const reflect::Registry& registry,
 		const reflect::FieldInfo& field,
 		const reflect::TypeInfo*& owner,
@@ -163,7 +164,8 @@ namespace
 
 	// Walks the child chain of `parent`, marking each child in `visited` and counting it; false when a child was already
 	// marked. `foundRedo` becomes true when the redo child of `parent` is on the chain.
-	bool VisitChildren(
+	bool VisitChildren
+	(
 		const std::vector<undo::UndoStep>& steps,
 		u32 parent,
 		std::vector<u8>& visited,
@@ -219,7 +221,8 @@ namespace
 	// A vector payload holds whole elements; another size would be written past the end of the resized vector.
 	bool IsVectorPayloadValid(const undo::UndoChange& change)
 	{
-		if (change.m_Encoding != undo::PayloadEncoding::VECTOR || change.m_Field == nullptr ||
+		if (change.m_Encoding != undo::PayloadEncoding::VECTOR ||
+			change.m_Field == nullptr ||
 			change.m_Field->m_VectorOperations == nullptr)
 		{
 			return true;
@@ -311,7 +314,8 @@ namespace
 		const u64 changeCount = history.m_Changes.size();
 		const u64 byteCount = history.m_Bytes.size();
 
-		if (stepCount == 0 || history.m_Current >= stepCount ||
+		if (stepCount == 0 ||
+			history.m_Current >= stepCount ||
 			(history.m_Saved != undo::NO_STEP && history.m_Saved >= stepCount))
 		{
 			return false;
@@ -502,7 +506,8 @@ namespace
 	{
 		if (reader.Get<u32>() != undo::UNDO_FILE_MAGIC)
 		{
-			return reader.m_IsFailed ? undo::UndoFileStatus::TRUNCATED
+			return reader.m_IsFailed
+				? undo::UndoFileStatus::TRUNCATED
 				: undo::UndoFileStatus::BAD_MAGIC;
 		}
 
@@ -537,7 +542,8 @@ namespace
 	}
 
 	// The rest of the header after the version; also checks it is for this document and its counts are plausible.
-	undo::UndoFileStatus ReadFileHeader(
+	undo::UndoFileStatus ReadFileHeader
+	(
 		Reader& reader,
 		const undo::UndoFileContext& context,
 		std::size_t fileSize,
@@ -571,8 +577,10 @@ namespace
 		constexpr std::size_t MIN_CHANGE_BYTES =
 			undo::PATH_CAPACITY + 9 * sizeof(u32) + 3 * sizeof(u64) + sizeof(u16) + sizeof(u8);
 
-		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES || counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES ||
-			counts.m_ByteCount > fileSize || counts.m_DomainCount > fileSize)
+		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES ||
+			counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES ||
+			counts.m_ByteCount > fileSize ||
+			counts.m_DomainCount > fileSize)
 		{
 			return undo::UndoFileStatus::MALFORMED;
 		}
@@ -604,7 +612,8 @@ namespace
 	}
 
 	// The file's domain table, resolved against this build's list by name.
-	undo::UndoFileStatus ReadFileDomains(
+	undo::UndoFileStatus ReadFileDomains
+	(
 		Reader& reader,
 		const undo::UndoFileContext& context,
 		std::vector<const undo::ChangeDomain*>& fileDomains
@@ -701,7 +710,8 @@ namespace
 	}
 
 	// Resolves the field of a loaded change from the registry.
-	undo::UndoFileStatus ResolveLoadedField(
+	undo::UndoFileStatus ResolveLoadedField
+	(
 		undo::UndoChange& change,
 		const RawChangeIDs& raw,
 		const undo::UndoFileContext& context
@@ -709,8 +719,8 @@ namespace
 	{
 		const reflect::TypeInfo* owner =
 			context.m_Registry != nullptr
-			? reflect::FindTypeByID(*context.m_Registry, raw.m_FieldOwnerID)
-			: nullptr;
+				? reflect::FindTypeByID(*context.m_Registry, raw.m_FieldOwnerID)
+				: nullptr;
 
 		if (owner == nullptr)
 		{
@@ -734,7 +744,8 @@ namespace
 	}
 
 	// Resolves the domain, value type and field of a loaded change.
-	undo::UndoFileStatus ResolveLoadedChange(
+	undo::UndoFileStatus ResolveLoadedChange
+	(
 		undo::UndoChange& change,
 		const RawChangeIDs& raw,
 		const std::vector<const undo::ChangeDomain*>& fileDomains,
@@ -757,8 +768,8 @@ namespace
 		{
 			change.m_ValueType =
 				context.m_Registry != nullptr
-				? reflect::FindTypeByID(*context.m_Registry, raw.m_ValueTypeID)
-				: nullptr;
+					? reflect::FindTypeByID(*context.m_Registry, raw.m_ValueTypeID)
+					: nullptr;
 
 			if (change.m_ValueType == nullptr)
 			{
@@ -774,7 +785,8 @@ namespace
 		return undo::UndoFileStatus::OK;
 	}
 
-	undo::UndoFileStatus ReadFileChanges(
+	undo::UndoFileStatus ReadFileChanges
+	(
 		Reader& reader,
 		const std::vector<const undo::ChangeDomain*>& fileDomains,
 		const undo::UndoFileContext& context,

@@ -89,23 +89,23 @@ The rows are easy to read in a debugger: labels and paths are character arrays, 
 
 ### Recording and moving
 
-- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1408) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1453) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1441) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1486) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1623) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1712) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1769) is the tree part:
-  find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1950), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L2044) is the generic patch:
+- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1656) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1746) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1803) is the tree part:
+  find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1984), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L2079) is the generic patch:
   it writes only what fits the target object and its reflected type.
-- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L1031)).
+- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L1045)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L132) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1680).
+[`graph::Graph`](../../Source/Graph/Graph.h#L132) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1695).
 Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L115): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L758) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L493), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L769) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L500), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 Cancelling can be refused, for example when the group also holds changes of a domain that is not bound there: the group is then closed with its changes kept as a normal step, and the call returns an error.
@@ -113,12 +113,12 @@ Cancelling can be refused, for example when the group also holds changes of a do
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L806) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L808) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it
 
-- Read [UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L286): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
+- Read [UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L300): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
 - Open a `UndoHistory` in the debugger with the natvis; click through `m_Steps` and `m_Changes`.
 - Delete a node in a test graph, undo, and compare the handle before and after: they are equal.
 

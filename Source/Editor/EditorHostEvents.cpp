@@ -48,10 +48,9 @@ namespace
 	{
 		const f32 expectedDelta = static_cast<f32>(loop.m_NextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
 
-		const bool matchesMarker = loop.m_IsNextWheelHorizontal ?
-			(event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
-																:
-			(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
+		const bool matchesMarker = loop.m_IsNextWheelHorizontal
+			? (event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
+			: (event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
 
 		if (loop.m_IsNextWheelPan && matchesMarker)
 		{
@@ -311,7 +310,8 @@ namespace editor_host
 #ifdef __ANDROID__
 	// content:// I/O for engine::platform (Platform/ContentURI.h): SDL_IOFromFile opens such a URI through the
 	// activity's ContentResolver.
-	platform::PlatformStatus ReadContentURI(
+	platform::PlatformStatus ReadContentURI
+	(
 		const char* uri,
 		void* userData,
 		platform::ContentURIAppendFn append,

@@ -49,7 +49,8 @@ namespace undo
 	//   - The changed range always runs from the first to the last differing byte, so a real change is never hidden.
 	//   - std::has_unique_object_representations is no option: it is false for every row with a float member.
 	template <typename T>
-	bool RecordRowDiff(
+	bool RecordRowDiff
+	(
 		UndoHistory& history,
 		const ChangeDomain* domain,
 		u16 op,
@@ -113,7 +114,8 @@ namespace undo
 	// Same row count: one change per changed row, holding only its changed byte range. Another count: one change with the
 	// whole table on both sides. `op` names the table for the domain; `tableName` goes into m_Path. Returns the change count.
 	template <typename T>
-	u32 RecordRowsDiff(
+	u32 RecordRowsDiff
+	(
 		UndoHistory& history,
 		const ChangeDomain* domain,
 		u16 op,
@@ -159,7 +161,8 @@ namespace undo
 
 	// Writes one side of a change recorded by RecordRowsDiff into `rows`.
 	template <typename T>
-	UndoError ApplyRowsChange(
+	UndoError ApplyRowsChange
+	(
 		std::vector<T>& rows,
 		const UndoHistory& history,
 		const UndoChange& change,

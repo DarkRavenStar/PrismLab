@@ -456,14 +456,19 @@ namespace layout
 
     // [flow.condition] A long condition breaks AFTER the logical operator: the operator ends the line.
     // The continuation is indented one level.
-    // Lines are filled up to 128 columns.
-    // One operand per line is kept when the author wrote it so (OneOperandPerLine with KeepAuthorBreaks).
-    // clang-format alone fills the lines.
-    // Checked by: clang-format (BreakBeforeBinaryOperators: None), codeformat (OneOperandPerLine, KeepAuthorBreaks).
+    // One operand per line, also inside brackets that span lines; a condition that fits stays on one line.
+    // Checked by: clang-format (BreakBeforeBinaryOperators: None), codeformat (FinalLayout).
     bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
     {
-        if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0 &&
-            other != id && CanMerge(other, id) && HasChildren(other) && IsVisible(other) && IsReady(device, 0))
+        if (IsReady(device, flags) &&
+            IsVisible(id) &&
+            (HasChildren(id) || CanMerge(id, other)) &&
+            flags != 0 &&
+            other != id &&
+            CanMerge(other, id) &&
+            HasChildren(other) &&
+            IsVisible(other) &&
+            IsReady(device, 0))
         {
             return true;
         }
@@ -493,8 +498,9 @@ namespace layout
     }
 
     // [flow.ternary] A ternary on one line when short.
-    // Otherwise ? and : lead their lines.
-    // Checked by: clang-format.
+    // Otherwise ? and : lead their lines, in the same column.
+    // A ternary whose branch is a call that spans lines is an if that assigns the result to a variable.
+    // Checked by: clang-format, codeformat (FinalLayout).
     u32 Ternary(bool isVisible, u32 shown, u32 hidden)
     {
         const u32 shortForm = isVisible ? shown : hidden;

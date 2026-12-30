@@ -23,7 +23,8 @@ namespace render
 		blobs = {};
 	}
 
-	bool ReadShaderBlobForBackend(
+	bool ReadShaderBlobForBackend
+	(
 		const char* directory,
 		const char* shader,
 		const char* entry,
@@ -110,7 +111,8 @@ namespace render
 		return ReadShaderBlob("preview_cache", fileName, out);
 	}
 
-	bool ReadShaderBlobForBackend(
+	bool ReadShaderBlobForBackend
+	(
 		const char* directory,
 		const char* shader,
 		const char* entry,

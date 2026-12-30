@@ -120,8 +120,13 @@ namespace
 	// True for the options that take one value.
 	bool IsValueOption(const std::string& argument)
 	{
-		return argument == "--out-dir" || argument == "--target" || argument == "--include-root" || argument == "--depfile" ||
-			argument == "--stamp" || argument == "--jobs" || argument == "--hlsl-header";
+		return argument == "--out-dir" ||
+			argument == "--target" ||
+			argument == "--include-root" ||
+			argument == "--depfile" ||
+			argument == "--stamp" ||
+			argument == "--jobs" ||
+			argument == "--hlsl-header";
 	}
 
 	// Stores the value of a value option in the run options.

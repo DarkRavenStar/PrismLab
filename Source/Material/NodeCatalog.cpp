@@ -26,7 +26,8 @@ namespace
 	}
 
 	// Appends the sockets of one list; returns false (with an error) on a missing type or an output default.
-	bool AddSockets(
+	bool AddSockets
+	(
 		material::NodeCatalog& catalog,
 		const material::NodeRecord& record,
 		std::span<const material::SocketRecord> list,
@@ -76,13 +77,15 @@ namespace
 			sockets.m_Name.emplace_back(item.m_Name);
 			sockets.m_Type.push_back(item.m_Type);
 			sockets.m_DefaultType.push_back(defaultType);
-			sockets.m_Default.push_back(
-			{
-				.x = item.m_DefaultValue,
-				.y = item.m_DefaultValue,
-				.z = item.m_DefaultValue,
-				.w = item.m_DefaultValue,
-			});
+			sockets.m_Default.push_back
+			(
+				{
+					.x = item.m_DefaultValue,
+					.y = item.m_DefaultValue,
+					.z = item.m_DefaultValue,
+					.w = item.m_DefaultValue,
+				}
+			);
 
 			sockets.m_Attribute.push_back(hasAttributeDefault ? item.m_DefaultAttribute : material::Attribute::UV);
 
@@ -113,7 +116,8 @@ namespace
 
 	// Stores the MaterialX name of each listed socket within [begin, begin + count); an entry that names no socket is
 	// reported (with `listKey`, the meta key it came from) and false is returned.
-	bool AssignMaterialXNames(
+	bool AssignMaterialXNames
+	(
 		material::NodeCatalog& catalog,
 		const material::NodeRecord& record,
 		std::span<const material::NameRecord> list,
@@ -139,7 +143,8 @@ namespace
 	}
 
 	// Checks that every input socket in [begin, begin + count) got a MaterialX name; reports the first one without.
-	bool RequireAllInputsNamed(
+	bool RequireAllInputsNamed
+	(
 		const material::NodeCatalog& catalog,
 		const material::NodeRecord& record,
 		u32 begin,
@@ -161,7 +166,8 @@ namespace
 	}
 
 	// Applies the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see Nodes/*.meta).
-	bool AddMaterialX(
+	bool AddMaterialX
+	(
 		material::NodeCatalog& catalog,
 		const material::NodeRecord& record,
 		u32 inputBegin,
@@ -173,8 +179,8 @@ namespace
 	{
 		const material::MaterialXForm form =
 			record.m_MaterialXCategory[0] != '\0'
-			? record.m_MaterialXForm
-			: material::MaterialXForm::NONE;
+				? record.m_MaterialXForm
+				: material::MaterialXForm::NONE;
 
 		if (record.m_MaterialXCategory[0] != '\0' &&
 			(form == material::MaterialXForm::NONE || record.m_MaterialXType[0] == '\0'))
@@ -184,8 +190,11 @@ namespace
 			return false;
 		}
 
-		const std::span<const material::NameRecord> lists[2] = { record.m_MaterialXInputs,
-			record.m_MaterialXOutputs };
+		const std::span<const material::NameRecord> lists[2] =
+		{
+			record.m_MaterialXInputs,
+			record.m_MaterialXOutputs,
+		};
 
 		const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
 		const u32 begins[2] = { inputBegin, outputBegin };
@@ -238,7 +247,8 @@ namespace
 	}
 
 	// One op for the node, or one per output (`ops: [...]`). False (with an error) when the record names neither.
-	static bool ResolveNodeOps(
+	static bool ResolveNodeOps
+	(
 		const material::NodeRecord& record,
 		u32 outputCount,
 		std::vector<material::OpRecord>& ops,
@@ -280,7 +290,8 @@ namespace
 
 	// The immediate the node's op carries (attribute or builtin id; 0 for other ops). False (with an error) when the
 	// record lacks what the op needs.
-	static bool ResolveNodeImmediate(
+	static bool ResolveNodeImmediate
+	(
 		const material::NodeRecord& record,
 		material::Op nodeOp,
 		u32& immediate,
@@ -321,7 +332,8 @@ namespace
 	}
 
 	// Shape checks per op: the lowering relies on them.
-	static bool IsNodeShapeValid(
+	static bool IsNodeShapeValid
+	(
 		const material::NodeCatalog& catalog,
 		material::Op nodeOp,
 		u32 inputBegin,
@@ -339,7 +351,8 @@ namespace
 				isShapeValid = inputCount == 1 && outputCount == 0 && types[inputBegin] == material::SocketType::SURFACE;
 				break;
 			case material::Op::SURFACE:
-				isShapeValid = inputCount == material::SURFACE_FIELD_COUNT && outputCount == 1 &&
+				isShapeValid = inputCount == material::SURFACE_FIELD_COUNT &&
+					outputCount == 1 &&
 					types[outputBegin] == material::SocketType::SURFACE;
 				break;
 			case material::Op::ATTRIBUTE: isShapeValid = inputCount == 0 && outputCount == 1; break;
@@ -362,9 +375,12 @@ namespace
 			case material::Op::EXTRACT: isShapeValid = inputCount == 1; break;
 			case material::Op::CALL: isShapeValid = outputCount == 1; break;
 			case material::Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
-				isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == material::SocketType::VEC2 &&
+				isShapeValid = inputCount == 3 &&
+					outputCount == 1 &&
+					types[inputBegin] == material::SocketType::VEC2 &&
 					types[inputBegin + 1] == material::SocketType::FLOAT &&
-					types[inputBegin + 2] == material::SocketType::FLOAT && types[outputBegin] == material::SocketType::COLOR;
+					types[inputBegin + 2] == material::SocketType::FLOAT &&
+					types[outputBegin] == material::SocketType::COLOR;
 				break;
 			default: isShapeValid = inputCount == 2 && outputCount == 1; break;
 		}
@@ -537,7 +553,8 @@ namespace material
 		return type < material::SocketType::COUNT ? SOCKET_TYPE_NAMES[static_cast<u32>(type)] : "?";
 	}
 
-	graph::Error AddMaterialNode(
+	graph::Error AddMaterialNode
+	(
 		graph::Graph& graph,
 		const material::NodeCatalog& catalogue,
 		u32 nodeType,

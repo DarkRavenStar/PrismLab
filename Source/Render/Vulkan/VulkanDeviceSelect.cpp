@@ -51,7 +51,8 @@ namespace
 		return false;
 	}
 
-	VKAPI_ATTR VkBool32 VKAPI_CALL OnValidationMessage(
+	VKAPI_ATTR VkBool32 VKAPI_CALL OnValidationMessage
+	(
 		VkDebugUtilsMessageSeverityFlagBitsEXT severity,
 		VkDebugUtilsMessageTypeFlagsEXT types,
 		const VkDebugUtilsMessengerCallbackDataEXT* data,
@@ -141,7 +142,8 @@ namespace
 	}
 
 	// True when `candidate` supports VK_KHR_swapchain and `graphicsFamily` can present to `surface`.
-	bool SupportsSurfacePresentation(
+	bool SupportsSurfacePresentation
+	(
 		VkPhysicalDevice candidate,
 		u32 graphicsFamily,
 		VkSurfaceKHR surface,
@@ -275,7 +277,8 @@ namespace render
 					}
 				}
 
-				if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
+				if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 &&
+					(flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
 					choice.m_AsyncCompute == NO_QUEUE_FAMILY)
 				{
 					choice.m_AsyncCompute = i;
@@ -379,8 +382,7 @@ namespace render
 				.enabledLayerCount = probe.m_HasValidation ? 1u : 0u,
 				.ppEnabledLayerNames = &VALIDATION_LAYER,
 				.enabledExtensionCount = static_cast<u32>(enabledInstanceExtensions.size()),
-				.ppEnabledExtensionNames =
-				enabledInstanceExtensions.empty() ? nullptr : enabledInstanceExtensions.data(),
+				.ppEnabledExtensionNames = enabledInstanceExtensions.empty() ? nullptr : enabledInstanceExtensions.data(),
 			};
 
 			const VkResult instanceResult = vkCreateInstance(&instanceInfo, vk.m_AllocationCallbacks, &vk.m_Instance);
@@ -410,11 +412,9 @@ namespace render
 				const VkDebugUtilsMessengerCreateInfoEXT messengerInfo =
 				{
 					.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
-					.messageSeverity =
-						VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-					VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
-					.messageType =
-					VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+					.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+						VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+					.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
 					VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
 					.pfnUserCallback = OnValidationMessage,
 					.pUserData = &vk,
@@ -445,10 +445,20 @@ namespace render
 				CORE_LOG_WARNING
 				(
 					"render: Vulkan validation requested but not active (%s)",
-					probe.m_HasValidation ? "no message callback: VK_EXT_debug_utils is missing"
+					probe.m_HasValidation
+						? "no message callback: VK_EXT_debug_utils is missing"
 						: "the layer is not installed"
 				);
 			}
+		}
+
+		bool HasRequiredFeatures(const FeatureChain& chain)
+		{
+			return chain.m_Vulkan13.dynamicRendering &&
+				chain.m_Vulkan13.synchronization2 &&
+				chain.m_Vulkan12.timelineSemaphore &&
+				chain.m_Vulkan13.maintenance4 &&
+				chain.m_Features2.features.drawIndirectFirstInstance;
 		}
 
 		// Physical device: the first discrete GPU that meets the baseline, else the first device of any other type that does.
@@ -509,9 +519,9 @@ namespace render
 				LinkFeatureChain(chain, false);
 				vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
 
-				if (!chain.m_Vulkan13.dynamicRendering || !chain.m_Vulkan13.synchronization2 ||
-					!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
-					!chain.m_Features2.features.drawIndirectFirstInstance)
+				const bool hasRequiredFeatures = HasRequiredFeatures(chain);
+
+				if (!hasRequiredFeatures)
 				{
 					rejectCandidate
 					(
@@ -528,8 +538,8 @@ namespace render
 				{
 					const char* queueReason =
 						surface != VK_NULL_HANDLE
-						? "no graphics, compute and present queue"
-						: "no graphics and compute queue";
+							? "no graphics, compute and present queue"
+							: "no graphics and compute queue";
 					rejectCandidate(properties.deviceName, queueReason);
 					continue;
 				}
@@ -581,7 +591,8 @@ namespace render
 		}
 
 		// Tier probe: which optional tiers the chosen device (already stored in vk) supports.
-		u32 ProbeTiers(
+		u32 ProbeTiers
+		(
 			const render::vulkan::VulkanDevice& vk,
 			const DeviceSupport& support,
 			const QueueChoice& queues,
@@ -608,13 +619,16 @@ namespace render
 
 			const bool areBindlessLimitsEnough = render::vulkan::AreBindlessLimitsSufficient(bindlessLimits);
 
-			if (f12.descriptorIndexing && f12.runtimeDescriptorArray && f12.descriptorBindingPartiallyBound &&
+			if (f12.descriptorIndexing &&
+				f12.runtimeDescriptorArray &&
+				f12.descriptorBindingPartiallyBound &&
 				f12.shaderSampledImageArrayNonUniformIndexing &&
 				f12.descriptorBindingSampledImageUpdateAfterBind &&
 				f12.descriptorBindingStorageBufferUpdateAfterBind &&
 				areBindlessLimitsEnough &&
 				vk.m_Properties.limits.maxPushConstantsSize >= render::PUSH_CONSTANT_BYTES &&
-				features.shaderStorageBufferArrayDynamicIndexing && features.shaderSampledImageArrayDynamicIndexing &&
+				features.shaderStorageBufferArrayDynamicIndexing &&
+				features.shaderSampledImageArrayDynamicIndexing &&
 				features.shaderInt64)
 			{
 				probed |= render::DEVICE_TIER_BINDLESS;

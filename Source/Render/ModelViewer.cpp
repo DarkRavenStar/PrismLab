@@ -183,7 +183,8 @@ namespace render
 		return isTileGpu && canUsePacked ? VIEWER_PACKED_HDR_FORMAT : VIEWER_HDR_FORMAT;
 	}
 
-	bool CreateModelViewer(
+	bool CreateModelViewer
+	(
 		render::ModelViewer& viewer,
 		render::Device& device,
 		u32 width,

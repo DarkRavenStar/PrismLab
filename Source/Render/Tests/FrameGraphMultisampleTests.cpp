@@ -60,7 +60,8 @@ namespace
 
 	// The renderer's forward pass with MSAA: a transient multisampled colour, cleared and resolved into `resolveTarget`, and a
 	// transient depth of `depthSamples` (another count than the colour's breaks a rule). Returns the colour.
-	rg::FrameGraphTexture AddForwardPass(
+	rg::FrameGraphTexture AddForwardPass
+	(
 		rg::FrameGraph& graph,
 		rg::FrameGraphTexture resolveTarget,
 		u32 colorSamples,
@@ -485,7 +486,8 @@ namespace
 	// The renderer's two-phase occlusion frame under MSAA, cut down: the first forward pass clears a multisampled colour and
 	// depth, resolves the colour into `target` and the depth into a single-sample depth; the second samples that depth (the
 	// Hi-Z build in the renderer) and draws on into both multisampled attachments, loading them.
-	DepthResolvePasses AddDepthResolvePasses(
+	DepthResolvePasses AddDepthResolvePasses
+	(
 		rg::FrameGraph& graph,
 		rg::FrameGraphTexture target,
 		const DepthResolveSetup& setup

@@ -644,7 +644,7 @@ All of this is implemented, except where an item says planned.
   Code: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
 - **Scene world transforms** (scene layer):
   the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order.
-  Code: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1188); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
+  Code: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1189); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
 - **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer):
   blocking lane, see below; `ShaderService` submits with `SubmitBlocking`.
 - **File reads and writes, GPU readback waits** (any layer):
@@ -765,7 +765,7 @@ The plan for them is a separate library per module (`<module>_reflect`) that hol
 - **Undo diffs.** `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record an edit to a reflected field as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code.
-  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1352)).
+  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1376)).
 - **Command-line flags.**
   The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, [Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
@@ -799,7 +799,7 @@ The plan for them is a separate library per module (`<module>_reflect`) that hol
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L1598)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L1621)):
 
 - Culls passes that contribute to no output or side effect.
 - Validates read-before-write and feedback loops; a graph with errors is not executed.

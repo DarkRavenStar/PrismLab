@@ -10,7 +10,8 @@
 #include "imgui_internal.h"
 
 // ImGui offers no public way to read the event ids of queued wheel events; pinned to the vendored version (Deps.tsv).
-static_assert(
+static_assert
+(
 	IMGUI_VERSION_NUM == 19300,
 	"re-check InputEventsTrail / InputEventsQueue / ImGuiInputEvent after an ImGui upgrade"
 );
@@ -129,15 +130,18 @@ namespace editor
 
 		return event.m_Message == WheelMessage::HORIZONTAL || isPartNotch
 			? WheelGesture::TOUCHPAD_PAN
-																		  : WheelGesture::MOUSE_WHEEL;
+			: WheelGesture::MOUSE_WHEEL;
 	}
 
 	void AddWheelEvent(WheelGestureHold& hold, const WheelEvent& event)
 	{
 		const WheelGesture gesture = ClassifyWheel(event);
 		const bool isHeld = IsHeld(hold, event.m_Milliseconds);
-		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL && event.m_Device == WheelDevice::UNKNOWN &&
-			!event.m_IsControlKeyDown && hold.m_Gesture == WheelGesture::TOUCHPAD_PAN && isHeld;
+		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL &&
+			event.m_Device == WheelDevice::UNKNOWN &&
+			!event.m_IsControlKeyDown &&
+			hold.m_Gesture == WheelGesture::TOUCHPAD_PAN &&
+			isHeld;
 
 		if (!isContinuedPan)
 		{

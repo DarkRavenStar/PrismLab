@@ -153,7 +153,8 @@ namespace render
 		table = render::MeshTable{};
 	}
 
-	render::MeshHandle AddMesh(
+	render::MeshHandle AddMesh
+	(
 		render::MeshTable& table,
 		const MeshGeometry& data,
 		const std::vector<render::MeshLODSource>& lods
@@ -190,10 +191,11 @@ namespace render
 			}
 
 			record.m_Lods[record.m_LodCount++] =
-			{ .m_FirstIndex =
-				static_cast<u32>(withLods.size()),
-												   .m_IndexCount = lod.m_IndexCount,
-												   .m_RelativeError = lod.m_Error * inverseRadius };
+			{
+				.m_FirstIndex = static_cast<u32>(withLods.size()),
+				.m_IndexCount = lod.m_IndexCount,
+				.m_RelativeError = lod.m_Error * inverseRadius,
+			};
 
 			withLods.insert(withLods.end(), lod.m_Indices, lod.m_Indices + lod.m_IndexCount);
 		}
@@ -228,12 +230,14 @@ namespace render
 			table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
 		}
 
-		table.m_GeometryChanges.push_back(
-		{
-			.m_Version = table.m_GeometryVersion,
-			.m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
-			.m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount },
-		});
+		table.m_GeometryChanges.push_back
+		(
+			{
+				.m_Version = table.m_GeometryVersion,
+				.m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
+				.m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount },
+			}
+		);
 
 		return handle;
 	}
@@ -316,7 +320,8 @@ namespace render
 		return reader.m_Table != &dirty || reader.m_TableId != dirty.m_TableId || reader.m_SeenVersion >= dirty.m_Version;
 	}
 
-	void CollectDirtyRanges(
+	void CollectDirtyRanges
+	(
 		const DirtyRows& dirty,
 		const DirtyRowsReader& reader,
 		u32 rowCount,
@@ -406,7 +411,8 @@ namespace
 
 	// Collects the live rows of `rows` from `index` on, until the chunk is full or the list ends: their row numbers, the
 	// local bounds of their meshes and their new transforms. `index` ends after the last entry looked at; returns the count.
-	u32 GatherTransformChunk(
+	u32 GatherTransformChunk
+	(
 		const render::InstanceTable& table,
 		const render::MeshTable& meshes,
 		const u32* rows,
@@ -506,7 +512,8 @@ namespace render
 		MarkDirty(table.m_DirtyRows, row);
 	}
 
-	void SetTransform(
+	void SetTransform
+	(
 		render::InstanceTable& table,
 		const render::MeshTable& meshes,
 		u32 row,
@@ -531,7 +538,8 @@ namespace render
 		WriteRow(table, *mesh, row, worldFromLocal);
 	}
 
-	void SetTransforms(
+	void SetTransforms
+	(
 		render::InstanceTable& table,
 		const render::MeshTable& meshes,
 		const u32* rows,

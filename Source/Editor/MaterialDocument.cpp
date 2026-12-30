@@ -254,7 +254,8 @@ namespace
 
 	// Adds one step to both halves of a key; `primaryValue` and `checkValue` are the same number except for the values of
 	// constants and parameters, which each half hashes its own way.
-	editor::MaterialDocument::ThumbnailKey CombineKey(
+	editor::MaterialDocument::ThumbnailKey CombineKey
+	(
 		const editor::MaterialDocument::ThumbnailKey& key,
 		u64 primaryValue,
 		u64 checkValue
@@ -270,13 +271,15 @@ namespace
 	// Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
 	u32 EncodeDisplayColor(f32 r, f32 g, f32 b)
 	{
-		return ui::PackDisplayColor(
-		{
-			.r = r,
-			.g = g,
-			.b = b,
-			.a = 1.0f,
-		});
+		return ui::PackDisplayColor
+		(
+			{
+				.r = r,
+				.g = g,
+				.b = b,
+				.a = 1.0f,
+			}
+		);
 	}
 
 	// Display colour of one thumbnail sample: scalars show as grey, 2-vectors as red/green, everything else as RGB.
@@ -574,7 +577,8 @@ namespace editor
 
 	// The instruction that holds each node's result: the last one of its first output (slot 0), which a node such as
 	// ImageTexture reaches through helper instructions; else its last instruction.
-	static void FindResultInstructions(
+	static void FindResultInstructions
+	(
 		const material::IR& ir,
 		u32 slotCount,
 		std::vector<u32>& resultInstruction,
@@ -791,7 +795,8 @@ namespace editor
 	}
 
 	// Records the default of every value socket of node `handle`, whose type is catalogue entry `typeIndex`.
-	static void AddNodeDefaults(
+	static void AddNodeDefaults
+	(
 		const DocumentTables& tables,
 		const material::NodeCatalog& catalog,
 		graph::NodeHandle handle,
@@ -841,7 +846,8 @@ namespace editor
 	}
 
 	// Appends the text of each diagnostic to the slot of its node; every slot written first lands in `writtenSlots`.
-	static void RecordDiagnostics(
+	static void RecordDiagnostics
+	(
 		std::vector<std::string>& nodeDiagnostics,
 		const std::vector<material::Diagnostic>& diagnostics,
 		std::vector<u32>& writtenSlots
@@ -1016,8 +1022,8 @@ namespace editor
 		static const core::MemoryContext HEAP_ONLY{ .m_Persistent = core::HeapAllocator() };
 		const u32 scratchSlot =
 			m_Context.m_Jobs != nullptr
-			? jobs::CurrentScratchSlot(*m_Context.m_Jobs)
-			: core::NO_SCRATCH_SLOT;
+				? jobs::CurrentScratchSlot(*m_Context.m_Jobs)
+				: core::NO_SCRATCH_SLOT;
 		core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
 
 		std::vector<u8>& isBypassed = m_IsBypassed;
@@ -1241,7 +1247,8 @@ namespace editor
 		return description;
 	}
 
-	std::unique_ptr<MaterialDocument> MakeMaterialDocument(
+	std::unique_ptr<MaterialDocument> MakeMaterialDocument
+	(
 		const material::MaterialDescription& description,
 		const char* name,
 		u32* skippedLinkCount
@@ -1318,9 +1325,12 @@ namespace editor
 				continue;
 			}
 
-			const std::array<f32, ui::MAX_VECTOR_COMPONENTS> components = { value.m_Value.x,
+			const std::array<f32, ui::MAX_VECTOR_COMPONENTS> components =
+			{
+				value.m_Value.x,
 				value.m_Value.y,
-				value.m_Value.z };
+				value.m_Value.z,
+			};
 
 			for (u32 component = 0; component < ComponentCountOfType(type); ++component)
 			{

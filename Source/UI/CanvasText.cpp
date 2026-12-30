@@ -183,7 +183,8 @@ namespace ui
 		m_DrawList->AddText(font, FontPixelSize(worldSize, m_Zoom), position, color, text, nullptr, 0.0f, clip);
 	}
 
-	void Painter::DrawClippedText(
+	void Painter::DrawClippedText
+	(
 		ImFont* font,
 		f32 worldSize,
 		ImVec2 position,
@@ -205,7 +206,9 @@ namespace ui
 		const f32 hoverTop = std::max(position.y, clip.y);
 		const f32 hoverBottom = std::min(position.y + FontPixelSize(worldSize, m_Zoom), clip.w);
 
-		if (isHovered && m_MousePosition.x >= position.x && m_MousePosition.x < clip.z &&
+		if (isHovered &&
+			m_MousePosition.x >= position.x &&
+			m_MousePosition.x < clip.z &&
 			m_MousePosition.y >= hoverTop &&
 			m_MousePosition.y < hoverBottom)
 		{

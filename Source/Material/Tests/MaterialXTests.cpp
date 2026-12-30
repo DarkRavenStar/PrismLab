@@ -255,11 +255,16 @@ namespace
 
 	bool SameSurface(const material::MaterialSurface& a, const material::MaterialSurface& b)
 	{
-		return IsNear(a.m_BaseColor.x, b.m_BaseColor.x) && IsNear(a.m_BaseColor.y, b.m_BaseColor.y) &&
-			IsNear(a.m_BaseColor.z, b.m_BaseColor.z) && IsNear(a.m_BaseMetalness, b.m_BaseMetalness) &&
-			IsNear(a.m_SpecularRoughness, b.m_SpecularRoughness) && IsNear(a.m_SpecularIor, b.m_SpecularIor) &&
-			IsNear(a.m_EmissionColor.x, b.m_EmissionColor.x) && IsNear(a.m_EmissionColor.y, b.m_EmissionColor.y) &&
-			IsNear(a.m_EmissionColor.z, b.m_EmissionColor.z) && IsNear(a.m_GeometryOpacity, b.m_GeometryOpacity);
+		return IsNear(a.m_BaseColor.x, b.m_BaseColor.x) &&
+			IsNear(a.m_BaseColor.y, b.m_BaseColor.y) &&
+			IsNear(a.m_BaseColor.z, b.m_BaseColor.z) &&
+			IsNear(a.m_BaseMetalness, b.m_BaseMetalness) &&
+			IsNear(a.m_SpecularRoughness, b.m_SpecularRoughness) &&
+			IsNear(a.m_SpecularIor, b.m_SpecularIor) &&
+			IsNear(a.m_EmissionColor.x, b.m_EmissionColor.x) &&
+			IsNear(a.m_EmissionColor.y, b.m_EmissionColor.y) &&
+			IsNear(a.m_EmissionColor.z, b.m_EmissionColor.z) &&
+			IsNear(a.m_GeometryOpacity, b.m_GeometryOpacity);
 	}
 
 	// A bare open_pbr_surface whose base_color <input> carries `connection` (its link attributes), followed by `rest`.
@@ -277,7 +282,8 @@ namespace
 	}
 
 	// A <nodegraph> holding one color3 constant named `inner` (its value is `color`) and one output named `outputName`.
-	std::string ConstantGraph(
+	std::string ConstantGraph
+	(
 		const std::string& graphName,
 		const std::string& outputName,
 		const std::string& inner,
@@ -606,11 +612,13 @@ TEST_CASE("EffectiveValueTakesTheLastStoredValueAndSurvivesBadIndices")
 TEST_CASE("AreEquivalentRejectsANodeTypeOutsideTheCatalogue")
 {
 	material::MaterialDescription first;
-	first.m_Nodes.push_back(
-	{
-		.m_Type = Catalog().Count(),
-		.m_Position = {},
-	});
+	first.m_Nodes.push_back
+	(
+		{
+			.m_Type = Catalog().Count(),
+			.m_Position = {},
+		}
+	);
 
 	material::MaterialDescription second = first;
 	std::string difference;
@@ -702,7 +710,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	CHECK
 	(
 		(!material::ImportMaterialX(text, Catalog(), {}, back, importReport) &&
-		 HasMessage(importReport, material::Severity::ERROR, "no surface shader"))
+			HasMessage(importReport, material::Severity::ERROR, "no surface shader"))
 	);
 
 	// A catalogue row without a mapping.
@@ -755,7 +763,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	material::Report brokenReport;
 	CHECK((
 		!material::ExportMaterialX(broken, Catalog(), text, brokenReport) &&
-			brokenReport.Count(material::Severity::ERROR) == 1
+		brokenReport.Count(material::Severity::ERROR) == 1
 	));
 }
 
@@ -793,8 +801,9 @@ TEST_CASE("ImportsOpenPbrFixture")
 	material::MaterialSurface surfaceValues;
 	CHECK
 	(
-		(Evaluate(d, surfaceValues) && IsNear(surfaceValues.m_BaseMetalness, 0.6f) &&
-		 IsNear(surfaceValues.m_EmissionColor.y, 0.5f))
+		(Evaluate(d, surfaceValues) &&
+			IsNear(surfaceValues.m_BaseMetalness, 0.6f) &&
+			IsNear(surfaceValues.m_EmissionColor.y, 0.5f))
 	);
 }
 
@@ -809,8 +818,9 @@ TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 	REQUIRE((surface != 0xffffffffu && weight != 0xffffffffu));
 	CHECK
 	(
-		(LinkedFrom(d, surface, 0) == weight && LinkedFrom(d, weight, 0) == FindNode(d, "RGB") &&
-		 ValueIs(d, weight, 1, 0.5f, 0.5f, 0.5f))
+		(LinkedFrom(d, surface, 0) == weight &&
+			LinkedFrom(d, weight, 0) == FindNode(d, "RGB") &&
+			ValueIs(d, weight, 1, 0.5f, 0.5f, 0.5f))
 	);
 
 	CHECK(ValueIs(d, FindNode(d, "RGB"), 0, 0.2f, 0.4f, 0.8f));
@@ -1184,21 +1194,21 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	CHECK
 	(
 		(!material::ImportMaterialX("not xml at all", Catalog(), {}, d, report) &&
-		 HasMessage(report, material::Severity::ERROR, "not valid XML"))
+			HasMessage(report, material::Severity::ERROR, "not valid XML"))
 	);
 
 	material::Report rootReport;
 	CHECK
 	(
 		(!material::ImportMaterialX("<other/>", Catalog(), {}, d, rootReport) &&
-		 HasMessage(rootReport, material::Severity::ERROR, "not <materialx>"))
+			HasMessage(rootReport, material::Severity::ERROR, "not <materialx>"))
 	);
 
 	material::Report emptyReport;
 	CHECK
 	(
 		(!material::ImportMaterialX("<materialx version=\"1.39\"/>", Catalog(), {}, d, emptyReport) &&
-		 emptyReport.Count(material::Severity::ERROR) == 1)
+			emptyReport.Count(material::Severity::ERROR) == 1)
 	);
 
 	// A surface with no material gets a MaterialOutput; a link to a missing node and a bad value are warnings, not failures.
@@ -1209,8 +1219,9 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	REQUIRE(material::ImportMaterialX(loose, Catalog(), {}, d, looseReport));
 	CHECK
 	(
-		(d.m_Nodes.size() == 2 && looseReport.Count(material::Severity::WARNING) == 2 &&
-		 HasMessage(looseReport, material::Severity::INFO, "MaterialOutput was added"))
+		(d.m_Nodes.size() == 2 &&
+			looseReport.Count(material::Severity::WARNING) == 2 &&
+			HasMessage(looseReport, material::Severity::INFO, "MaterialOutput was added"))
 	);
 
 	// Every prefix of a real file either imports or fails with an ERROR; never a crash.
@@ -1590,7 +1601,7 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 		(
 			(exports[i].m_IsOk &&
 				material::ExportMaterialX(serial[i].m_Description, Catalog(), again, report) &&
-			 again == exports[i].m_Text)
+				again == exports[i].m_Text)
 		);
 	}
 }
@@ -1809,7 +1820,7 @@ TEST_CASE("ImportSelectsTheRequestedMaterialOrFails")
 	CHECK
 	(
 		(!material::ImportMaterialX(Fixture("GLTF_PBR.mtlx"), Catalog(), { .m_MaterialName = "nope" }, d, unknownReport) &&
-		 HasMessage(unknownReport, material::Severity::ERROR, "no material named 'nope'"))
+			HasMessage(unknownReport, material::Severity::ERROR, "no material named 'nope'"))
 	);
 }
 
@@ -1863,15 +1874,19 @@ TEST_CASE("ImportAppliesGLTFAlphaModes")
 	const Case cases[] =
 	{
 		{ .m_Inputs = "", .m_Opacity = 1.0f },
-		{ .m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />",
-			.m_Opacity = 0.0f },
+		{
+			.m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />",
+			.m_Opacity = 0.0f,
+		},
 		{
 			.m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />"
 						"<input name=\"alpha_cutoff\" type=\"float\" value=\"0.2\" />",
 			.m_Opacity = 1.0f,
 		},
-		{ .m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"2\" />",
-			.m_Opacity = 0.3f },
+		{
+			.m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"2\" />",
+			.m_Opacity = 0.3f,
+		},
 	};
 
 	for (const Case& testCase : cases)
@@ -2295,14 +2310,15 @@ TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 	REQUIRE(mix != material::INVALID_TYPE);
 	CHECK
 	(
-		(c.m_MaterialXCategory[mix] == "mix" && c.m_MaterialXType[mix] == "color3" &&
-		 c.m_MaterialXForm[mix] == material::MaterialXForm::DIRECT)
+		(c.m_MaterialXCategory[mix] == "mix" &&
+			c.m_MaterialXType[mix] == "color3" &&
+			c.m_MaterialXForm[mix] == material::MaterialXForm::DIRECT)
 	);
 
 	CHECK
 	(
 		(c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix]] == "mix" &&
-		 c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix] + 1] == "bg")
+			c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix] + 1] == "bg")
 	);
 
 	const u32 separate = material::FindNodeType(c, "SeparateXyz");

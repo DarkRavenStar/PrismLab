@@ -82,7 +82,8 @@ namespace render
 		return true;
 	}
 
-	void DrawStatsContents(
+	void DrawStatsContents
+	(
 		const render::FrameStats& stats,
 		const Capabilities* caps,
 		const StatsHistory* history,
@@ -145,7 +146,8 @@ namespace render
 		}
 	}
 
-	void DrawStatsWindow(
+	void DrawStatsWindow
+	(
 		const char* title,
 		bool* open,
 		const render::FrameStats& stats,

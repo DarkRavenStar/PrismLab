@@ -13,7 +13,8 @@ namespace
 {
 
 	// Marks the pool slot of `texture` as needing memory (an invalid or unknown handle marks nothing).
-	void MarkSlotNeedingMemory(
+	void MarkSlotNeedingMemory
+	(
 		const render::FrameGraph& graph,
 		size_t slotCount,
 		std::vector<u8>& needsMemory,
@@ -36,7 +37,8 @@ namespace
 		}
 	}
 
-	void MarkTextureRows(
+	void MarkTextureRows
+	(
 		const render::FrameGraph& graph,
 		size_t slotCount,
 		std::vector<u8>& needsMemory,
@@ -50,7 +52,8 @@ namespace
 	}
 
 	// The textures a declared pass samples, reads from or writes as storage.
-	void MarkPassTextures(
+	void MarkPassTextures
+	(
 		const render::FrameGraph& graph,
 		size_t slotCount,
 		std::vector<u8>& needsMemory,
@@ -77,7 +80,8 @@ namespace
 	}
 
 	// The textures a compiled pass reads back, samples, or loads, stores or resolves as attachments.
-	void MarkGroupTextures(
+	void MarkGroupTextures
+	(
 		const render::FrameGraph& graph,
 		size_t slotCount,
 		std::vector<u8>& needsMemory,
@@ -109,7 +113,7 @@ namespace
 
 		if (group.m_HasDepth &&
 			(group.m_DepthAttachment.m_LoadOp == render::LoadOp::LOAD ||
-			 group.m_DepthAttachment.m_StoreOp == render::StoreOp::STORE))
+				group.m_DepthAttachment.m_StoreOp == render::StoreOp::STORE))
 		{
 			MarkSlotNeedingMemory(graph, slotCount, needsMemory, group.m_DepthAttachment.m_Texture);
 		}
@@ -144,11 +148,15 @@ namespace
 	// Whether a pool texture made for `have` serves a slot that now wants `want` (names do not count).
 	bool IsSameSlotTexture(const render::FrameGraphTextureDesc& have, const render::FrameGraphTextureDesc& want)
 	{
-		return have.m_Width == want.m_Width && have.m_Height == want.m_Height && have.m_Format == want.m_Format &&
-			have.m_SampleCount == want.m_SampleCount && have.m_IsComputeWritable == want.m_IsComputeWritable;
+		return have.m_Width == want.m_Width &&
+			have.m_Height == want.m_Height &&
+			have.m_Format == want.m_Format &&
+			have.m_SampleCount == want.m_SampleCount &&
+			have.m_IsComputeWritable == want.m_IsComputeWritable;
 	}
 
-	render::TextureHandle FindGPUTexture(
+	render::TextureHandle FindGPUTexture
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		render::FrameGraphTexture texture
@@ -168,7 +176,8 @@ namespace
 
 	// Sizes the texture of every pool slot that takes real memory this frame into the scratch (bytes, alignments, descs).
 	// Returns the memory types all of them can live in.
-	u32 MeasureSlots(
+	u32 MeasureSlots
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
@@ -212,7 +221,8 @@ namespace
 	}
 
 	// Whether the block and the textures placed in it already match the new plan, so nothing is rebuilt.
-	bool IsPlacementUnchanged(
+	bool IsPlacementUnchanged
+	(
 		const render::FrameGraphPool& pool,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphAliasingPlan& plan,
@@ -228,15 +238,17 @@ namespace
 			const render::FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
 			const render::FrameGraphTextureDesc& want = pool.m_Slots[slotIndex].m_Desc;
 			isSame = offsets[slotIndex] == NOT_IN_BLOCK ||
-				(offsets[slotIndex] == gpuPool.m_BlockOffsets[slotIndex] && IsSameSlotTexture(have, want) &&
-				 !core::IsNullHandle(gpuPool.m_Textures[slotIndex]));
+				(offsets[slotIndex] == gpuPool.m_BlockOffsets[slotIndex] &&
+					IsSameSlotTexture(have, want) &&
+					!core::IsNullHandle(gpuPool.m_Textures[slotIndex]));
 		}
 
 		return isSame;
 	}
 
 	// Replaces only textures whose placement or description changed; unused slots keep their textures for later frames.
-	bool CreatePlacedTextures(
+	bool CreatePlacedTextures
+	(
 		const render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -283,7 +295,8 @@ namespace
 
 	// Whether the current aliasing block can hold the plan. A block far larger than the plan needs is rebuilt, so a window
 	// made smaller gives its memory back.
-	bool CanReusePlacedBlock(
+	bool CanReusePlacedBlock
+	(
 		const render::Device& device,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphAliasingPlan& plan,
@@ -307,7 +320,8 @@ namespace
 
 	// Places every pool slot that needs memory this frame in one aliasing block (PlanAliasing). The textures and the block are
 	// rebuilt only when the block no longer fits; within a compatible block only changed slots are replaced.
-	bool PlaceAliasedSlots(
+	bool PlaceAliasedSlots
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
@@ -411,7 +425,8 @@ namespace
 	}
 
 	// Resolves one FrameGraphTransition row into a device ResourceTransition.
-	static render::ResourceTransition ResolveTransitionRow(
+	static render::ResourceTransition ResolveTransitionRow
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphTransition& transition
@@ -440,7 +455,8 @@ namespace
 	// Records the planned transitions in rows [first, first + count) (Device::RecordTransitions), with the graph's resource
 	// indices resolved to this frame's device handles, plus an optional physical-aliasing memory barrier. It is called for
 	// every compiled pass, also one with no rows: the call tells the device that the plan has no barrier for that pass.
-	void RecordPlannedTransitions(
+	void RecordPlannedTransitions
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -454,13 +470,15 @@ namespace
 
 		if (aliasBarrier != nullptr)
 		{
-			scratch.push_back(
-			{
-				.m_Texture = {},
-				.m_Buffer = {},
-				.m_Before = aliasBarrier->m_Before,
-				.m_After = aliasBarrier->m_After,
-			});
+			scratch.push_back
+			(
+				{
+					.m_Texture = {},
+					.m_Buffer = {},
+					.m_Before = aliasBarrier->m_Before,
+					.m_After = aliasBarrier->m_After,
+				}
+			);
 		}
 
 		for (u32 row = first; row < first + count && row < graph.m_Transitions.size(); ++row)
@@ -504,8 +522,11 @@ namespace render
 
 	render::TextureHandle UnpackTextureHandle(u64 userData)
 	{
-		return { .m_Index = static_cast<u32>(userData & 0xffffffffu),
-			.m_Generation = static_cast<u32>(userData >> 32) };
+		return
+		{
+			.m_Index = static_cast<u32>(userData & 0xffffffffu),
+			.m_Generation = static_cast<u32>(userData >> 32),
+		};
 	}
 
 	u64 PackBufferHandle(BufferHandle handle)
@@ -515,8 +536,11 @@ namespace render
 
 	BufferHandle UnpackBufferHandle(u64 userData)
 	{
-		return { .m_Index = static_cast<u32>(userData & 0xffffffffu),
-			.m_Generation = static_cast<u32>(userData >> 32) };
+		return
+		{
+			.m_Index = static_cast<u32>(userData & 0xffffffffu),
+			.m_Generation = static_cast<u32>(userData >> 32),
+		};
 	}
 
 	render::TextureHandle ResolveGraphTexture(const render::FrameGraphPassContext& context, render::FrameGraphTexture texture)
@@ -555,7 +579,8 @@ namespace render
 
 	// Creates the GPU texture of each live pool slot that has none, and recreates those whose description changed. False when
 	// one cannot be made.
-	static bool EnsurePoolTextures(
+	static bool EnsurePoolTextures
+	(
 		render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -622,7 +647,8 @@ namespace render
 	}
 
 	// A compiled pass with no render pass (copy, compute, transfer): runs the callbacks, which record their own work.
-	static bool RecordNonRenderGroup(
+	static bool RecordNonRenderGroup
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphCompiledPass& group,
@@ -654,7 +680,8 @@ namespace render
 	}
 
 	// The render pass description of a compiled pass: its attachments resolved to this frame's textures.
-	static RenderPassDesc MakeGroupPassDesc(
+	static RenderPassDesc MakeGroupPassDesc
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphCompiledPass& group
@@ -682,8 +709,9 @@ namespace render
 
 			color.m_LoadOp = a.m_LoadOp;
 			color.m_StoreOp = a.m_StoreOp;
-			color.m_ResolveTexture = render::IsValid(a.m_ResolveTarget) ? FindGPUTexture(graph, gpuPool, a.m_ResolveTarget)
-																		: render::TextureHandle{};
+			color.m_ResolveTexture = render::IsValid(a.m_ResolveTarget)
+				? FindGPUTexture(graph, gpuPool, a.m_ResolveTarget)
+				: render::TextureHandle{};
 		}
 
 		passDesc.m_HasDepth = group.m_HasDepth;
@@ -707,7 +735,8 @@ namespace render
 
 	// The exit transitions that return the imported resources to their outside state, then the end of the planned barriers.
 	// When `isEveryPassRecorded` is false, computes exit transitions from the recorded prefix rather than the full plan.
-	static void RecordExitTransitions(
+	static void RecordExitTransitions
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -750,7 +779,8 @@ namespace render
 
 	// Records the planned entry transitions of compiled pass `groupIndex`, with the aliasing barrier due before it (the cursor
 	// moves past it).
-	static void RecordGroupEntryTransitions(
+	static void RecordGroupEntryTransitions
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -782,7 +812,8 @@ namespace render
 	}
 
 	// Records one compiled pass: the callbacks of a pass with no render pass, or its render pass with the callbacks inside it.
-	static bool RecordCompiledGroup(
+	static bool RecordCompiledGroup
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphCompiledPass& group,
@@ -822,7 +853,8 @@ namespace render
 
 	// Records all compiled passes in plan order; returns true if every pass succeeded, and writes how many
 	// groups had their planned entry transitions recorded into `recordedTransitionGroupCount`.
-	static bool RecordCompiledPasses(
+	static bool RecordCompiledPasses
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphGPUPool& gpuPool,
 		render::Device& device,
@@ -853,7 +885,8 @@ namespace render
 		return true;
 	}
 
-	FrameGraphExecuteResult ExecuteFrameGraph(
+	FrameGraphExecuteResult ExecuteFrameGraph
+	(
 		const render::FrameGraph& graph,
 		render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
@@ -929,7 +962,8 @@ namespace render
 		return result;
 	}
 
-	void QueueFrameGraphReadbacks(
+	void QueueFrameGraphReadbacks
+	(
 		render::Device& device,
 		const FrameGraphExecuteResult& result,
 		std::vector<std::vector<u8>>& pixels

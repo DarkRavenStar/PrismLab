@@ -102,7 +102,8 @@ namespace
 	}
 
 	// What this build can load from an undo file of a material document.
-	undo::UndoFileContext MakeMaterialUndoContext(
+	undo::UndoFileContext MakeMaterialUndoContext
+	(
 		const reflect::Registry& registry,
 		const graph::Graph& graph,
 		u64 documentHash
@@ -126,7 +127,8 @@ namespace
 	}
 
 	// The text of the document's file; false with `error` set when it must not be written.
-	bool SerializeDocument(
+	bool SerializeDocument
+	(
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
 		std::string& text,
@@ -155,7 +157,8 @@ namespace
 
 	// After a save that failed: puts the backup back as it was. When the old backup cannot be renamed back, `error` also says
 	// where it is.
-	void RestoreBackup(
+	void RestoreBackup
+	(
 		editor::BackupRestoreOp restore,
 		const std::string& backupPath,
 		const std::string& setAsidePath,
@@ -241,7 +244,8 @@ namespace
 
 namespace editor
 {
-	bool WriteDocumentFile(
+	bool WriteDocumentFile
+	(
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
 		const char* path,
@@ -284,7 +288,8 @@ namespace editor
 		return std::string(documentPath) + UNDO_FILE_SUFFIX;
 	}
 
-	bool SaveUndoFile(
+	bool SaveUndoFile
+	(
 		const undo::UndoHistory& history,
 		const undo::UndoFileContext& context,
 		const char* documentPath,
@@ -318,7 +323,8 @@ namespace editor
 		return true;
 	}
 
-	bool LoadUndoFile(
+	bool LoadUndoFile
+	(
 		undo::UndoHistory& history,
 		const undo::UndoFileContext& context,
 		const char* documentPath,
@@ -350,7 +356,8 @@ namespace editor
 	}
 
 	// Step 1 of a save: moves the old backup, if there is one, to `setAsidePath`. `hasOldBackup` tells whether there was one.
-	static bool SetAsideOldBackup(
+	static bool SetAsideOldBackup
+	(
 		const std::string& backupPath,
 		const std::string& setAsidePath,
 		bool& hasOldBackup,
@@ -392,7 +399,8 @@ namespace editor
 	// backup differs from `previous`, another program wrote it, and the next save would replace it. So the backup moves to a
 	// file of its own, whose path `otherWritePath` receives, and `previous` becomes the backup. When the backup cannot be moved
 	// it stays, `otherWritePath` receives its path and `previous` is not kept.
-	static void KeepReplacedContent(
+	static void KeepReplacedContent
+	(
 		const char* path,
 		const std::string& backupPath,
 		const std::vector<u8>& previous,
@@ -468,7 +476,8 @@ namespace editor
 		}
 	}
 
-	bool SaveDocumentFile(
+	bool SaveDocumentFile
+	(
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
 		const char* path,
@@ -567,7 +576,8 @@ namespace editor
 		return true;
 	}
 
-	std::unique_ptr<editor::MaterialDocument> LoadDocumentFile(
+	std::unique_ptr<editor::MaterialDocument> LoadDocumentFile
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		std::string* error,

@@ -141,7 +141,8 @@ namespace core
 	}
 
 	// Resizes in place; false leaves the original block unchanged. Pass its current size and alignment.
-	[[nodiscard]] inline bool Resize(
+	[[nodiscard]] inline bool Resize
+	(
 		Allocator allocator,
 		void* memory,
 		u64 oldSize,

@@ -37,7 +37,8 @@ namespace editor
 	};
 
 	// Waits for one fence. True when the wait succeeded. A lost device sets `isDeviceLost` (it is never cleared here).
-	[[nodiscard]] inline bool WaitForFenceNotingLoss(
+	[[nodiscard]] inline bool WaitForFenceNotingLoss
+	(
 		const VulkanWaitCalls& calls,
 		void* device,
 		const void* fence,
@@ -123,10 +124,8 @@ namespace editor
 	[[nodiscard]] inline const char* DeviceLostMessage(bool isRecoveryWritten)
 	{
 		return isRecoveryWritten
-			?
-			"The graphics device was lost and could not be made again. Close this, then start PrismLab to get unsaved work back."
-			:
-			"The graphics device was lost and could not be made again.";
+			? "The graphics device was lost and could not be made again. Close this, then start PrismLab to get unsaved work back."
+			: "The graphics device was lost and could not be made again.";
 	}
 
 	// Whether the start of native Vulkan waits for the window, for the same reason: minimized while the editor starts, it would

@@ -29,17 +29,17 @@
 TEST_CASE("ContentURIHandlersCanBeReplacedAndClearedRepeatedly")
 {
 	std::vector<u8> stored;
-	const platform::ContentURIHandler handler{
-		.m_Read =
-			[](const char*, void* user, platform::ContentURIAppendFn append, void* destination)
+	const platform::ContentURIHandler handler
+	{
+		.m_Read = [](const char*, void* user, platform::ContentURIAppendFn append, void* destination)
 		{
 			const auto& bytes = *static_cast<std::vector<u8>*>(user);
 
-			return append(destination, bytes.data(), bytes.size()) ? platform::PlatformStatus::OK
-																   : platform::PlatformStatus::OUT_OF_MEMORY;
+			return append(destination, bytes.data(), bytes.size())
+				? platform::PlatformStatus::OK
+				: platform::PlatformStatus::OUT_OF_MEMORY;
 		},
-		.m_Write =
-			[](const char*, std::span<const u8> bytes, void* user)
+		.m_Write = [](const char*, std::span<const u8> bytes, void* user)
 		{
 			auto& output = *static_cast<std::vector<u8>*>(user);
 			output.assign(bytes.begin(), bytes.end());
@@ -67,19 +67,17 @@ TEST_CASE("ContentURIConcurrentReadersObserveCompleteHandlers")
 {
 	int firstData = 0;
 	int secondData = 0;
-	const platform::ContentURIHandler first{
-		.m_Read =
-			[](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::OK; },
-		.m_Write =
-			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::OK; },
+	const platform::ContentURIHandler first
+	{
+		.m_Read = [](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::OK; },
+		.m_Write = [](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::OK; },
 		.m_UserData = &firstData,
 	};
 
-	const platform::ContentURIHandler second{
-		.m_Read =
-			[](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::IO_ERROR; },
-		.m_Write =
-			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::IO_ERROR; },
+	const platform::ContentURIHandler second
+	{
+		.m_Read = [](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::IO_ERROR; },
+		.m_Write = [](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::IO_ERROR; },
 		.m_UserData = &secondData,
 	};
 
@@ -104,10 +102,12 @@ TEST_CASE("ContentURIConcurrentReadersObserveCompleteHandlers")
 	{
 		const platform::ContentURIHandler observed = platform::GetContentURIHandler();
 		const bool matchesFirst =
-			observed.m_Read == first.m_Read && observed.m_Write == first.m_Write &&
+			observed.m_Read == first.m_Read &&
+			observed.m_Write == first.m_Write &&
 			observed.m_UserData == first.m_UserData;
 		const bool matchesSecond =
-			observed.m_Read == second.m_Read && observed.m_Write == second.m_Write &&
+			observed.m_Read == second.m_Read &&
+			observed.m_Write == second.m_Write &&
 			observed.m_UserData == second.m_UserData;
 
 		if (!matchesFirst && !matchesSecond)

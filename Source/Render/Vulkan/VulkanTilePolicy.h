@@ -34,7 +34,8 @@ namespace render::vulkan
 
 	constexpr VkAttachmentStoreOp ToVulkanStoreOp(StoreOp op)
 	{
-		return op == StoreOp::STORE ? VK_ATTACHMENT_STORE_OP_STORE
+		return op == StoreOp::STORE
+			? VK_ATTACHMENT_STORE_OP_STORE
 			: VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	}
 

@@ -55,7 +55,8 @@ namespace
 		return _aligned_malloc(bytes, static_cast<size_t>(alignment));
 #else
 		void* memory = nullptr;
-		return posix_memalign(&memory, static_cast<size_t>(alignment), bytes) == 0 ? memory
+		return posix_memalign(&memory, static_cast<size_t>(alignment), bytes) == 0
+			? memory
 			: nullptr;
 #endif
 	}

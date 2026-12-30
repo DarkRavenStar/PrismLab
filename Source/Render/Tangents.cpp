@@ -84,7 +84,8 @@ namespace
 		out[1] = 1.0f - out[1];
 	}
 
-	void SetTangent(
+	void SetTangent
+	(
 		const SMikkTSpaceContext* context,
 		const float tangent[],
 		const float sign,
@@ -101,7 +102,8 @@ namespace
 	}
 
 	// One vertex (and second UV pair, when `hasSecondUv`) per index slot of `primitive`.
-	void UnindexCorners(
+	void UnindexCorners
+	(
 		const render::ModelPrimitive& primitive,
 		bool hasSecondUv,
 		std::vector<render::Vertex>& cornerVertices,

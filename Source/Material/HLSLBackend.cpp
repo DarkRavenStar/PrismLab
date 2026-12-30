@@ -193,8 +193,8 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 
 		const u32 componentCount =
 			type == material::ValueType::F2
-			? 2u
-			: (type == material::ValueType::F3 ? 3u : material::PARAMETER_ROW_FLOATS);
+				? 2u
+				: (type == material::ValueType::F3 ? 3u : material::PARAMETER_ROW_FLOATS);
 
 		const f32 components[material::PARAMETER_ROW_FLOATS] = { c.x, c.y, c.z, c.w };
 		text += componentCount == 2 ? "float2(" : (componentCount == 3 ? "float3(" : "float4(");
@@ -238,7 +238,8 @@ namespace material
 	}
 
 	// `prefix` operand(first) `separator` operand(second) `suffix`: the shape of most binary ops.
-	static void AppendBinary(
+	static void AppendBinary
+	(
 		std::string& text,
 		const IR& ir,
 		u32 i,
@@ -343,10 +344,13 @@ namespace material
 	// (surface, output and unknown ops are handled by the caller).
 	static bool AppendOpExpression(const IR& ir, u32 i, std::span<const material::ParameterPlace> places, std::string& text)
 	{
-		static const char* const ATTRIBUTES[] = { "input.uv",
+		static const char* const ATTRIBUTES[] =
+		{
+			"input.uv",
 			"input.normal",
 			"input.position",
-			"input.view" };
+			"input.view",
+		};
 
 		static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
 		const material::ValueType type = ir.m_Type[i];

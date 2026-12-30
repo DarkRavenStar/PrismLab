@@ -130,12 +130,12 @@ namespace
 		void AddLink(graph::NodeHandle from, u32 outputIndex, graph::NodeHandle to, u32 in)
 		{
 			m_IsValid &= graph::AddLink
-						 (
-							 m_Graph,
-							 graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
-							 graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
-							 nullptr
-						 ) == graph::Error::NONE;
+			(
+				m_Graph,
+				graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
+				graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
+				nullptr
+			) == graph::Error::NONE;
 		}
 
 		void SetInputDefault(graph::NodeHandle node, u32 inputIndex, f32 x, f32 y = 0.0f, f32 z = 0.0f)
@@ -154,7 +154,8 @@ namespace
 		}
 
 		// OpenPbrSurface inputs: 0 base_color, 1 base_metalness, 2 specular_roughness, 3 ior, 4 emission, 5 normal, 6 opacity.
-		graph::NodeHandle AddSurfaceAndOutput(
+		graph::NodeHandle AddSurfaceAndOutput
+		(
 			graph::NodeHandle base,
 			graph::NodeHandle metal,
 			graph::NodeHandle rough,
@@ -643,7 +644,8 @@ namespace
 	}
 
 	// Interprets every grid pixel on the CPU and compares with the GPU samples.
-	Comparison CompareWithInterpreter(
+	Comparison CompareWithInterpreter
+	(
 		const material::IR& ir,
 		const std::vector<f32>& gpuParameters,
 		const std::vector<render::SurfaceSample>& gpu,
@@ -759,8 +761,11 @@ namespace
 		material::Optimize(ir);
 
 		render::MaterialProgram program;
-		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-			.m_Name = "material packing" };
+		core::AllocationTracker tracker
+		{
+			.m_Parent = core::HeapAllocator(),
+			.m_Name = "material packing",
+		};
 
 		render::SubmitMaterial
 		(
@@ -952,7 +957,8 @@ namespace
 	};
 
 	// Compares the GPU's numbers of one pixel with the interpreter's.
-	void CompareRandomPixel(
+	void CompareRandomPixel
+	(
 		const material::IR& ir,
 		const std::vector<material::Vec4>& parameters,
 		const material::MaterialInputs& shading,
@@ -1688,7 +1694,7 @@ namespace
 			(
 				context,
 				width == static_cast<float>(render::EDITOR_PREVIEW_SIZE) &&
-					height == static_cast<float>(render::EDITOR_PREVIEW_SIZE),
+				height == static_cast<float>(render::EDITOR_PREVIEW_SIZE),
 				"texture has the preview size"
 			);
 
@@ -1869,8 +1875,11 @@ namespace
 		char shaderDir[512];
 		render::DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 		constexpr u32 SIZE = 128;
-		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-			.m_Name = "model viewer" };
+		core::AllocationTracker tracker
+		{
+			.m_Parent = core::HeapAllocator(),
+			.m_Name = "model viewer",
+		};
 
 		const core::Allocator allocator = core::TrackingAllocator(tracker);
 		render::ModelViewer viewer;
@@ -2608,8 +2617,7 @@ namespace
 			{
 				.m_AlphaMode = render::AlphaMode::OPAQUE_SURFACE,
 				.m_HasVertexTangents = true,
-				.m_Description =
-				"a mirrored instance with vertex tangents matches the mirrored vertices",
+				.m_Description = "a mirrored instance with vertex tangents matches the mirrored vertices",
 			},
 		};
 
@@ -2850,8 +2858,10 @@ namespace
 		Check
 		(
 			context,
-			viewer.m_Draws.m_Count == previousDrawCount && viewer.m_Vertices == previousVertices &&
-				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
+			viewer.m_Draws.m_Count == previousDrawCount &&
+			viewer.m_Vertices == previousVertices &&
+			viewer.m_Indices == previousIndices &&
+			viewer.m_ContentRevision == previousRevision,
 			"a packing failure keeps the previous model"
 		);
 
@@ -2869,8 +2879,10 @@ namespace
 		Check
 		(
 			context,
-			viewer.m_Draws.m_Count == previousDrawCount && viewer.m_Vertices == previousVertices &&
-				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
+			viewer.m_Draws.m_Count == previousDrawCount &&
+			viewer.m_Vertices == previousVertices &&
+			viewer.m_Indices == previousIndices &&
+			viewer.m_ContentRevision == previousRevision,
 			"a failed replacement keeps the previous model"
 		);
 
@@ -3187,8 +3199,9 @@ namespace
 			Check
 			(
 				context,
-				graph.m_Stats.m_RenderPassCount == 4 && graph.m_Stats.m_UsedPoolSlotCount == 2 &&
-					graph.m_Stats.m_TransientTextureCount == 3,
+				graph.m_Stats.m_RenderPassCount == 4 &&
+				graph.m_Stats.m_UsedPoolSlotCount == 2 &&
+				graph.m_Stats.m_TransientTextureCount == 3,
 				"four render passes, three transients in two pool slots"
 			);
 
@@ -3282,8 +3295,10 @@ int main(int argc, char** argv)
 	jobs::JobSystem compileJobs(TEST_WORKER_COUNT);
 	context.m_ShaderService = material::ShaderServiceCreate
 	(
-		{ .m_CacheDirectory = privateDirectory.string(),
-		.m_DxilFolder = material::FindDxilFolder() },
+		{
+			.m_CacheDirectory = privateDirectory.string(),
+			.m_DxilFolder = material::FindDxilFolder(),
+		},
 		&compileJobs
 	);
 

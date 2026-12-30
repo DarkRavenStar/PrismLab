@@ -88,19 +88,21 @@ TEST_CASE("CLIOptions without arguments keep their defaults")
 
 TEST_CASE("CLIOptions read the spellings of the usage text")
 {
-	const Parsed parsed = Parse(
-	{
-		"--import-mtlx",
-		"in.mtlx",
-		"--export-mtlx",
-		"out.mtlx",
-		"--hlsl",
-		"out.hlsl",
-		"--material",
-		"Copper",
-		"--sample",
-		"gold",
-	});
+	const Parsed parsed = Parse
+	(
+		{
+			"--import-mtlx",
+			"in.mtlx",
+			"--export-mtlx",
+			"out.mtlx",
+			"--hlsl",
+			"out.hlsl",
+			"--material",
+			"Copper",
+			"--sample",
+			"gold",
+		}
+	);
 
 	REQUIRE(parsed.m_Result.m_IsOk);
 	CHECK(parsed.m_Options.m_ImportMtlx == "in.mtlx");

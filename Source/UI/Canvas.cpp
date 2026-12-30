@@ -126,7 +126,8 @@ namespace
 
 	// Updates the nearest socket of node `i` within `radius` of `world`. Visited topmost node first: an equal distance
 	// goes to the later visit.
-	void TestNodeSockets(
+	void TestNodeSockets
+	(
 		const ui::CanvasState& state,
 		const ui::GraphView& graph,
 		u32 i,
@@ -167,8 +168,10 @@ namespace
 			const f32 distanceSquared = delta.x * delta.x + delta.y * delta.y;
 			// A collapsed card shows one pin per side for all its sockets of that side: the first one that a link ends on
 			// stands for the pin, else the first one.
-			const bool isBestOnThisPin = (node.m_Flags & ui::NODE_COLLAPSED) != 0 && bestSocket >= node.m_FirstSocket &&
-				bestSocket < socket && distanceSquared == bestDistanceSquared;
+			const bool isBestOnThisPin = (node.m_Flags & ui::NODE_COLLAPSED) != 0 &&
+				bestSocket >= node.m_FirstSocket &&
+				bestSocket < socket &&
+				distanceSquared == bestDistanceSquared;
 			const bool keepsBest =
 				isBestOnThisPin && (state.m_IsSocketLinked[bestSocket] != 0 || state.m_IsSocketLinked[socket] == 0);
 
@@ -591,10 +594,14 @@ namespace ui
 		const NodeRow* nodesPtr = graph.m_Nodes.data();
 		const CanvasState::LayoutCache& cache = state.m_LayoutCache;
 
-		if (cache.m_IsValid && graph.m_Revision != 0 && cache.m_Revision == graph.m_Revision &&
-			state.m_DragType != DragType::MOVE && cache.m_DragType != DragType::MOVE &&
+		if (cache.m_IsValid &&
+			graph.m_Revision != 0 &&
+			cache.m_Revision == graph.m_Revision &&
+			state.m_DragType != DragType::MOVE &&
+			cache.m_DragType != DragType::MOVE &&
 			cache.m_NodesPtr == nodesPtr &&
-			cache.m_NodeCount == nodeCount && cache.m_SocketCount == socketCount &&
+			cache.m_NodeCount == nodeCount &&
+			cache.m_SocketCount == socketCount &&
 			cache.m_LinkCount == linkCount &&
 			cache.m_FrameCount == frameCount)
 		{
@@ -670,7 +677,8 @@ namespace ui
 	{
 		const std::size_t socketCount = state.m_SocketOwnerNodes.size();
 
-		return link.m_FromSocket < socketCount && link.m_ToSocket < socketCount &&
+		return link.m_FromSocket < socketCount &&
+			link.m_ToSocket < socketCount &&
 			state.m_SocketOwnerNodes[link.m_FromSocket] != INVALID_INDEX &&
 			state.m_SocketOwnerNodes[link.m_ToSocket] != INVALID_INDEX;
 	}
@@ -893,7 +901,8 @@ namespace ui
 		return INVALID_INDEX;
 	}
 
-	LinkInsert FindLinkInsert(
+	LinkInsert FindLinkInsert
+	(
 		const CanvasState& state,
 		const GraphView& graph,
 		u32 node,
@@ -1101,7 +1110,8 @@ namespace ui
 			state.m_PressedNode = INVALID_INDEX;
 		}
 
-		if (state.m_DragType == DragType::LINK || state.m_DragType == DragType::MOVE ||
+		if (state.m_DragType == DragType::LINK ||
+			state.m_DragType == DragType::MOVE ||
 			state.m_DragType == DragType::BOX_SELECT)
 		{
 			// The counts also protect a view that never sets its revision from an index past its rows.
@@ -1211,8 +1221,11 @@ namespace ui
 
 		const SocketRow& row = graph.m_Sockets[socket];
 
-		return row.m_HasValue && row.m_Type != SocketType::SHADER && row.m_Type != SocketType::TEXTURE &&
-			row.m_Type != SocketType::STRING && row.m_Type != SocketType::UNKNOWN;
+		return row.m_HasValue &&
+			row.m_Type != SocketType::SHADER &&
+			row.m_Type != SocketType::TEXTURE &&
+			row.m_Type != SocketType::STRING &&
+			row.m_Type != SocketType::UNKNOWN;
 	}
 
 	Rect ValueFieldRect(const CanvasState& state, u32 socket, u32 component)
@@ -1224,15 +1237,21 @@ namespace ui
 
 		return
 		{
-			.min = { .x = card.min.x + width * VALUE_FIELD_LEFT_FRACTION,
-				.y = centerY - halfHeight },
+			.min =
+			{
+				.x = card.min.x + width * VALUE_FIELD_LEFT_FRACTION,
+				.y = centerY - halfHeight,
+			},
 			.max = { .x = card.max.x - VALUE_FIELD_RIGHT_MARGIN, .y = centerY + halfHeight },
 		};
 	}
 
 	bool IsValueFieldEditable(SocketType type)
 	{
-		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL || type == SocketType::COLOR ||
+		return type == SocketType::FLOAT ||
+			type == SocketType::INT ||
+			type == SocketType::BOOL ||
+			type == SocketType::COLOR ||
 			type == SocketType::VECTOR;
 	}
 
@@ -1300,7 +1319,8 @@ namespace ui
 			(
 				[&](u32 i)
 				{
-					fitBounds = hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect)
+					fitBounds = hasBox
+						? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect)
 						: state.m_NodeLayouts[i].m_Rect;
 					hasBox = true;
 				}

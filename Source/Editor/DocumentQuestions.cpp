@@ -109,8 +109,9 @@ namespace
 			return "Waiting for the save. Press Save to choose the file again.";
 		}
 
-		return workspace.m_PendingDiscard == editor::DiscardAction::QUIT ? "Save before the editor closes?"
-																		 : "Save them before the document is closed?";
+		return workspace.m_PendingDiscard == editor::DiscardAction::QUIT
+			? "Save before the editor closes?"
+			: "Save them before the document is closed?";
 	}
 
 	// Names what the offered changes belong to: an Outliner scene, a saved document or one that was never saved.
@@ -243,7 +244,7 @@ namespace editor
 			{
 				unsaved = isDocumentUnsaved
 					? "The open document and the Outliner scene have unsaved changes."
-											: "The Outliner scene has unsaved changes.";
+					: "The Outliner scene has unsaved changes.";
 			}
 
 			ImGui::TextUnformatted(unsaved);
@@ -306,7 +307,8 @@ namespace editor
 		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
 
 		const bool isDocumentQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
-			workspace.m_IsOverwriteQuestionOpen || isTourQuestionOpen;
+			workspace.m_IsOverwriteQuestionOpen ||
+			isTourQuestionOpen;
 
 		if (!hasRecoveryOffers || isDocumentQuestionOpen)
 		{
@@ -348,7 +350,7 @@ namespace editor
 		(
 			offer.m_IsOutlinerScene
 				? "Show that model and open the scene in the Outliner as unsaved edits."
-									: "Open the autosaved content as unsaved changes. The file changes only when you save."
+				: "Open the autosaved content as unsaved changes. The file changes only when you save."
 		);
 
 		ImGui::SameLine();

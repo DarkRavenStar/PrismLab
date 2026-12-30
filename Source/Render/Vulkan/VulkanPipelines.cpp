@@ -29,7 +29,8 @@ namespace
 
 	// Gives the uniform-only layout `entry` one uniform set per frame slot that has a ring; false (nothing kept allocated) when
 	// a set cannot be allocated. The layout itself is left to the caller.
-	bool AllocateLayoutUniformSets(
+	bool AllocateLayoutUniformSets
+	(
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::SetLayoutKey& key,
 		render::vulkan::SetLayoutEntry& entry
@@ -106,7 +107,8 @@ namespace
 	}
 
 	// The set layouts of a pipeline's keys and the pipeline layout over them; VK_NULL_HANDLE when one cannot be made.
-	VkPipelineLayout CreatePipelineSetLayouts(
+	VkPipelineLayout CreatePipelineSetLayouts
+	(
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::SetLayoutKey* keys,
 		u32* setLayouts,
@@ -137,8 +139,10 @@ namespace render
 			{
 				const render::vulkan::SetLayoutKey& have = vk.m_SetLayouts[i].m_Key;
 
-				if (have.m_SamplerCount == key.m_SamplerCount && have.m_StorageImageCount == key.m_StorageImageCount &&
-					have.m_StorageBufferCount == key.m_StorageBufferCount && have.m_UniformCount == key.m_UniformCount &&
+				if (have.m_SamplerCount == key.m_SamplerCount &&
+					have.m_StorageImageCount == key.m_StorageImageCount &&
+					have.m_StorageBufferCount == key.m_StorageBufferCount &&
+					have.m_UniformCount == key.m_UniformCount &&
 					have.m_Stages == key.m_Stages)
 				{
 					return i;
@@ -221,7 +225,8 @@ namespace render
 		}
 
 		// False (with a log line) for a blob or entry point name the driver must not see: see VulkanSPIRV.h.
-		bool IsShaderBlobAcceptable(
+		bool IsShaderBlobAcceptable
+		(
 			const char* what,
 			const char* debugName,
 			const u8* spirv,
@@ -363,7 +368,8 @@ namespace render
 		}
 
 		// Fills the compat set keys and builds the layout; false (row cleared) when the layouts fail.
-		static bool CreateGraphicsPipelineLayout(
+		static bool CreateGraphicsPipelineLayout
+		(
 			render::vulkan::VulkanDevice& vk,
 			VulkanGraphicsPipeline& pipeline,
 			const GraphicsPipelineDesc& desc
@@ -425,7 +431,8 @@ namespace render
 		}
 
 		// Fills the vertex slot and attribute arrays and the vertex-input state that points at them.
-		static void FillGraphicsVertexInput(
+		static void FillGraphicsVertexInput
+		(
 			GraphicsPipelineStates& states,
 			VulkanGraphicsPipeline& pipeline,
 			const GraphicsPipelineDesc& desc
@@ -438,7 +445,8 @@ namespace render
 				{
 					.binding = i,
 					.stride = desc.m_Slots[i].m_Stride,
-					.inputRate = desc.m_Slots[i].m_IsPerInstance ? VK_VERTEX_INPUT_RATE_INSTANCE
+					.inputRate = desc.m_Slots[i].m_IsPerInstance
+						? VK_VERTEX_INPUT_RATE_INSTANCE
 						: VK_VERTEX_INPUT_RATE_VERTEX,
 				};
 			}
@@ -465,7 +473,8 @@ namespace render
 		}
 
 		// Fills the fixed-function states: input assembly, viewport, raster, multisample, depth, blend, dynamic.
-		static void FillGraphicsFixedFunction(
+		static void FillGraphicsFixedFunction
+		(
 			GraphicsPipelineStates& states,
 			const GraphicsPipelineDesc& desc,
 			bool isDepthOnly
@@ -490,10 +499,11 @@ namespace render
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 				.polygonMode = VK_POLYGON_MODE_FILL,
 				.cullMode = desc.m_IsBackFaceCullingEnabled
-				? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
-															: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
-				.frontFace = desc.m_IsFrontFaceClockwise ? VK_FRONT_FACE_CLOCKWISE
-				: VK_FRONT_FACE_COUNTER_CLOCKWISE,
+					? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
+					: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
+				.frontFace = desc.m_IsFrontFaceClockwise
+					? VK_FRONT_FACE_CLOCKWISE
+					: VK_FRONT_FACE_COUNTER_CLOCKWISE,
 				.lineWidth = 1.0f,
 			};
 
@@ -521,9 +531,8 @@ namespace render
 				.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
 				.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 				.alphaBlendOp = VK_BLEND_OP_ADD,
-				.colorWriteMask =
-					VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-				VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+					VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 			};
 
 			states.m_Blend =
@@ -544,7 +553,8 @@ namespace render
 		}
 
 		// Builds every create-info into states; states must stay alive until vkCreateGraphicsPipelines returns.
-		static void FillGraphicsPipelineStates(
+		static void FillGraphicsPipelineStates
+		(
 			GraphicsPipelineStates& states,
 			render::vulkan::VulkanDevice& vk,
 			VulkanGraphicsPipeline& pipeline,
@@ -602,7 +612,8 @@ namespace render
 			};
 		}
 
-		bool CreateVulkanGraphicsPipeline(
+		bool CreateVulkanGraphicsPipeline
+		(
 			render::Device& device,
 			GraphicsPipelineHandle handle,
 			const GraphicsPipelineDesc& desc
@@ -676,7 +687,8 @@ namespace render
 		}
 
 		// Resets the row and builds the compute set layouts and pipeline layout; false (row cleared) on failure.
-		static bool CreateComputePipelineLayout(
+		static bool CreateComputePipelineLayout
+		(
 			render::vulkan::VulkanDevice& vk,
 			VulkanComputePipeline& pipeline,
 			const ComputePipelineDesc& desc

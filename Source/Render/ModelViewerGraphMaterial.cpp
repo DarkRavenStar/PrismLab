@@ -80,7 +80,8 @@ namespace render
 		return true;
 	}
 
-	void ViewerSetGraphMaterial(
+	void ViewerSetGraphMaterial
+	(
 		render::ModelViewer& viewer,
 		material::ShaderService& service,
 		u64 key,
@@ -189,7 +190,8 @@ namespace render
 		return ViewerSetGraphTexture(viewer, slot, image);
 	}
 
-	bool ViewerSetGraphTexture(
+	bool ViewerSetGraphTexture
+	(
 		render::ModelViewer& viewer,
 		u32 slot,
 		const render::ModelImage& image,
@@ -248,6 +250,26 @@ namespace render
 		return true;
 	}
 
+	// The blob is already for this device backend, so it goes into both slots; CreateShader picks one.
+	static render::ShaderHandle CreateGraphFragmentShader(render::Device& device, const std::vector<u8>& blob)
+	{
+		return CreateShader
+		(
+			device,
+			{
+				.m_DebugName = "PSGraph",
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_EntryPoint = "PSGraph",
+				.m_Spirv = blob.data(),
+				.m_SpirvSize = static_cast<u32>(blob.size()),
+				.m_Dxil = blob.data(),
+				.m_DxilSize = static_cast<u32>(blob.size()),
+				.m_UniformBufferCount = 2,
+				.m_SamplerCount = render::VIEWER_TEXTURE_SLOT_COUNT,
+			}
+		);
+	}
+
 	MaterialProgramState ViewerPollGraphMaterial(render::ModelViewer& viewer)
 	{
 		if (!PollMaterialCompile(viewer.m_GraphCompile))
@@ -275,20 +297,7 @@ namespace render
 		render::GraphMaterialPipelines candidate;
 		candidate.m_BlobHash = result.m_Hash;
 		candidate.m_AlphaMode = viewer.m_GraphSubmitAlphaMode;
-		// The blob is already for this device backend, so it goes into both slots; CreateShader picks one.
-		candidate.m_FragmentShader = CreateShader
-		(
-			device,
-			{ .m_DebugName = "PSGraph",
-			  .m_Stage = render::ShaderStage::FRAGMENT,
-			  .m_EntryPoint = "PSGraph",
-			  .m_Spirv = result.m_Blob.data(),
-			  .m_SpirvSize = static_cast<u32>(result.m_Blob.size()),
-			  .m_Dxil = result.m_Blob.data(),
-			  .m_DxilSize = static_cast<u32>(result.m_Blob.size()),
-			  .m_UniformBufferCount = 2,
-			  .m_SamplerCount = render::VIEWER_TEXTURE_SLOT_COUNT }
-		);
+		candidate.m_FragmentShader = CreateGraphFragmentShader(device, result.m_Blob);
 
 		render::GraphicsPipelineDesc model;
 		model.m_DebugName = "pbr graph";

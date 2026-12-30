@@ -61,7 +61,8 @@ namespace
 
 	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (Assets/Studio.exr, the sky when
 	// the file is not found) or a Radiance .hdr / OpenEXR file.
-	bool BuildEnvironmentCube(
+	bool BuildEnvironmentCube
+	(
 		const char* name,
 		const char* searchDirectory,
 		u32 imageCubeSize,
@@ -192,7 +193,8 @@ namespace
 
 	// One full turn of the camera around the model, `options.m_FrameCount` frames, each saved as <directory>/frame_<n>.png. The orbit
 	// starts at the view's own yaw, so the last frame stops one step short of the first: the clip loops without a repeated picture.
-	bool RenderViewerTurntable(
+	bool RenderViewerTurntable
+	(
 		const render_tool::FormatOptions& options,
 		render::ModelViewer& viewer,
 		render::ViewerCamera view,
@@ -247,7 +249,8 @@ namespace
 
 	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame,
 	// outside the measurement, is read back into `rgba`.
-	bool RenderViewerBenchFrames(
+	bool RenderViewerBenchFrames
+	(
 		const render_tool::FormatOptions& options,
 		render::ModelViewer& viewer,
 		render::ViewerCamera view,
@@ -302,7 +305,8 @@ namespace
 	}
 
 	// Fills `model` from `modelName`: a built-in scene or a glTF file. False (after reporting it) when the file cannot be imported.
-	bool LoadViewerModel(
+	bool LoadViewerModel
+	(
 		const render_tool::FormatOptions& options,
 		const char* modelName,
 		jobs::JobSystem& jobSystem,
@@ -376,15 +380,15 @@ namespace
 	bool CreateViewerDevice(const render_tool::FormatOptions& options, render::Device& device)
 	{
 		if (!render::CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-				}
-			))
+		(
+			device,
+			{
+				.m_Backend = options.m_Backend,
+				.m_DisabledTiers = options.m_DisabledTiers,
+				.m_IsDebugMode = false,
+				.m_FrameSlotCount = options.m_FrameSlotCount,
+			}
+		))
 		{
 			std::printf
 			(
@@ -400,7 +404,8 @@ namespace
 	}
 
 	// Bakes the environment and gives the viewer its model, environment and bloom. False when any of that fails.
-	bool SetUpViewerScene(
+	bool SetUpViewerScene
+	(
 		const render_tool::FormatOptions& options,
 		const char* environment,
 		const render::ModelAsset& model,
@@ -453,7 +458,8 @@ namespace
 	}
 
 	// Renders what the options ask for: the benchmark frames, a turntable, or one picture.
-	bool RenderViewerOutput(
+	bool RenderViewerOutput
+	(
 		const render_tool::FormatOptions& options,
 		render::ModelViewer& viewer,
 		const render::ViewerCamera& view,
@@ -515,7 +521,8 @@ namespace
 	}
 
 	// Applies the shadow settings, renders what the options ask for, and takes the device verdict. False at the first failure.
-	bool RenderViewerChecked(
+	bool RenderViewerChecked
+	(
 		const render_tool::FormatOptions& options,
 		const render::Device& device,
 		render::ModelViewer& viewer,
@@ -564,12 +571,16 @@ namespace
 
 	constexpr ViewerBenchStage VIEWER_BENCH_STAGES[] =
 	{
-		{ .m_Name = "setup (camera, lights, shadow fit)",
-			.m_Milliseconds = &render::ViewerFrameCost::m_SetupMs },
+		{
+			.m_Name = "setup (camera, lights, shadow fit)",
+			.m_Milliseconds = &render::ViewerFrameCost::m_SetupMs,
+		},
 		{ .m_Name = "begin frame", .m_Milliseconds = &render::ViewerFrameCost::m_BeginFrameMs },
 		{ .m_Name = "draw lists", .m_Milliseconds = &render::ViewerFrameCost::m_DrawListMs },
-		{ .m_Name = "frame graph (declare, compile)",
-			.m_Milliseconds = &render::ViewerFrameCost::m_GraphMs },
+		{
+			.m_Name = "frame graph (declare, compile)",
+			.m_Milliseconds = &render::ViewerFrameCost::m_GraphMs,
+		},
 		{ .m_Name = "record commands", .m_Milliseconds = &render::ViewerFrameCost::m_RecordMs },
 		{ .m_Name = "submit and GPU wait", .m_Milliseconds = &render::ViewerFrameCost::m_SubmitMs },
 		{ .m_Name = "total", .m_Milliseconds = &render::ViewerFrameCost::m_TotalMs },
@@ -638,7 +649,8 @@ namespace render_tool
 	// The environment as lighting data. `isShowcase` bakes the larger IBL (MakeShowcaseIBLDesc, `iblSize` overrides its edge) from a
 	// larger source cube; the golden runs keep VIEWER_IBL and their small cube so their stored pictures stay comparable. Prints what it
 	// built and how long the bake took on `jobSystem`.
-	bool BuildEnvironment(
+	bool BuildEnvironment
+	(
 		const char* name,
 		const char* searchDirectory,
 		bool isShowcase,
@@ -714,7 +726,8 @@ namespace render_tool
 
 	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
 	// benchmark's frames instead of one picture.
-	int RenderViewer(
+	int RenderViewer
+	(
 		const FormatOptions& options,
 		const char* modelName,
 		const char* environment,
@@ -743,15 +756,15 @@ namespace render_tool
 		render::ModelViewer viewer;
 
 		if (!render::CreateModelViewer
-			(
-				viewer,
-				device,
-				size,
-				size,
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
-				core::HeapAllocator(),
-				options.m_HdrFormat
-			))
+		(
+			viewer,
+			device,
+			size,
+			size,
+			options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
+			core::HeapAllocator(),
+			options.m_HdrFormat
+		))
 		{
 			render::DestroyDevice(device);
 
@@ -914,7 +927,8 @@ namespace render_tool
 		std::printf
 		(
 			"%s\n",
-			isSame ? "PASS: the bake is the same for any thread count"
+			isSame
+				? "PASS: the bake is the same for any thread count"
 				: "FAIL: serial and parallel bakes differ"
 		);
 

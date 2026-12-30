@@ -190,8 +190,8 @@ int main(int argc, char** argv)
 	// Synchronization validation: the loader-wide feature list (VK_LAYER_ENABLES) and the layer's own setting.
 	if (!isEnvironmentGiven &&
 		(!SetEnvironment("PRISMLAB_VULKAN_VALIDATION", ENVIRONMENT_ENABLED) ||
-		 !SetEnvironment("VK_LAYER_ENABLES", SYNC_VALIDATION_FEATURE) ||
-		 !SetEnvironment("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true")))
+			!SetEnvironment("VK_LAYER_ENABLES", SYNC_VALIDATION_FEATURE) ||
+			!SetEnvironment("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true")))
 	{
 		std::printf("FAIL: cannot set the validation environment: %s\n", SDL_GetError());
 

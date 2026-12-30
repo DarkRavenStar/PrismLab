@@ -55,14 +55,14 @@ namespace
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 
 		if (!render::CreateModelViewer
-			(
-				gpu.m_Viewer,
-				editorGpu.m_Device,
-				gpu.m_SizeTracker.m_CurrentWidth,
-				gpu.m_SizeTracker.m_CurrentHeight,
-				shaderDirectory,
-				editorGpu.m_Context.m_Allocator
-			))
+		(
+			gpu.m_Viewer,
+			editorGpu.m_Device,
+			gpu.m_SizeTracker.m_CurrentWidth,
+			gpu.m_SizeTracker.m_CurrentHeight,
+			shaderDirectory,
+			editorGpu.m_Context.m_Allocator
+		))
 		{
 			CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);
 
@@ -77,7 +77,8 @@ namespace
 
 	// Uploads the image of graph slot `slot` to the viewer. False when the model has no image there or the upload failed
 	// (logged).
-	bool BindModelImageToGraphSlot(
+	bool BindModelImageToGraphSlot
+	(
 		editor::ModelViewerGPU& gpu,
 		const render::ModelAsset& model,
 		u32 slot,
@@ -116,7 +117,8 @@ namespace
 	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
 	// fill is cleared, so no texture of the previous model stays bound. `prepared` (may be null): ModelLoad::m_GraphPrepared, the
 	// mip levels made off this thread.
-	void BindModelImagesToGraph(
+	void BindModelImagesToGraph
+	(
 		editor::ModelViewerGPU& gpu,
 		const render::ModelAsset& model,
 		jobs::JobSystem* jobs,
@@ -137,7 +139,8 @@ namespace
 	// Loads the glTF at `path`, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
 	// The load returns when it is done. `jobs` (may be null) is where the model's texture blocks encode in parallel; without it
 	// they encode one after the other on this thread (minutes for a model of 4K textures on a phone).
-	bool LoadModel(
+	bool LoadModel
+	(
 		editor::ModelViewerGPU& gpu,
 		editor::ModelViewerPanel& panel,
 		editor::OutlinerPanel* outliner,
@@ -188,7 +191,8 @@ namespace
 	// A viewer made again after a lost device holds no model. When the chosen model is not the one the Outliner scene was
 	// filled from (the choice waits over unsaved edits, or did not load), nothing else brings the scene's model back: it is
 	// loaded here, inside this frame, and the scene stays as it is.
-	void RestoreShownModel(
+	void RestoreShownModel
+	(
 		editor::ModelViewerGPU& gpu,
 		editor::ModelViewerPanel& panel,
 		editor::OutlinerPanel& outliner,
@@ -303,7 +307,8 @@ namespace
 	}
 
 	// Once per frame: advances the load and, when it is ready and still wanted, uploads it on this thread. Never waits.
-	void UpdateBackgroundLoad(
+	void UpdateBackgroundLoad
+	(
 		editor::ModelViewerGPU& gpu,
 		editor::ModelViewerPanel& panel,
 		editor::OutlinerPanel* outliner,
@@ -386,7 +391,8 @@ namespace
 	}
 
 	// A Radiance .hdr or an OpenEXR image, told apart by its bytes.
-	bool DecodeEnvironmentImage(
+	bool DecodeEnvironmentImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,
@@ -559,7 +565,8 @@ namespace
 	}
 
 	// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
-	void UpdateGraphMaterial(
+	void UpdateGraphMaterial
+	(
 		editor::ModelViewerGPU& gpu,
 		editor::EditorGPU& editorGpu,
 		editor::ModelViewerPanel& panel,
@@ -650,7 +657,8 @@ namespace
 namespace editor
 {
 	// Picks and starts this frame's model load, then the background load's progress, the waiting status and the environment.
-	static void UpdateModelAndEnvironment(
+	static void UpdateModelAndEnvironment
+	(
 		ModelViewerGPU& gpu,
 		ModelViewerPanel& panel,
 		OutlinerPanel* outliner,
@@ -819,7 +827,8 @@ namespace editor
 	}
 
 	// Renders the viewer into gpu.m_Texture, by wrapping its colour target or by readback and upload.
-	static void RenderViewerPicture(
+	static void RenderViewerPicture
+	(
 		ModelViewerGPU& gpu,
 		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
@@ -897,7 +906,8 @@ namespace editor
 		}
 	}
 
-	SDL_Texture* UpdateModelViewerGPU(
+	SDL_Texture* UpdateModelViewerGPU
+	(
 		ModelViewerGPU& gpu,
 		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,

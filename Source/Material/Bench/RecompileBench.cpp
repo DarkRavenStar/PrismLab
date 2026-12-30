@@ -42,10 +42,12 @@ namespace
 		std::sort(samples.begin(), samples.end());
 
 		return
-		{ .m_MedianMicroseconds = samples[samples.size() / 2] * MICROSECONDS_PER_SECOND,
-				 .m_P95Microseconds = samples[static_cast<size_t>(static_cast<double>(samples.size() - 1) * P95_FRACTION)] *
-					 MICROSECONDS_PER_SECOND,
-				 .m_HlslBytes = hlslBytes };
+		{
+			.m_MedianMicroseconds = samples[samples.size() / 2] * MICROSECONDS_PER_SECOND,
+			.m_P95Microseconds =
+				samples[static_cast<size_t>(static_cast<double>(samples.size() - 1) * P95_FRACTION)] * MICROSECONDS_PER_SECOND,
+			.m_HlslBytes = hlslBytes,
+		};
 	}
 
 	Timing TimeFresh(graph::Graph& g, const mat::NodeCatalog& catalogue, u32 runs)

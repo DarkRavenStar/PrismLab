@@ -76,16 +76,22 @@ namespace
 		const editor_host::HostArguments& options = host.m_Options;
 		loop.m_DefaultIdleAfterFrames = loop.m_FrameLimiterConfig.m_IdleAfterFrames;
 		loop.m_IsIdleRedrawAllowed = loop.m_FrameLimiterConfig.m_IsEnabled &&
-			platform::IsIdleRedrawAllowed(
-			{
-				.m_IsHeadless = host.m_IsHeadless,
-				.m_IsScripted = options.m_DemoName[0] != '\0' || options.m_IsSelfTest ||
-					options.m_Workspace.m_TourPath[0] != '\0' || options.m_TourFramePrefix != nullptr ||
-					options.m_SelfTestFramePrefix != nullptr,
-				.m_CountsFrames = options.m_IsSmokeRun || options.m_ScreenshotPath != nullptr || options.m_ShouldReportTiming ||
-					options.m_ZoneSummaryPath != nullptr,
-				.m_IsBenchmark = options.m_ShouldDisableFrameLimit,
-			});
+			platform::IsIdleRedrawAllowed
+			(
+				{
+					.m_IsHeadless = host.m_IsHeadless,
+					.m_IsScripted = options.m_DemoName[0] != '\0' ||
+						options.m_IsSelfTest ||
+						options.m_Workspace.m_TourPath[0] != '\0' ||
+						options.m_TourFramePrefix != nullptr ||
+						options.m_SelfTestFramePrefix != nullptr,
+					.m_CountsFrames = options.m_IsSmokeRun ||
+						options.m_ScreenshotPath != nullptr ||
+						options.m_ShouldReportTiming ||
+						options.m_ZoneSummaryPath != nullptr,
+					.m_IsBenchmark = options.m_ShouldDisableFrameLimit,
+				}
+			);
 
 		loop.m_IdleRedrawConfig.m_IsEnabled = loop.m_IsIdleRedrawAllowed;
 	}
@@ -113,8 +119,8 @@ namespace
 
 		frame.m_SelfTest =
 			options.m_SelfTestFramePrefix
-			? editor::GetSelfTestFrameInfo(loop.m_SelfTest)
-			: editor::SelfTestFrameInfo{};
+				? editor::GetSelfTestFrameInfo(loop.m_SelfTest)
+				: editor::SelfTestFrameInfo{};
 
 		frame.m_FailedCountBefore = loop.m_SelfTest.m_FailedCount;
 		frame.m_IsHoverFrame = loop.m_SelfTestHoverFrames > 0;
@@ -394,7 +400,7 @@ namespace
 			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
 			(options.m_IsSelfTest &&
 				(loop.m_SelfTest.m_IsDone ||
-				(options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed))
+					(options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed))
 			);
 	}
 
@@ -503,8 +509,9 @@ namespace
 				"rendered %d frames: video driver %s, renderer %s",
 				loop.m_FrameCount,
 				SDL_GetCurrentVideoDriver(),
-				host.m_Window.m_IsNativeVulkan ? editor::NATIVE_VULKAN_RENDERER_NAME
-											   : SDL_GetRendererName(host.m_Window.m_Renderer)
+				host.m_Window.m_IsNativeVulkan
+					? editor::NATIVE_VULKAN_RENDERER_NAME
+					: SDL_GetRendererName(host.m_Window.m_Renderer)
 			);
 		}
 
@@ -538,8 +545,9 @@ namespace editor_host
 	{
 		CORE_ASSERT_MESSAGE
 		(
-			host.m_Application != nullptr && host.m_Jobs != nullptr &&
-				(host.m_Window.m_Renderer != nullptr || host.m_Window.m_IsNativeVulkan),
+			host.m_Application != nullptr &&
+			host.m_Jobs != nullptr &&
+			(host.m_Window.m_Renderer != nullptr || host.m_Window.m_IsNativeVulkan),
 			"application, job system and renderer (or native Vulkan mode) exist before the frame loop"
 		);
 
@@ -557,7 +565,9 @@ namespace editor_host
 
 		// The job policy can switch the background queue off; a load submitted to it would then never start.
 		const bool hasBackgroundQueue = hasJobWorkers && host.m_Jobs->m_BackgroundLane != nullptr;
-		const bool isLoadingInBackground = !host.m_IsHeadless && hasBackgroundQueue && options.m_DemoName[0] == '\0' &&
+		const bool isLoadingInBackground = !host.m_IsHeadless &&
+			hasBackgroundQueue &&
+			options.m_DemoName[0] == '\0' &&
 			options.m_Workspace.m_TourPath[0] == '\0';
 		loop.m_LoadJobs = isLoadingInBackground ? host.m_Jobs : nullptr;
 		SetTextureCacheFolder(application.m_ModelViewerGpu);

@@ -81,7 +81,8 @@ namespace
 		context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From);
 	}
 
-	void BoxOverMixAndValue(
+	void BoxOverMixAndValue
+	(
 		editor::self_test::TestContext& context,
 		i32 caseFrame,
 		ImGuiKey modifier,
@@ -108,7 +109,8 @@ namespace
 	}
 
 	// Mix Color and Principled BSDF are dragged by the header of `dragged`, with `before` selected at the press.
-	void DragTwoNodes(
+	void DragTwoNodes
+	(
 		editor::self_test::TestContext& context,
 		i32 caseFrame,
 		ImGuiKey modifier,
@@ -668,8 +670,13 @@ namespace editor::self_test
 		{
 			const editor::ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
 			context.m_Case.m_ScreenPoint =
-				button ? ui::Vec2{ .x = button->m_Rect.min.x - 30.0f,
-					.y = ui::RectCenter(button->m_Rect).y } : ui::Vec2{};
+				button
+					? ui::Vec2
+					{
+						.x = button->m_Rect.min.x - 30.0f,
+						.y = ui::RectCenter(button->m_Rect).y,
+					}
+					: ui::Vec2{};
 		}
 
 		if (caseFrame >= 5 && caseFrame < 8)
@@ -701,7 +708,9 @@ namespace editor::self_test
 
 		const f32 restoredValue = SocketValue(context, context.m_Case.m_Socket);
 
-		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup && isSelected &&
+		return context.m_Case.m_IsStartRight &&
+			context.m_Case.m_HasSeenPopup &&
+			isSelected &&
 			restoredValue == context.m_Case.m_Value;
 	}
 

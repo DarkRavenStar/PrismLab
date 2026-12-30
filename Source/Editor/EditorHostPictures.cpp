@@ -53,8 +53,10 @@ namespace
 
 		static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 		{
-			{ "PrismLab document (*.prismdoc)",
-				editor::DOCUMENT_FILE_EXTENSION },
+			{
+				"PrismLab document (*.prismdoc)",
+				editor::DOCUMENT_FILE_EXTENSION,
+			},
 		};
 
 		switch (request)
@@ -113,14 +115,19 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			const u64 textureId = modelViewerGpu.m_HasPicture
-				? editor::SyncVulkanPanelTexture(
-																	application.m_VulkanUi,
-																	application.m_ModelViewerVulkanTexture,
-																	application.m_EditorGpu.m_Device,
-																	modelViewerGpu.m_Viewer.m_ColorTarget
-																)
-															  : 0;
+			u64 textureId = 0;
+
+			if (modelViewerGpu.m_HasPicture)
+			{
+				textureId = editor::SyncVulkanPanelTexture
+				(
+					application.m_VulkanUi,
+					application.m_ModelViewerVulkanTexture,
+					application.m_EditorGpu.m_Device,
+					modelViewerGpu.m_Viewer.m_ColorTarget
+				);
+			}
+
 			modelViewer.m_Texture = textureId;
 			modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
 			modelViewer.m_TextureWidth = textureId != 0 ? modelViewerGpu.m_Width : 0;
@@ -161,14 +168,19 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			const u64 textureId = application.m_StressGPU.m_HasPicture
-				? editor::SyncVulkanPanelTexture(
-																			 application.m_VulkanUi,
-																			 application.m_StressVulkanTexture,
-																			 application.m_EditorGpu.m_Device,
-																			 application.m_StressGPU.m_Renderer.m_ColorTarget
-																		 )
-																	   : 0;
+			u64 textureId = 0;
+
+			if (application.m_StressGPU.m_HasPicture)
+			{
+				textureId = editor::SyncVulkanPanelTexture
+				(
+					application.m_VulkanUi,
+					application.m_StressVulkanTexture,
+					application.m_EditorGpu.m_Device,
+					application.m_StressGPU.m_Renderer.m_ColorTarget
+				);
+			}
+
 			stress.m_TextureId = textureId;
 			stress.m_PictureStats = application.m_StressGPU.m_Stats;
 			stress.m_TextureWidth = textureId != 0 ? application.m_StressGPU.m_Width : 0;
@@ -184,7 +196,8 @@ namespace
 	}
 
 	// Writes a new shader failure to the Log panel (each failure once).
-	void LogMaterialShaderFailure(
+	void LogMaterialShaderFailure
+	(
 		editor_host::FrameLoop& loop,
 		editor::Workspace& workspace,
 		const editor::MaterialResult& material,
@@ -209,7 +222,8 @@ namespace
 	// Updates the renderer's live picture of the material into the Viewport slot (Source/Render/EditorPreview.h): a
 	// new HLSL version recompiles in the background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU
 	// placeholder in the panel.
-	void UpdateMaterialPreview(
+	void UpdateMaterialPreview
+	(
 		editor_host::HostRun& host,
 		editor_host::FrameLoop& loop,
 		editor::ViewportSlot& slot,
@@ -255,14 +269,19 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			const u64 textureId = isPictureOfThisDocument && editorPreview.m_RenderCount > 0
-				? editor::SyncVulkanPanelTexture(
-					  application.m_VulkanUi,
-					  application.m_PreviewVulkanTexture,
-					  application.m_EditorGpu.m_Device,
-					  editorPreview.m_Preview.m_Renderer.m_ColorTarget
-				  )
-				: 0;
+			u64 textureId = 0;
+
+			if (isPictureOfThisDocument && editorPreview.m_RenderCount > 0)
+			{
+				textureId = editor::SyncVulkanPanelTexture
+				(
+					application.m_VulkanUi,
+					application.m_PreviewVulkanTexture,
+					application.m_EditorGpu.m_Device,
+					editorPreview.m_Preview.m_Renderer.m_ColorTarget
+				);
+			}
+
 			slot.m_TextureId = textureId;
 			slot.m_Width = textureId != 0 ? editorPreview.m_Width : 0;
 			slot.m_Height = textureId != 0 ? editorPreview.m_Height : 0;

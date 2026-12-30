@@ -29,17 +29,17 @@ namespace
 			.m_Action = "Redo",
 		},
 #if !PLATFORM_IS_MOBILE
-		{
-			.m_Area = "General",
-			.m_Keys = editor::QUIT_SHORTCUT,
-			.m_Action = "Quit",
-		},
+{
+	.m_Area = "General",
+	.m_Keys = editor::QUIT_SHORTCUT,
+	.m_Action = "Quit",
+},
 #endif
-		{
-			.m_Area = "General",
-			.m_Keys = "Up, Down, Enter",
-			.m_Action = "Choose and run in a search popup",
-		},
+{
+	.m_Area = "General",
+	.m_Keys = "Up, Down, Enter",
+	.m_Action = "Choose and run in a search popup",
+},
 		{
 			.m_Area = "General",
 			.m_Keys = "Escape",

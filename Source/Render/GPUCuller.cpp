@@ -43,11 +43,14 @@ namespace
 
 	static_assert(sizeof(HizPassParameters) == 48);
 
-	const char* const KERNEL_NAMES[render::CULL_KERNEL_COUNT] = { "CSReset",
+	const char* const KERNEL_NAMES[render::CULL_KERNEL_COUNT] =
+	{
+		"CSReset",
 		"CSCount",
 		"CSOffsets",
 		"CSScatter",
-		"CSHistory" };
+		"CSHistory",
+	};
 	// the count kernel for devices with the wave-ops tier: one atomic per bucket and wave (Cull.hlsl)
 	const char* const WAVE_COUNT_KERNEL_NAME = "CSCountWave";
 	// the history kernel for the same devices: at most two atomics per wave (Cull.hlsl)
@@ -74,7 +77,8 @@ namespace
 
 	// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
 	// the current size comes from the buffer record.
-	core::BufferGrowth EnsureBuffer(
+	core::BufferGrowth EnsureBuffer
+	(
 		render::Device& device,
 		render::BufferHandle& handle,
 		u64 bytes,
@@ -148,7 +152,8 @@ namespace
 			name
 		);
 
-		return state != core::BufferGrowth::FAILED && visible != core::BufferGrowth::FAILED &&
+		return state != core::BufferGrowth::FAILED &&
+			visible != core::BufferGrowth::FAILED &&
 			arguments != core::BufferGrowth::FAILED;
 	}
 
@@ -160,7 +165,8 @@ namespace
 	}
 
 	// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
-	void FillPyramidBindings(
+	void FillPyramidBindings
+	(
 		const render::GPUCuller& culler,
 		const render::GPUCullPyramid* pyramid,
 		render::TextureHandle (&bindings)[render::HIZ_MAX_LEVELS]
@@ -184,7 +190,8 @@ namespace
 	}
 
 	// Records one compute pass per listed kernel over the culler's resources.
-	bool RecordKernels(
+	bool RecordKernels
+	(
 		render::GPUCuller& culler,
 		const render::CullView& view,
 		render::GPUCullPhase phase,
@@ -224,8 +231,11 @@ namespace
 			parameters.m_DepthBias = pyramid->m_DepthBias;
 		}
 
-		const render::BufferHandle readOnly[READ_ONLY_BUFFER_COUNT] = { culler.m_CullRecords,
-			culler.m_MeshRecords };
+		const render::BufferHandle readOnly[READ_ONLY_BUFFER_COUNT] =
+		{
+			culler.m_CullRecords,
+			culler.m_MeshRecords,
+		};
 
 		const render::BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] =
 		{
@@ -298,18 +308,20 @@ namespace
 		culler.m_HizKernel = CreateComputePipeline
 		(
 			device,
-			{ .m_DebugName = "HizBuildLevels",
-			  .m_EntryPoint = "CSBuildLevels",
-			  .m_Spirv = spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(spirv.size()),
-			  .m_Dxil = dxil.data(),
-			  .m_DxilSize = static_cast<u32>(dxil.size()),
-			  .m_SamplerCount = 1,
-			  .m_ReadWriteStorageTextureCount = render::HIZ_LEVELS_PER_PASS,
-			  .m_UniformBufferCount = 1,
-			  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
-			  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
-			  .m_ThreadCountZ = 1 }
+			{
+				.m_DebugName = "HizBuildLevels",
+				.m_EntryPoint = "CSBuildLevels",
+				.m_Spirv = spirv.data(),
+				.m_SpirvSize = static_cast<u32>(spirv.size()),
+				.m_Dxil = dxil.data(),
+				.m_DxilSize = static_cast<u32>(dxil.size()),
+				.m_SamplerCount = 1,
+				.m_ReadWriteStorageTextureCount = render::HIZ_LEVELS_PER_PASS,
+				.m_UniformBufferCount = 1,
+				.m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
+				.m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
+				.m_ThreadCountZ = 1,
+			}
 		);
 
 		culler.m_DummyLevel = CreateTexture
@@ -382,19 +394,21 @@ namespace render
 			culler.m_Kernels[k] = CreateComputePipeline
 			(
 				device,
-				{ .m_DebugName = entry,
-				  .m_EntryPoint = entry,
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_ReadOnlyStorageBufferCount = READ_ONLY_BUFFER_COUNT,
-				  .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
-				  .m_SamplerCount = render::HIZ_MAX_LEVELS,
-				  .m_UniformBufferCount = 1,
-				  .m_ThreadCountX = threads,
-				  .m_ThreadCountY = 1,
-				  .m_ThreadCountZ = 1 }
+				{
+					.m_DebugName = entry,
+					.m_EntryPoint = entry,
+					.m_Spirv = spirv.data(),
+					.m_SpirvSize = static_cast<u32>(spirv.size()),
+					.m_Dxil = dxil.data(),
+					.m_DxilSize = static_cast<u32>(dxil.size()),
+					.m_ReadOnlyStorageBufferCount = READ_ONLY_BUFFER_COUNT,
+					.m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
+					.m_SamplerCount = render::HIZ_MAX_LEVELS,
+					.m_UniformBufferCount = 1,
+					.m_ThreadCountX = threads,
+					.m_ThreadCountY = 1,
+					.m_ThreadCountZ = 1,
+				}
 			);
 
 			if (core::IsNullHandle(culler.m_Kernels[k]))
@@ -505,8 +519,7 @@ namespace render
 				.m_IsSupported = true,
 				.m_IsRecommended = true,
 				.m_IsFasterAtAnySize = true,
-				.m_Reason =
-				"compute and indirect draw; GPU culling measured less CPU time on a mobile GPU (ARM Mali GPU)",
+				.m_Reason = "compute and indirect draw; GPU culling measured less CPU time on a mobile GPU (ARM Mali GPU)",
 			};
 		}
 
@@ -611,7 +624,8 @@ namespace render
 	}
 
 	// Packs the instance rows of `ranges` (every row when `allRows`) into the cull-record buffer, through the upload ring.
-	static bool UploadCullRecords(
+	static bool UploadCullRecords
+	(
 		render::GPUCuller& culler,
 		const InstanceTable& instances,
 		bool allRows,
@@ -717,7 +731,8 @@ namespace render
 		return isHistoryZeroed;
 	}
 
-	bool UploadCullTables(
+	bool UploadCullTables
+	(
 		render::GPUCuller& culler,
 		const MeshTable& meshes,
 		const InstanceTable& instances,
@@ -779,13 +794,13 @@ namespace render
 		const u64 bucketPositionBytes = static_cast<u64>(std::max(rows, 1u)) * BUCKET_POSITION_WORDS_PER_ROW * sizeof(u32);
 
 		if (EnsureBuffer
-			(
-				device,
-				culler.m_BucketPositions,
-				bucketPositionBytes,
-				render::BUFFER_USAGE_COMPUTE_WRITE,
-				"CullBucketPositions"
-			) == core::BufferGrowth::FAILED)
+		(
+			device,
+			culler.m_BucketPositions,
+			bucketPositionBytes,
+			render::BUFFER_USAGE_COMPUTE_WRITE,
+			"CullBucketPositions"
+		) == core::BufferGrowth::FAILED)
 		{
 			return false;
 		}
@@ -805,7 +820,8 @@ namespace render
 		return hasCullHistory;
 	}
 
-	bool RecordGPUCullPhase(
+	bool RecordGPUCullPhase
+	(
 		render::GPUCuller& culler,
 		const render::CullView& view,
 		render::GPUCullPhase phase,
@@ -827,7 +843,8 @@ namespace render
 		return RecordKernels(culler, view, render::GPUCullPhase::OCCLUSION_PHASE_2, &pyramid, culler.m_Outputs[1], kernels, 1);
 	}
 
-	bool RecordHizPass(
+	bool RecordHizPass
+	(
 		render::GPUCuller& culler,
 		render::TextureHandle source,
 		u32 depthWidth,
@@ -842,7 +859,9 @@ namespace render
 
 		const bool hasSource = core::FindHandlePoolItem(device.m_Textures, source) != nullptr;
 
-		if (levelCount == 0 || levelCount > render::HIZ_LEVELS_PER_PASS || firstLevel + levelCount > render::HIZ_MAX_LEVELS ||
+		if (levelCount == 0 ||
+			levelCount > render::HIZ_LEVELS_PER_PASS ||
+			firstLevel + levelCount > render::HIZ_MAX_LEVELS ||
 			!hasSource)
 		{
 			return false;
@@ -897,7 +916,8 @@ namespace render
 		return true;
 	}
 
-	bool RecordHizPyramid(
+	bool RecordHizPyramid
+	(
 		render::GPUCuller& culler,
 		render::TextureHandle depth,
 		u32 depthWidth,

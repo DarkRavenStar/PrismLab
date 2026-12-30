@@ -292,8 +292,9 @@ namespace
 
 		for (u32 i = 0; i < textureCount; ++i)
 		{
-			resources[count + i] = bound.m_Samplers != nullptr ? render::vulkan::PackSampler(bound.m_Samplers[i])
-															   : render::vulkan::PackSampler({});
+			resources[count + i] = bound.m_Samplers != nullptr
+				? render::vulkan::PackSampler(bound.m_Samplers[i])
+				: render::vulkan::PackSampler({});
 		}
 
 		for (u32 i = 0; i < textureCount; ++i)
@@ -313,7 +314,8 @@ namespace
 	}
 
 	// The explicit sampler bound beside texture `index` when it is valid, else the sampler kind of the texture itself.
-	static VkSampler ChooseSampler(
+	static VkSampler ChooseSampler
+	(
 		render::Device& device,
 		const SetResources& bound,
 		u32 index,
@@ -388,8 +390,11 @@ namespace
 			}
 
 			const u32 binding = bound.m_TextureCount + i;
-			out.m_Images[binding] = { .imageView = texture->m_View,
-				.imageLayout = VK_IMAGE_LAYOUT_GENERAL };
+			out.m_Images[binding] =
+			{
+				.imageView = texture->m_View,
+				.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+			};
 
 			out.m_Writes[binding] =
 			{
@@ -531,7 +536,8 @@ namespace
 	};
 
 	// Binds one graphics stage's resource set and uniform set when they changed; false when a resource set could not be made.
-	static bool FlushStageBindings(
+	static bool FlushStageBindings
+	(
 		render::Device& device,
 		const render::vulkan::VulkanGraphicsPipeline& pipeline,
 		const StageSetIndices& stageSets
@@ -685,7 +691,8 @@ namespace
 
 	// Binds the compute pipeline's two resource sets: set 0 holds the sampled textures then the read-only buffers, set 1
 	// the read-write storage textures then the read-write buffers. False when a set could not be made.
-	static bool BindComputeResourceSets(
+	static bool BindComputeResourceSets
+	(
 		render::Device& device,
 		const render::vulkan::VulkanComputePipeline& pipeline,
 		render::vulkan::StageBindings& bindings
@@ -1013,7 +1020,8 @@ namespace render
 		// attachment layout (its old contents are discarded: the resolve writes every pixel) and the rendering info averages
 		// the samples into it when the pass ends. The resolve happens inside vkCmdEndRendering, so on a tile GPU the samples
 		// are averaged in tile memory and only the single-sample result is written out.
-		static void BeginResolveAttachment(
+		static void BeginResolveAttachment
+		(
 			render::Device& device,
 			const ColorAttachment& attachment,
 			VkRenderingAttachmentInfo& color
@@ -1034,7 +1042,8 @@ namespace render
 		}
 
 		// Moves the colour attachments into their layout and fills their rendering infos, one per colour of `desc`.
-		static void BeginColorAttachments(
+		static void BeginColorAttachments
+		(
 			render::Device& device,
 			const render::RenderPassDesc& desc,
 			VkRenderingAttachmentInfo* colors,
@@ -1076,7 +1085,8 @@ namespace render
 		}
 
 		// Moves the depth attachment into its layout and fills its rendering info.
-		static void BeginDepthAttachment(
+		static void BeginDepthAttachment
+		(
 			render::Device& device,
 			const render::RenderPassDesc& desc,
 			VkRenderingAttachmentInfo& depth,
@@ -1153,8 +1163,10 @@ namespace render
 			}
 
 			VkRenderingAttachmentInfo colors[render::MAX_COLOR_ATTACHMENTS] = {};
-			VkRenderingAttachmentInfo depth = { .sType =
-				VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+			VkRenderingAttachmentInfo depth =
+			{
+				.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+			};
 
 			PassExtent extent;
 			vk.m_PassAttachmentCount = 0;
@@ -1185,12 +1197,14 @@ namespace render
 			vkCmdBeginRendering(vk.m_CommandBuffer, &info);
 			// The flipped viewport of SDL GPU's Vulkan driver: +Y up in clip space, as on Direct3D 12, so one shader serves both.
 			const VkViewport viewport =
-			{ .x = 0.0f,
-										  .y = static_cast<float>(height),
-										  .width = static_cast<float>(width),
-										  .height = -static_cast<float>(height),
-										  .minDepth = 0.0f,
-										  .maxDepth = 1.0f };
+			{
+				.x = 0.0f,
+				.y = static_cast<float>(height),
+				.width = static_cast<float>(width),
+				.height = -static_cast<float>(height),
+				.minDepth = 0.0f,
+				.maxDepth = 1.0f,
+			};
 
 			const VkRect2D scissor =
 			{
@@ -1289,7 +1303,8 @@ namespace render
 			}
 		}
 
-		void BindVulkanVertexBuffers(
+		void BindVulkanVertexBuffers
+		(
 			render::Device& device,
 			u32 firstSlot,
 			const render::BufferHandle* buffers,
@@ -1363,7 +1378,8 @@ namespace render
 			device.m_Vulkan->m_IsIndexBindingBroken = false;
 		}
 
-		void BindVulkanStorageBuffers(
+		void BindVulkanStorageBuffers
+		(
 			render::Device& device,
 			render::vulkan::StageIndex stage,
 			u32 firstSlot,
@@ -1385,7 +1401,8 @@ namespace render
 			}
 		}
 
-		void BindVulkanTextures(
+		void BindVulkanTextures
+		(
 			render::Device& device,
 			render::vulkan::StageIndex stage,
 			u32 firstSlot,
@@ -1529,7 +1546,8 @@ namespace render
 			return true;
 		}
 
-		bool VulkanDrawIndexed(
+		bool VulkanDrawIndexed
+		(
 			render::Device& device,
 			u32 indexCount,
 			u32 instanceCount,
@@ -1598,7 +1616,8 @@ namespace render
 			return true;
 		}
 
-		bool VulkanDrawIndexedIndirectCount(
+		bool VulkanDrawIndexedIndirectCount
+		(
 			render::Device& device,
 			render::BufferHandle arguments,
 			u32 offset,
@@ -1653,7 +1672,8 @@ namespace render
 		}
 
 		// ------------------------------------------------------------------------------------------------ compute
-		bool BeginVulkanComputePass(
+		bool BeginVulkanComputePass
+		(
 			render::Device& device,
 			const render::TextureHandle* readWriteTextures,
 			u32 readWriteTextureCount,
@@ -1663,7 +1683,9 @@ namespace render
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
-			if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen || readWriteBufferCount > render::MAX_BOUND_STORAGE_BUFFERS ||
+			if (vk.m_IsRenderPassOpen ||
+				vk.m_IsComputePassOpen ||
+				readWriteBufferCount > render::MAX_BOUND_STORAGE_BUFFERS ||
 				readWriteTextureCount > render::MAX_BOUND_STORAGE_TEXTURES)
 			{
 				CORE_LOG_ERROR("render: compute pass cannot begin here");
@@ -1804,9 +1826,11 @@ namespace render
 
 			const bool hasAsyncComputeTier = HasTier(device.m_Capabilities, DEVICE_TIER_ASYNC_COMPUTE);
 
-			if (!hasAsyncComputeTier || vk.m_RecordingQueue != &vk.m_Graphics ||
+			if (!hasAsyncComputeTier ||
+				vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_IsRenderPassOpen ||
-				vk.m_IsComputePassOpen || vk.m_CommandBuffer == VK_NULL_HANDLE)
+				vk.m_IsComputePassOpen ||
+				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
 			}
@@ -1876,8 +1900,11 @@ namespace render
 				return;
 			}
 
-			const VkDebugUtilsLabelEXT label = { .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
-				.pLabelName = name };
+			const VkDebugUtilsLabelEXT label =
+			{
+				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+				.pLabelName = name,
+			};
 
 			vkCmdBeginDebugUtilsLabelEXT(vk.m_CommandBuffer, &label);
 		}
@@ -1896,8 +1923,10 @@ namespace render
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
-			if (vk.m_TimestampPool == VK_NULL_HANDLE || vk.m_TimerCount >= render::MAX_GPU_TIMERS ||
-				vk.m_TimerDepth >= render::MAX_GPU_TIMERS || vk.m_RecordingQueue != &vk.m_Graphics ||
+			if (vk.m_TimestampPool == VK_NULL_HANDLE ||
+				vk.m_TimerCount >= render::MAX_GPU_TIMERS ||
+				vk.m_TimerDepth >= render::MAX_GPU_TIMERS ||
+				vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				// Not timed, but still counted so the matching EndGPUTimer pops this scope and no other. Deeper than the stack holds,
@@ -1935,10 +1964,12 @@ namespace render
 
 			--vk.m_TimerDepth;
 			const u32 timer =
-				vk.m_TimerDepth < render::MAX_GPU_TIMERS ? vk.m_TimerStack[vk.m_TimerDepth]
-				: render::INVALID_BINDLESS_INDEX;
+				vk.m_TimerDepth < render::MAX_GPU_TIMERS
+					? vk.m_TimerStack[vk.m_TimerDepth]
+					: render::INVALID_BINDLESS_INDEX;
 
-			if (timer == render::INVALID_BINDLESS_INDEX || vk.m_RecordingQueue != &vk.m_Graphics ||
+			if (timer == render::INVALID_BINDLESS_INDEX ||
+				vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -1973,9 +2004,15 @@ namespace render
 			isDepth = IsDepthFormat(record->m_Format);
 		}
 
-		if (texture == nullptr || record == nullptr || vk.m_IsFrameOpen || vk.m_IsDeviceLost || vk.m_HasLostWork ||
-			record->m_SampleCount != SINGLE_SAMPLE || isDepth ||
-			texture->m_View == VK_NULL_HANDLE || texture->m_IsAliased ||
+		if (texture == nullptr ||
+			record == nullptr ||
+			vk.m_IsFrameOpen ||
+			vk.m_IsDeviceLost ||
+			vk.m_HasLostWork ||
+			record->m_SampleCount != SINGLE_SAMPLE ||
+			isDepth ||
+			texture->m_View == VK_NULL_HANDLE ||
+			texture->m_IsAliased ||
 			!texture->m_CanSample)
 		{
 			return false;

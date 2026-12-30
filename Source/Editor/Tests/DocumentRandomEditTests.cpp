@@ -176,7 +176,9 @@ namespace
 	// The writes of a drag may continue the step before them; every other edit makes a step of its own.
 	bool CanContinueStep(RandomEdit edit)
 	{
-		return edit == RandomEdit::SET_WIDTH || edit == RandomEdit::SET_COMPONENT || edit == RandomEdit::SET_COLOR ||
+		return edit == RandomEdit::SET_WIDTH ||
+			edit == RandomEdit::SET_COMPONENT ||
+			edit == RandomEdit::SET_COLOR ||
 			edit == RandomEdit::MOVE_SELECTION;
 	}
 

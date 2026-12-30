@@ -122,7 +122,8 @@ namespace
 	}
 
 	// Strokes one visible link: the outline or shadow first, then the body.
-	void StrokeLink(
+	void StrokeLink
+	(
 		const ui::Painter& painter,
 		const ui::CanvasState& canvasState,
 		const ui::Bezier& curve,
@@ -144,8 +145,8 @@ namespace
 		const f32 linkWidthScale = ui::LinkWidthScale(hot, isHighlighted);
 		const f32 baseWidth =
 			painter.m_IsLowZoomLod
-			? painter.Px(ui::CANVAS_LOD_LINK_WIDTH)
-			: std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
+				? painter.Px(ui::CANVAS_LOD_LINK_WIDTH)
+				: std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
 
 		const f32 width = baseWidth * linkWidthScale;
 		const u32 segmentCount = LinkSegmentCount(painter);
@@ -280,8 +281,10 @@ namespace ui
 		const ui::GraphView& graphView = *painter.m_Graph;
 		const ui::Rect screenRect = ui::ExpandRect
 		(
-			{ .min = FromImVec2(ToImVec2(painter.m_Origin)),
-			.max = painter.m_Origin + canvasState.m_ScreenSize },
+			{
+				.min = FromImVec2(ToImVec2(painter.m_Origin)),
+				.max = painter.m_Origin + canvasState.m_ScreenSize,
+			},
 			40.0f
 		);
 
@@ -317,7 +320,8 @@ namespace ui
 
 		if (isGpu && hasLinks)
 		{
-			painter.AddGPUCommand(ui::CanvasGPUCommand{
+			painter.AddGPUCommand(ui::CanvasGPUCommand
+			{
 				.m_Type = ui::CanvasGPUCommandType::WIRES,
 				.m_Count = static_cast<u32>(graphView.m_Links.size()),
 			});

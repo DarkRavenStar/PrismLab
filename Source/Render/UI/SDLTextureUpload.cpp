@@ -13,7 +13,8 @@ namespace
 	constexpr const char* GPU_RENDERER_NAME = "gpu";
 
 	// Shared body of both public wrappers; `retiredTexture` is null for the immediate-destroy variant.
-	bool WrapSDLGPUTextureImpl(
+	bool WrapSDLGPUTextureImpl
+	(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_Texture** retiredTexture,
@@ -117,7 +118,8 @@ namespace render
 		return SDL_UpdateTexture(texture, nullptr, rgba, static_cast<int>(width * 4));
 	}
 
-	bool UploadRGBAToSDLTextureDeferringOld(
+	bool UploadRGBAToSDLTextureDeferringOld
+	(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_Texture*& retiredTexture,
@@ -166,7 +168,8 @@ namespace render
 		return WrapSDLGPUTextureImpl(renderer, texture, nullptr, gpuTexture, width, height);
 	}
 
-	bool WrapSDLGPUTextureDeferringOld(
+	bool WrapSDLGPUTextureDeferringOld
+	(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_Texture*& retiredTexture,

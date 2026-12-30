@@ -143,7 +143,8 @@ namespace
 {
 
 	// Appends `first` + `second` plus a terminator to this batch. False when out of memory.
-	bool AppendChange(
+	bool AppendChange
+	(
 		platform::FileWatcherNative& native,
 		platform::FileChangeType type,
 		const char* first,
@@ -392,8 +393,9 @@ namespace
 			// ABORTED: the read was cancelled, for example because the thread that issued it ended. Issue it again.
 			if (error != ERROR_OPERATION_ABORTED && error != ERROR_NOTIFY_ENUM_DIR)
 			{
-				return error == ERROR_ACCESS_DENIED ? platform::PlatformStatus::PERMISSION_DENIED
-													: platform::PlatformStatus::IO_ERROR;
+				return error == ERROR_ACCESS_DENIED
+					? platform::PlatformStatus::PERMISSION_DENIED
+					: platform::PlatformStatus::IO_ERROR;
 			}
 
 			if (!AppendChange(native, platform::FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
@@ -405,15 +407,17 @@ namespace
 		}
 
 		native.m_IsReadPending = false;
-		const bool isConverted = byteCount == 0 ? AppendChange(
-													  native,
-													  platform::FileChangeType::OVERFLOWED,
-													  nullptr,
-													  0,
-													  nullptr,
-													  0
-												  ) // the kernel's queue overflowed
-												: ConvertEvents(native, byteCount);
+		bool isConverted = false;
+
+		if (byteCount == 0)
+		{
+			// the kernel's queue overflowed
+			isConverted = AppendChange(native, platform::FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0);
+		}
+		else
+		{
+			isConverted = ConvertEvents(native, byteCount);
+		}
 
 		if (!isConverted)
 		{
@@ -511,7 +515,8 @@ namespace
 		row.m_DirectoryOffset = offset;
 		row.m_DirectoryLength = relativeLength;
 
-		return core::Push(native.m_Watches, row) ? platform::PlatformStatus::OK
+		return core::Push(native.m_Watches, row)
+			? platform::PlatformStatus::OK
 			: platform::PlatformStatus::OUT_OF_MEMORY;
 	}
 
@@ -522,7 +527,8 @@ namespace
 
 	// Handles one directory entry of AddSubtreeWatches: a directory gets a watch and is queued for descent, a file is
 	// reported as ADDED when `reportFiles` is set. Returns the status that decides whether the scan goes on.
-	platform::PlatformStatus WatchSubtreeChild(
+	platform::PlatformStatus WatchSubtreeChild
+	(
 		platform::FileWatcherNative& native,
 		const char* childRelative,
 		u32 childLength,
@@ -569,7 +575,8 @@ namespace
 
 	// Handles one entry found in `current`: dot entries, names too long and entries that cannot be examined are skipped
 	// (status OK); a directory gets a watch and is queued, a file is reported when `reportFiles` is set.
-	static platform::PlatformStatus ScanSubtreeEntry(
+	static platform::PlatformStatus ScanSubtreeEntry
+	(
 		platform::FileWatcherNative& native,
 		const std::string& current,
 		const char* entryName,
@@ -627,14 +634,15 @@ namespace
 
 		const bool isSkipped = status == platform::PlatformStatus::OK ||
 			(!isStartDirectory &&
-			 (status == platform::PlatformStatus::NOT_FOUND ||
-			 	status == platform::PlatformStatus::PERMISSION_DENIED));
+				(status == platform::PlatformStatus::NOT_FOUND ||
+					status == platform::PlatformStatus::PERMISSION_DENIED));
 
 		return isSkipped ? platform::PlatformStatus::OK : status;
 	}
 
 	// Handles every entry of the open `directory` until one fails; that status is returned (OK when all went well).
-	platform::PlatformStatus ScanDirectoryEntries(
+	platform::PlatformStatus ScanDirectoryEntries
+	(
 		platform::FileWatcherNative& native,
 		const std::string& current,
 		DIR* directory,
@@ -661,7 +669,8 @@ namespace
 
 	// Watches every directory below `relativeDirectory`. With `reportFiles`, files found are reported as ADDED: they
 	// were created before the new directory's watch existed, so no event for them will come.
-	platform::PlatformStatus AddSubtreeWatches(
+	platform::PlatformStatus AddSubtreeWatches
+	(
 		platform::FileWatcherNative& native,
 		const char* relativeDirectory,
 		u32 relativeLength,
@@ -872,7 +881,8 @@ namespace
 	}
 
 	// A directory was created or moved in, or got readable: watches it and everything below it.
-	static platform::PlatformStatus WatchNewDirectory(
+	static platform::PlatformStatus WatchNewDirectory
+	(
 		platform::FileWatcherNative& native,
 		const char* relative,
 		u32 relativeLength
@@ -1158,8 +1168,8 @@ namespace platform
 
 		const u32 bufferBytes =
 			desc.m_EventBufferBytes < MINIMUM_EVENT_BUFFER_BYTES
-			? MINIMUM_EVENT_BUFFER_BYTES
-			: desc.m_EventBufferBytes;
+				? MINIMUM_EVENT_BUFFER_BYTES
+				: desc.m_EventBufferBytes;
 		platform::FileWatcherNative* native = static_cast<platform::FileWatcherNative*>
 		(
 			core::Allocate(desc.m_Allocator, sizeof(platform::FileWatcherNative), alignof(platform::FileWatcherNative))

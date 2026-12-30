@@ -108,16 +108,16 @@ namespace
 			const u32 size = LARGE_TEXTURE_SIZE >> mip;
 			FillLevelPattern(pixels, size, size, mip);
 			isEveryLevelAccepted = render::UploadToTextureLevel
-								   (
-									   device,
-									   texture,
-									   pixels.data(),
-									   static_cast<u32>(pixels.size()),
-									   size,
-									   size,
-									   mip,
-									   0
-								   ) &&
+			(
+				device,
+				texture,
+				pixels.data(),
+				static_cast<u32>(pixels.size()),
+				size,
+				size,
+				mip,
+				0
+			) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)
@@ -307,16 +307,16 @@ namespace
 			}
 
 			isEveryLevelAccepted = render::UploadToTextureLevel
-								   (
-									   device,
-									   texture,
-									   blocks.data(),
-									   static_cast<u32>(blocks.size()),
-									   width,
-									   height,
-									   mip,
-									   0
-								   ) &&
+			(
+				device,
+				texture,
+				blocks.data(),
+				static_cast<u32>(blocks.size()),
+				width,
+				height,
+				mip,
+				0
+			) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)

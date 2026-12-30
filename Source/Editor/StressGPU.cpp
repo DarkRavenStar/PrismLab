@@ -89,15 +89,15 @@ namespace
 		}
 
 		if (!render::CreateRenderer
-			(
-				gpu.m_Renderer,
-				editorGpu.m_Device,
-				gpu.m_Width,
-				gpu.m_Height,
-				editorGpu.m_ShaderBlobs,
-				editorGpu.m_Context,
-				render::DEFAULT_VIEW_SAMPLE_COUNT // a view the user looks at; the device may give fewer
-			))
+		(
+			gpu.m_Renderer,
+			editorGpu.m_Device,
+			gpu.m_Width,
+			gpu.m_Height,
+			editorGpu.m_ShaderBlobs,
+			editorGpu.m_Context,
+			render::DEFAULT_VIEW_SAMPLE_COUNT // a view the user looks at; the device may give fewer
+		))
 		{
 			return false;
 		}
@@ -264,7 +264,8 @@ namespace
 
 	// Returns true when the zero-readback path succeeded (or rendered nothing to fall back from); false when wrapping
 	// failed and the caller should fall back to CPU readback + upload.
-	bool RenderStressPictureZeroReadback(
+	bool RenderStressPictureZeroReadback
+	(
 		editor::StressGPU& gpu,
 		editor::EditorGPU& editorGpu,
 		editor::StressPanel& panel,
@@ -299,13 +300,13 @@ namespace
 		}
 
 		if (render::WrapSDLGPUTexture
-			(
-				renderer,
-				gpu.m_Texture,
-				render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Renderer.m_ColorTarget),
-				gpu.m_Width,
-				gpu.m_Height
-			))
+		(
+			renderer,
+			gpu.m_Texture,
+			render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Renderer.m_ColorTarget),
+			gpu.m_Width,
+			gpu.m_Height
+		))
 		{
 			++gpu.m_PictureCount;
 			gpu.m_HasPicture = true;
@@ -324,7 +325,8 @@ namespace
 
 	// One RenderScene of the panel's scene from its orbiting camera, wrapped zero-readback on a shared SDL_GPUDevice
 	// or read back and uploaded when devices differ; remembers the key it drew for (gpu.m_PictureHash) on success.
-	void RenderStressPicture(
+	void RenderStressPicture
+	(
 		editor::StressGPU& gpu,
 		editor::EditorGPU& editorGpu,
 		editor::StressPanel& panel,
@@ -386,14 +388,14 @@ namespace
 				gpu.m_PictureHash = editor::HashStressPicture(pictureKey);
 			}
 			else if (render::UploadRGBAToSDLTextureDeferringOld
-					 (
-						 renderer,
-						 gpu.m_Texture,
-						 gpu.m_RetiredTexture,
-						 gpu.m_Pixels.data(),
-						 gpu.m_Width,
-						 gpu.m_Height
-					 ))
+			(
+				renderer,
+				gpu.m_Texture,
+				gpu.m_RetiredTexture,
+				gpu.m_Pixels.data(),
+				gpu.m_Width,
+				gpu.m_Height
+			))
 			{
 				++gpu.m_PictureCount;
 				gpu.m_HasPicture = true;
@@ -411,7 +413,8 @@ namespace
 
 namespace editor
 {
-	SDL_Texture* UpdateStressGPU(
+	SDL_Texture* UpdateStressGPU
+	(
 		StressGPU& gpu,
 		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,

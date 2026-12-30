@@ -32,8 +32,11 @@ namespace
 		const bool isCountAttachable = (device.m_Capabilities.m_AttachmentSampleCounts & desc.m_SampleCount) != 0;
 		const bool isSupported = isValidCount && isCountAttachable;
 
-		const bool isAttachmentOnly = desc.m_Type == render::TextureType::TEXTURE_2D && desc.m_MipLevels <= 1 &&
-			!desc.m_IsSampledOnly && !desc.m_IsComputeWritable && !desc.m_IsSampledDepth;
+		const bool isAttachmentOnly = desc.m_Type == render::TextureType::TEXTURE_2D &&
+			desc.m_MipLevels <= 1 &&
+			!desc.m_IsSampledOnly &&
+			!desc.m_IsComputeWritable &&
+			!desc.m_IsSampledDepth;
 
 		if (isSupported && isAttachmentOnly)
 		{
@@ -304,14 +307,15 @@ namespace render
 			const bool repeat = render::IsMaterialImageFormat(desc.m_Format) && !isCube;
 			const SDL_GPUSamplerAddressMode address =
 				repeat
-				? SDL_GPU_SAMPLERADDRESSMODE_REPEAT
-				: SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+					? SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+					: SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
 			SDL_GPUSamplerCreateInfo samplerInfo = {};
 			samplerInfo.min_filter = SDL_GPU_FILTER_LINEAR;
 			samplerInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
 			samplerInfo.mipmap_mode =
-				desc.m_MipLevels > 1 ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
-				: SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+				desc.m_MipLevels > 1
+					? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
+					: SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
 			samplerInfo.address_mode_u = address;
 			samplerInfo.address_mode_v = address;
 			samplerInfo.address_mode_w = address;
@@ -336,8 +340,9 @@ namespace render
 		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 		const SDL_GPUTextureCreateInfo info =
 		{
-			.type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
-			: SDL_GPU_TEXTURETYPE_2D,
+			.type = isCube
+				? SDL_GPU_TEXTURETYPE_CUBE
+				: SDL_GPU_TEXTURETYPE_2D,
 			.format = ToSDL(desc.m_Format),
 			.usage = ChooseSDLTextureUsage(desc, isDepth),
 			.width = desc.m_Width,
@@ -491,7 +496,8 @@ namespace render
 
 		const auto toFilter = [](SamplerFilterMode filter)
 		{
-			return filter == SamplerFilterMode::NEAREST ? SDL_GPU_FILTER_NEAREST
+			return filter == SamplerFilterMode::NEAREST
+				? SDL_GPU_FILTER_NEAREST
 				: SDL_GPU_FILTER_LINEAR;
 		};
 
@@ -512,7 +518,7 @@ namespace render
 		info.mag_filter = toFilter(desc.m_MagFilter);
 		info.mipmap_mode = desc.m_MipFilter == SamplerFilterMode::NEAREST
 			? SDL_GPU_SAMPLERMIPMAPMODE_NEAREST
-																		  : SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+			: SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
 		info.address_mode_u = toAddress(desc.m_AddressU);
 		info.address_mode_v = toAddress(desc.m_AddressV);
 		info.address_mode_w = toAddress(desc.m_AddressW);
@@ -701,7 +707,8 @@ namespace render
 		block = AliasingBlock{};
 	}
 
-	render::TextureHandle CreateAliasedTexture(
+	render::TextureHandle CreateAliasedTexture
+	(
 		render::Device& device,
 		const TextureDesc& desc,
 		const AliasingBlock& block,

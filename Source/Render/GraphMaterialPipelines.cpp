@@ -12,7 +12,8 @@ namespace render
 		return !isShaderNull && !isPipelineNull;
 	}
 
-	bool SwapGraphMaterialPipelines(
+	bool SwapGraphMaterialPipelines
+	(
 		GraphMaterialPipelines& current,
 		const GraphMaterialPipelines& candidate,
 		GraphMaterialPipelines& retired

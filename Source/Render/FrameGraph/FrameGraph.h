@@ -615,7 +615,8 @@ namespace render
 			void (*destroy)(void*) = std::is_trivially_destructible_v<Stored> ? nullptr : &DestroyCallable<Stored>;
 			void* memory = AllocateFrameGraphStorage(graph, sizeof(Stored), alignof(Stored), destroy);
 
-			return memory != nullptr ? new (memory) Stored(std::forward<Callable>(callable))
+			return memory != nullptr
+				? new (memory) Stored(std::forward<Callable>(callable))
 				: nullptr;
 		}
 	} // namespace detail
@@ -759,7 +760,8 @@ namespace render
 	);
 
 	// The same returning a new plan (tests, one-off callers).
-	inline FrameGraphAliasingPlan PlanAliasing(
+	inline FrameGraphAliasingPlan PlanAliasing
+	(
 		const FrameGraph& graph,
 		const std::vector<u64>& slotBytes,
 		const std::vector<u64>& slotAlignments
@@ -793,7 +795,8 @@ namespace render
 	);
 
 	// Convenience overload for tests and one-off callers.
-	inline void PlanAliasingBarriers(
+	inline void PlanAliasingBarriers
+	(
 		const FrameGraph& graph,
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,

@@ -4,7 +4,7 @@
 # A key left out keeps the formatter's default; an unknown key stops the run. Keys: Docs/CodeFormat/Formatter.md.
 Version: 1
 ClangFormat: .clang-format
-ParenOwnLine: CallsAndDeclarations  # '(' of a multi-line call or declaration on its own line
+ParenOwnLine: All                   # '(' of every multi-line parameter or argument list on its own line
 TrailingComma: true
 BraceOwnLine: true
 ExpandInitializer:

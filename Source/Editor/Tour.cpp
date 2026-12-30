@@ -621,8 +621,10 @@ namespace
 			return FailCheck(error, where + "m_Modifiers '" + step.m_Modifiers + "' is not Ctrl, Shift or Alt joined by '+'");
 		}
 
-		const bool areNumbersFinite = std::isfinite(step.m_DragOffset[0]) && std::isfinite(step.m_DragOffset[1]) &&
-			std::isfinite(step.m_Wheel[0]) && std::isfinite(step.m_Wheel[1]);
+		const bool areNumbersFinite = std::isfinite(step.m_DragOffset[0]) &&
+			std::isfinite(step.m_DragOffset[1]) &&
+			std::isfinite(step.m_Wheel[0]) &&
+			std::isfinite(step.m_Wheel[1]);
 
 		if (!areNumbersFinite)
 		{

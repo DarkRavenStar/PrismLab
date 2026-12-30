@@ -324,6 +324,15 @@ Expect(
     b"Call\n    (\n" in RunWithConfig(paren_off_config, ["--passes=paren-own-line"]).stdout,
 )
 
+DEFINITION = b"void Set(\n    int width,\n    int height\n)\n{\n}\n"
+MOVED_DEFINITION = DEFINITION.replace(b"Set(", b"Set\n(")
+
+for mode, expected in (("Calls", DEFINITION), ("CallsAndDeclarations", DEFINITION), ("All", MOVED_DEFINITION)):
+    Expect(
+        f"ParenOwnLine: {mode} lays out a function with a body",
+        RunWithConfig(f"Version: 1\nParenOwnLine: {mode}\n", stdin=DEFINITION).stdout == expected,
+    )
+
 Expect(
     "BlankBetweenBlocks: false adds no blank line",
     b"    }\n\n    c();" not in RunWithConfig(YAML_ALL.replace("BlankBetweenBlocks: true", "BlankBetweenBlocks: false")).stdout,

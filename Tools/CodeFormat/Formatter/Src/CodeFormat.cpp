@@ -142,7 +142,8 @@ namespace codeformat
 			{
 				while (m_Position < m_End && *m_Position != '\n')
 				{
-					if (*m_Position == '\\' && m_Position + 1 < m_End &&
+					if (*m_Position == '\\' &&
+						m_Position + 1 < m_End &&
 						(m_Position[1] == '\n' ||
 							(m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')))
 					{
@@ -336,7 +337,8 @@ namespace codeformat
 		};
 	} // namespace
 
-	bool TokenizeFrom(
+	bool TokenizeFrom
+	(
 		std::string_view text,
 		u32 startOffset,
 		u32 startLine,
@@ -389,8 +391,18 @@ namespace codeformat
 
 		bool IsBlockLeadKeyword(std::string_view s)
 		{
-			return s == "else" || s == "do" || s == "try" || s == "const" || s == "override" || s == "final" ||
-				s == "noexcept" || s == "mutable" || s == "volatile" || s == "consteval" || s == "__try" || s == "__finally";
+			return s == "else" ||
+				s == "do" ||
+				s == "try" ||
+				s == "const" ||
+				s == "override" ||
+				s == "final" ||
+				s == "noexcept" ||
+				s == "mutable" ||
+				s == "volatile" ||
+				s == "consteval" ||
+				s == "__try" ||
+				s == "__finally";
 		}
 
 		// Called for every identifier, so it dispatches on the length before comparing.
@@ -407,7 +419,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+			return tokens.m_Types[i] == TokenType::PUNCTUATION
+				? source.m_Text[tokens.m_Offsets[i]]
 				: '\0';
 		}
 
@@ -465,7 +478,8 @@ namespace codeformat
 			return false;
 		}
 
-		u8 ClassifyBrace(
+		u8 ClassifyBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 previousToken,
@@ -500,7 +514,8 @@ namespace codeformat
 
 			if (previousPunctuation == '{')
 			{
-				return parentBraceType == StructureTable::BRACE_LIST ? StructureTable::BRACE_LIST
+				return parentBraceType == StructureTable::BRACE_LIST
+					? StructureTable::BRACE_LIST
 					: StructureTable::BRACE_BLOCK;
 			}
 
@@ -536,7 +551,9 @@ namespace codeformat
 
 			const bool hasPreviousWord = previousWord.size() > 0;
 
-			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && hasPreviousWord &&
+			if (!(statementState & FLAG_TYPE_KEYWORD) &&
+				(statementState & FLAG_PAREN_CLOSED) &&
+				hasPreviousWord &&
 				tokenBeforePrevious != INVALID_INDEX)
 			{
 				// `Foo() : m_A{ ... }, m_B{ ... }`: a member initializer, not the function body.
@@ -575,7 +592,8 @@ namespace codeformat
 		}
 
 		// A ')' or ']' at `i`: pairs it with the innermost open bracket when that is its opener; a ')' also leaves one paren level.
-		void CloseParenOrSquare(
+		void CloseParenOrSquare
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 i,
@@ -612,7 +630,8 @@ namespace codeformat
 		}
 
 		// A '{' at `i`: classifies it from the statement so far and opens a frame that remembers that statement.
-		void OpenBrace(
+		void OpenBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 i,
@@ -625,8 +644,8 @@ namespace codeformat
 		{
 			const u32 parent =
 				work.m_BraceFrames.empty()
-				? u32(StructureTable::BRACE_BLOCK)
-				: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
+					? u32(StructureTable::BRACE_BLOCK)
+					: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
 
 			const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
 			out.m_BraceTypes[i] = brace;
@@ -636,7 +655,8 @@ namespace codeformat
 		}
 
 		// A '}' at `i`: pairs it with the innermost open '{' and restores the statement state around a list.
-		void CloseBrace(
+		void CloseBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 i,
@@ -666,7 +686,8 @@ namespace codeformat
 		}
 
 		// A punctuation token at `i` of the forward scan: tracks brackets, paren depth, statement ends and brace types.
-		void AnalyzePunctuation(
+		void AnalyzePunctuation
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 i,
@@ -883,7 +904,8 @@ namespace codeformat
 	// ---------------------------------------------------------------------------------------------------------------------
 	// Emit
 	// ---------------------------------------------------------------------------------------------------------------------
-	bool ApplyEdits(
+	bool ApplyEdits
+	(
 		const SourceText& source,
 		const EditTable& edits,
 		const FormatOptions& options,
@@ -1006,7 +1028,7 @@ namespace codeformat
 
 			const StructureQuery query = local
 				? MakeLocalQuery(source, work.tokens, work.m_LocalMemo)
-											   : MakeFullQuery(source, work.tokens, work.m_Structure);
+				: MakeFullQuery(source, work.tokens, work.m_Structure);
 
 			for (std::size_t i = 0; i < PassCount(); ++i)
 			{

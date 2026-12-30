@@ -48,7 +48,8 @@ namespace
 		);
 	}
 
-	void AddReadbackPass(
+	void AddReadbackPass
+	(
 		rg::FrameGraph& graph,
 		const char* name,
 		rg::FrameGraphTexture texture,

@@ -60,16 +60,16 @@ namespace render::gputest
 	bool CreateTestDevice(Device& device, const CommonOptions& options)
 	{
 		if (!CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-					.m_MaxDrawIndirectCount = options.m_MaxDrawIndirectCount,
-				}
-			))
+		(
+			device,
+			{
+				.m_Backend = options.m_Backend,
+				.m_DisabledTiers = options.m_DisabledTiers,
+				.m_IsDebugMode = false,
+				.m_FrameSlotCount = options.m_FrameSlotCount,
+				.m_MaxDrawIndirectCount = options.m_MaxDrawIndirectCount,
+			}
+		))
 		{
 			const bool isGpuRequired = IsGPURequired();
 			std::printf

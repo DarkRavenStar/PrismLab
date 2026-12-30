@@ -88,7 +88,8 @@ namespace editor
 		return OpenImportedMaterial(workspace, description, label, report.Count(material::Severity::WARNING));
 	}
 
-	bool OpenImportedMaterial(
+	bool OpenImportedMaterial
+	(
 		editor::Workspace& workspace,
 		const material::MaterialDescription& description,
 		const char* label,

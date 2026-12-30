@@ -24,31 +24,39 @@ namespace fuzz
 		static const editor::DocumentFile file = []
 		{
 			editor::DocumentFile built;
-			built.m_Nodes.push_back(
-			{
-				.m_Type = "OpenPbrSurface",
-				.m_Settings = {},
-			});
+			built.m_Nodes.push_back
+			(
+				{
+					.m_Type = "OpenPbrSurface",
+					.m_Settings = {},
+				}
+			);
 
-			built.m_Nodes.push_back(
-			{
-				.m_Type = "MaterialOutput",
-				.m_Settings = {},
-			});
+			built.m_Nodes.push_back
+			(
+				{
+					.m_Type = "MaterialOutput",
+					.m_Settings = {},
+				}
+			);
 
-			built.m_Nodes.push_back(
-			{
-				.m_Type = "RGB",
-				.m_Settings = {},
-			});
+			built.m_Nodes.push_back
+			(
+				{
+					.m_Type = "RGB",
+					.m_Settings = {},
+				}
+			);
 
-			built.m_Links.push_back(
-			{
-				.m_FromNode = 0,
-				.m_FromOutput = 0,
-				.m_ToNode = 1,
-				.m_ToInput = 0,
-			});
+			built.m_Links.push_back
+			(
+				{
+					.m_FromNode = 0,
+					.m_FromOutput = 0,
+					.m_ToNode = 1,
+					.m_ToInput = 0,
+				}
+			);
 
 			return built;
 		}();

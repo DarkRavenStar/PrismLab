@@ -53,7 +53,8 @@ namespace
 		core::Array<u64> m_Hashes; // core::HashBytes64 of the key of m_Instructions
 	};
 
-	void AddDiagnostic(
+	void AddDiagnostic
+	(
 		std::vector<material::Diagnostic>& diagnostics,
 		material::DiagnosticCode code,
 		graph::NodeHandle node,
@@ -70,7 +71,8 @@ namespace
 	}
 
 	// A warning: the compiler repaired something and the result is still usable, so Lower does not fail on it.
-	void AddWarning(
+	void AddWarning
+	(
 		std::vector<material::Diagnostic>& diagnostics,
 		material::DiagnosticCode code,
 		graph::NodeHandle node,
@@ -262,7 +264,7 @@ namespace
 	{
 		return inputSocket.m_Index < state.m_Links.m_From.m_Count
 			? state.m_Links.m_From[inputSocket.m_Index]
-																  : graph::SocketHandle{};
+			: graph::SocketHandle{};
 	}
 
 	// The "input 'x' of kind <tail>" message shared by the per-input diagnostics.
@@ -364,7 +366,8 @@ namespace
 
 		const size_t defaultCount = state.m_Defaults.m_IsSet.size();
 		const bool isSet = socket.m_Index < defaultCount && state.m_Defaults.m_IsSet[socket.m_Index];
-		const f32 typed = isSet ? state.m_Defaults.m_Value[socket.m_Index].x
+		const f32 typed = isSet
+			? state.m_Defaults.m_Value[socket.m_Index].x
 			: catalog.m_Sockets.m_Default[row].x;
 
 		if (!std::isfinite(typed))
@@ -400,7 +403,7 @@ namespace
 
 		textureSlot = value <= 0.0f                     ? 0u
 			: value >= material::TEXTURE_SLOT_COUNT - 1 ? material::TEXTURE_SLOT_COUNT - 1
-														: static_cast<u32>(value);
+			: static_cast<u32>(value);
 
 		return true;
 	}
@@ -411,14 +414,17 @@ namespace
 		CORE_ASSERT(slot < state.m_Arguments.m_Count);
 		const u32 row = nk.m_InputBegin + slot;
 		const material::SocketType wantedType = state.m_Catalog.m_Sockets.m_Type[row];
-		const material::SourceRef source{ .m_Node = nk.m_Node,
+		const material::SourceRef source
+		{
+			.m_Node = nk.m_Node,
 			.m_IsOutput = 0,
-			.m_Slot = static_cast<u8>(slot) };
+			.m_Slot = static_cast<u8>(slot),
+		};
 
 		const u32 linkedValue =
 			from.m_Index < state.m_ValueOfOutput.m_Count
-			? state.m_ValueOfOutput[from.m_Index]
-			: material::INVALID_VALUE;
+				? state.m_ValueOfOutput[from.m_Index]
+				: material::INVALID_VALUE;
 
 		if (linkedValue == material::INVALID_VALUE)
 		{
@@ -470,9 +476,12 @@ namespace
 		material::IR& ir = state.m_Ir;
 		const u32 row = nk.m_InputBegin + slot;
 		const material::SocketType wantedType = catalog.m_Sockets.m_Type[row];
-		const material::SourceRef source{ .m_Node = nk.m_Node,
+		const material::SourceRef source
+		{
+			.m_Node = nk.m_Node,
 			.m_IsOutput = 0,
-			.m_Slot = static_cast<u8>(slot) };
+			.m_Slot = static_cast<u8>(slot),
+		};
 
 		switch (catalog.m_Sockets.m_DefaultType[row])
 		{
@@ -506,7 +515,8 @@ namespace
 				const bool isSet = socket.m_Index < defaultCount && state.m_Defaults.m_IsSet[socket.m_Index];
 				const material::Vec4 value = MaskToType
 				(
-					isSet ? state.m_Defaults.m_Value[socket.m_Index]
+					isSet
+						? state.m_Defaults.m_Value[socket.m_Index]
 						: catalog.m_Sockets.m_Default[row],
 					material::ValueTypeOf(wantedType)
 				);
@@ -670,9 +680,12 @@ namespace
 		const u32 row = nk.m_OutputBegin + slot;
 		const material::Op op = catalog.m_Sockets.m_Op[row];
 		const material::ValueType type = material::ValueTypeOf(catalog.m_Sockets.m_Type[row]);
-		const material::SourceRef source{ .m_Node = nk.m_Node,
+		const material::SourceRef source
+		{
+			.m_Node = nk.m_Node,
 			.m_IsOutput = 1,
-			.m_Slot = static_cast<u8>(slot) };
+			.m_Slot = static_cast<u8>(slot),
+		};
 
 		if (op == material::Op::PASS_THROUGH)
 		{
@@ -944,14 +957,17 @@ namespace
 
 		if (ir.m_Immediate[i] == static_cast<u32>(material::Builtin::CHECKER))
 		{
-			return type == material::ValueType::F3 && first == material::ValueType::F2 &&
+			return type == material::ValueType::F3 &&
+				first == material::ValueType::F2 &&
 				second == material::ValueType::F1;
 		}
 
 		// FRESNEL_SCHLICK: ior, normal, view
 		const material::ValueType third = ir.m_Type[Argument(ir, i, 2)];
-		const bool isFresnelSignature = type == material::ValueType::F1 && first == material::ValueType::F1 &&
-			second == material::ValueType::F3 && third == material::ValueType::F3;
+		const bool isFresnelSignature = type == material::ValueType::F1 &&
+			first == material::ValueType::F1 &&
+			second == material::ValueType::F3 &&
+			third == material::ValueType::F3;
 
 		return isFresnelSignature;
 	}
@@ -978,7 +994,8 @@ namespace material
 			"TOO_MANY_INSTRUCTIONS",
 		};
 
-		static_assert(
+		static_assert
+		(
 			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::TOO_MANY_INSTRUCTIONS) + 1
 		);
 
@@ -1012,7 +1029,8 @@ namespace material
 		defaults.m_IsSet[socket.m_Index] = 1;
 	}
 
-	static_assert(
+	static_assert
+	(
 		static_cast<u64>(material::MAX_SHADER_INSTRUCTIONS) * material::SHADER_COMPILE_STACK_BYTES_PER_INSTRUCTION <=
 		jobs::JOB_THREAD_STACK_BYTES / 2
 	);
@@ -1041,7 +1059,8 @@ namespace material
 		return false;
 	}
 
-	bool Lower(
+	bool Lower
+	(
 		graph::Graph& g,
 		const material::NodeCatalog& catalog,
 		const material::SocketDefaults& defaults,
@@ -1063,18 +1082,21 @@ namespace material
 		}
 
 		// Temporaries on `scratch`; the per-node arrays are reused for every node (SetCount per node).
-		LowerState state{ .m_Graph = g,
-						  .m_Catalog = catalog,
-						  .m_Defaults = defaults,
-						  .m_Options = options,
-						  .m_Ir = ir,
-						  .m_Diagnostics = diagnostics,
-						  .m_Links = { .m_From = core::Array<graph::SocketHandle>(scratch) },
-						  .m_ValueOfOutput = core::Array<u32>(scratch),
-						  .m_TypeOfOutput = core::Array<material::SocketType>(scratch),
-						  .m_InputSockets = core::Array<graph::SocketHandle>(scratch),
-						  .m_OutputSockets = core::Array<graph::SocketHandle>(scratch),
-						  .m_Arguments = core::Array<u32>(scratch) };
+		LowerState state
+		{
+			.m_Graph = g,
+			.m_Catalog = catalog,
+			.m_Defaults = defaults,
+			.m_Options = options,
+			.m_Ir = ir,
+			.m_Diagnostics = diagnostics,
+			.m_Links = { .m_From = core::Array<graph::SocketHandle>(scratch) },
+			.m_ValueOfOutput = core::Array<u32>(scratch),
+			.m_TypeOfOutput = core::Array<material::SocketType>(scratch),
+			.m_InputSockets = core::Array<graph::SocketHandle>(scratch),
+			.m_OutputSockets = core::Array<graph::SocketHandle>(scratch),
+			.m_Arguments = core::Array<u32>(scratch),
+		};
 
 		if (!BuildLinkIndex(g, state.m_Links))
 		{
@@ -1120,11 +1142,21 @@ namespace material
 
 	static bool IsArithmeticOp(material::Op op)
 	{
-		return op == material::Op::ADD || op == material::Op::SUBTRACT || op == material::Op::MULTIPLY ||
-			op == material::Op::DIVIDE || op == material::Op::POWER || op == material::Op::MINIMUM ||
-			op == material::Op::MAXIMUM || op == material::Op::ABSOLUTE || op == material::Op::SQUARE_ROOT ||
-			op == material::Op::SINE || op == material::Op::COSINE || op == material::Op::FLOOR ||
-			op == material::Op::FRACTION || op == material::Op::SMOOTH_STEP || op == material::Op::REMAP;
+		return op == material::Op::ADD ||
+			op == material::Op::SUBTRACT ||
+			op == material::Op::MULTIPLY ||
+			op == material::Op::DIVIDE ||
+			op == material::Op::POWER ||
+			op == material::Op::MINIMUM ||
+			op == material::Op::MAXIMUM ||
+			op == material::Op::ABSOLUTE ||
+			op == material::Op::SQUARE_ROOT ||
+			op == material::Op::SINE ||
+			op == material::Op::COSINE ||
+			op == material::Op::FLOOR ||
+			op == material::Op::FRACTION ||
+			op == material::Op::SMOOTH_STEP ||
+			op == material::Op::REMAP;
 	}
 
 	// Per-op checks for ops whose immediate indexes a table. Returns nullptr when valid.
@@ -1613,9 +1645,13 @@ namespace material
 	static void FoldIfConstant(material::IR& ir, u32 i, OptimizeStats& stats)
 	{
 		const material::Op op = ir.m_Op[i];
-		const bool isFoldable = op != material::Op::CONSTANT && op != material::Op::PARAMETER &&
-			op != material::Op::ATTRIBUTE && op != material::Op::SURFACE && op != material::Op::OUTPUT &&
-			op != material::Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
+		const bool isFoldable = op != material::Op::CONSTANT &&
+			op != material::Op::PARAMETER &&
+			op != material::Op::ATTRIBUTE &&
+			op != material::Op::SURFACE &&
+			op != material::Op::OUTPUT &&
+			op != material::Op::TEXTURE &&
+			ir.m_ArgumentCount[i] > 0;
 		bool areArgumentsConstant = isFoldable;
 
 		for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
@@ -1786,7 +1822,8 @@ namespace material
 	}
 
 	// Copies the live instructions of ir into out, compacting values, constants and parameter slots.
-	static void CompactLiveInstructions(
+	static void CompactLiveInstructions
+	(
 		const material::IR& ir,
 		const core::Array<u8>& live,
 		core::Array<u32>& newId,
@@ -2213,14 +2250,15 @@ namespace material
 			case material::Op::NORMALIZE:
 			{
 				const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-				result = length > 0.0f ? material::Vec4
-			{
-				.x = arguments[0].x / length,
-				.y = arguments[0].y / length,
-				.z = arguments[0].z / length,
-				.w = arguments[0].w / length,
-			}
-								   : material::Vec4{};
+				result = length > 0.0f
+					? material::Vec4
+					{
+						.x = arguments[0].x / length,
+						.y = arguments[0].y / length,
+						.z = arguments[0].z / length,
+						.w = arguments[0].w / length,
+					}
+					: material::Vec4{};
 				break;
 			}
 			case material::Op::COMBINE_XYZ:
@@ -2288,7 +2326,8 @@ namespace material
 		return result;
 	}
 
-	material::Vec4 EvaluateOp(
+	material::Vec4 EvaluateOp
+	(
 		material::Op op,
 		material::ValueType type,
 		u32 immediate,
@@ -2393,7 +2432,8 @@ namespace material
 	}
 
 	// Computes the value of instruction `i` from the values of its arguments; `args` is scratch for the argument values.
-	static void InterpretInstruction(
+	static void InterpretInstruction
+	(
 		const material::IR& ir,
 		u32 i,
 		const MaterialInputs& inputs,
@@ -2411,7 +2451,8 @@ namespace material
 			case material::Op::PARAMETER:
 				values[i] = MaskToType
 				(
-					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
+					ir.m_Immediate[i] < parameterValues.size()
+						? parameterValues[ir.m_Immediate[i]]
 						: material::Vec4{},
 					type
 				);
@@ -2423,7 +2464,7 @@ namespace material
 				const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
 					: attribute == Attribute::NORMAL                 ? inputs.m_Normal
 					: attribute == Attribute::POSITION               ? inputs.m_Position
-																	 : inputs.m_ViewDirection;
+					: inputs.m_ViewDirection;
 				values[i] = MaskToType(v, type);
 				break;
 			}
@@ -2490,7 +2531,8 @@ namespace material
 		return true;
 	}
 
-	void Interpret(
+	void Interpret
+	(
 		const material::IR& ir,
 		const MaterialInputs& inputs,
 		const std::vector<material::Vec4>& params,

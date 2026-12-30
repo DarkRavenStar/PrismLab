@@ -54,7 +54,9 @@ namespace
 			captionWidth
 		);
 
-		if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f && input.MousePos.x < input.DisplaySize.x &&
+		if (input.MousePos.x >= 0.0f &&
+			input.MousePos.y >= 0.0f &&
+			input.MousePos.x < input.DisplaySize.x &&
 			input.MousePos.y < input.DisplaySize.y)
 		{
 			const bool isPressed = input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
@@ -108,13 +110,13 @@ namespace
 			const editor::VulkanFrameCaptureRequest& request = picture.m_Request;
 
 			if (!editor::QueueSequenceSurface
-				(
-					loop.m_FrameSequence,
-					picture.m_Pixels,
-					request.m_Prefix,
-					request.m_FirstNumber,
-					request.m_CopyCount
-				))
+			(
+				loop.m_FrameSequence,
+				picture.m_Pixels,
+				request.m_Prefix,
+				request.m_FirstNumber,
+				request.m_CopyCount
+			))
 			{
 				loop.m_HasScreenshotFailed = true;
 			}
@@ -221,9 +223,12 @@ namespace editor_host
 		{
 			--loop.m_SelfTestHoverFrames;
 		}
-		else if (frame.m_SelfTest.m_Name != nullptr && !frame.m_IsCaseFinished &&
-				 (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && !io.MouseDown[0] && !io.MouseDown[1] &&
-				 !io.MouseDown[2])
+		else if (frame.m_SelfTest.m_Name != nullptr &&
+			!frame.m_IsCaseFinished &&
+			(io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) &&
+			!io.MouseDown[0] &&
+			!io.MouseDown[1] &&
+			!io.MouseDown[2])
 		{
 			loop.m_SelfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
 		}
@@ -366,13 +371,13 @@ namespace editor_host
 
 		// One read-back per frame; the copies share one PNG encoded on a job (FrameSequence.h).
 		if (!editor::QueueSequenceFrame
-			(
-				loop.m_FrameSequence,
-				host.m_Window.m_Renderer,
-				plan.m_Prefix,
-				plan.m_FirstNumber,
-				plan.m_CopyCount
-			))
+		(
+			loop.m_FrameSequence,
+			host.m_Window.m_Renderer,
+			plan.m_Prefix,
+			plan.m_FirstNumber,
+			plan.m_CopyCount
+		))
 		{
 			loop.m_HasScreenshotFailed = true;
 		}

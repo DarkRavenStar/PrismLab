@@ -165,11 +165,11 @@ namespace editor_host
 				return false;
 			case SDL_EVENT_MOUSE_MOTION:
 				return event.motion.which == SDL_TOUCH_MOUSEID &&
-				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+					(touch.m_IsGestureActive || touch.m_IsLongPressActive);
 			case SDL_EVENT_MOUSE_BUTTON_DOWN:
 			case SDL_EVENT_MOUSE_BUTTON_UP:
 				return event.button.which == SDL_TOUCH_MOUSEID &&
-				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+					(touch.m_IsGestureActive || touch.m_IsLongPressActive);
 			default: return false;
 		}
 

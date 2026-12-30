@@ -72,7 +72,8 @@ namespace
 	}
 
 	// Adds the edge a glyph outline vertex ends, from `current` to `target`, to `contour`.
-	void AddOutlineEdge(
+	void AddOutlineEdge
+	(
 		msdfgen::Contour& contour,
 		const stbtt_vertex& vertex,
 		const msdfgen::Point2& current,
@@ -136,7 +137,8 @@ namespace
 	}
 
 	// Generates the field of one glyph and writes it into its cell (row 0 of the atlas is the top, msdfgen's row 0 is the bottom).
-	void GenerateGlyphField(
+	void GenerateGlyphField
+	(
 		ui::GlyphWork& work,
 		const ui::FontSettings& settings,
 		f32 marginTexels,
@@ -183,7 +185,8 @@ namespace
 	}
 
 	// The atlas's glyph and kerning tables from the loaded font, and the layout's lookup tables over them.
-	void FinishAtlasTables(
+	void FinishAtlasTables
+	(
 		const std::vector<ui::GlyphWork>& works,
 		std::vector<ui::KerningPair>&& kerning,
 		ui::MSDFAtlas& atlas
@@ -227,7 +230,8 @@ namespace
 	}
 
 	// Packs the cells (the atlas grows until they fit), sizes the atlas and clears its pixels.
-	bool PackGlyphCells(
+	bool PackGlyphCells
+	(
 		const std::vector<ui::GlyphWork>& works,
 		const ui::FontSettings& settings,
 		f32 marginTexels,
@@ -247,14 +251,14 @@ namespace
 		u32 atlasHeight = 0;
 
 		if (!ui::PackRectsGrowing
-			(
-				rects.data(),
-				static_cast<u32>(rects.size()),
-				static_cast<u32>(marginTexels),
-				settings.m_MaxAtlasSize,
-				atlasWidth,
-				atlasHeight
-			))
+		(
+			rects.data(),
+			static_cast<u32>(rects.size()),
+			static_cast<u32>(marginTexels),
+			settings.m_MaxAtlasSize,
+			atlasWidth,
+			atlasHeight
+		))
 		{
 			return false;
 		}
@@ -273,7 +277,8 @@ namespace
 	}
 
 	// Writes each glyph's atlas position and its em-space quad.
-	void PlaceGlyphRecords(
+	void PlaceGlyphRecords
+	(
 		std::vector<ui::GlyphWork>& works,
 		const std::vector<ui::PackRect>& rects,
 		const ui::FontSettings& settings,
@@ -298,7 +303,8 @@ namespace
 	}
 
 	// The distance fields: one job per glyph, each writes only its own cell.
-	void GenerateAtlasFields(
+	void GenerateAtlasFields
+	(
 		jobs::JobSystem* jobs,
 		std::vector<ui::GlyphWork>& works,
 		const ui::FontSettings& settings,
@@ -325,7 +331,8 @@ namespace
 	}
 
 	// Appends the kerning of the glyph `left` with every glyph of the atlas as its right neighbour.
-	void AppendKerningOfLeft(
+	void AppendKerningOfLeft
+	(
 		const stbtt_fontinfo& font,
 		const std::vector<int>& glyphIndices,
 		size_t left,
@@ -339,9 +346,14 @@ namespace
 
 			if (kern != 0)
 			{
-				loaded.m_Kerning.push_back({ .m_LeftCodepoint = loaded.m_Works[left].m_Record.m_Codepoint,
-											 .m_RightCodepoint = loaded.m_Works[right].m_Record.m_Codepoint,
-											 .m_AdvanceEm = static_cast<f32>(kern) * emScale });
+				loaded.m_Kerning.push_back
+				(
+					{
+						.m_LeftCodepoint = loaded.m_Works[left].m_Record.m_Codepoint,
+						.m_RightCodepoint = loaded.m_Works[right].m_Record.m_Codepoint,
+						.m_AdvanceEm = static_cast<f32>(kern) * emScale,
+					}
+				);
 			}
 		}
 	}
@@ -398,7 +410,8 @@ namespace ui
 		}
 	}
 
-	bool LoadFontWithStb(
+	bool LoadFontWithStb
+	(
 		const void* fontData,
 		size_t fontSize,
 		const ui::FontSettings& settings,
@@ -491,7 +504,8 @@ namespace ui
 		return true;
 	}
 
-	bool BuildMSDFAtlas(
+	bool BuildMSDFAtlas
+	(
 		const void* fontData,
 		size_t fontSize,
 		const ui::FontSettings& settings,
@@ -569,9 +583,11 @@ namespace ui
 
 			const size_t pixelByteCount = font.m_Pixels.size();
 
-			if (font.m_Width == 0 || font.m_Height == 0 ||
+			if (font.m_Width == 0 ||
+				font.m_Height == 0 ||
 				pixelByteCount != static_cast<size_t>(font.m_Width) * font.m_Height * 4 ||
-				font.m_PixelsPerEm != fonts[0]->m_PixelsPerEm || font.m_FieldRangePixels != fonts[0]->m_FieldRangePixels)
+				font.m_PixelsPerEm != fonts[0]->m_PixelsPerEm ||
+				font.m_FieldRangePixels != fonts[0]->m_FieldRangePixels)
 			{
 				return false;
 			}

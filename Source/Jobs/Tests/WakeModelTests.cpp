@@ -366,13 +366,18 @@ namespace
 
 	bool IsMemoryOperation(Operation operation)
 	{
-		return operation == Operation::STORE || operation == Operation::LOAD || operation == Operation::FETCH_ADD ||
-			operation == Operation::EXCHANGE || operation == Operation::COMPARE_EXCHANGE || operation == Operation::FENCE;
+		return operation == Operation::STORE ||
+			operation == Operation::LOAD ||
+			operation == Operation::FETCH_ADD ||
+			operation == Operation::EXCHANGE ||
+			operation == Operation::COMPARE_EXCHANGE ||
+			operation == Operation::FENCE;
 	}
 
 	bool IsBranchOperation(Operation operation)
 	{
-		return operation == Operation::BRANCH_IF_ZERO || operation == Operation::BRANCH_IF_NOT_ZERO ||
+		return operation == Operation::BRANCH_IF_ZERO ||
+			operation == Operation::BRANCH_IF_NOT_ZERO ||
 			operation == Operation::JUMP;
 	}
 
@@ -433,7 +438,8 @@ namespace
 	}
 
 	// The successors of one step of one thread.
-	void StepThread(
+	void StepThread
+	(
 		const State& before,
 		u32 thread,
 		const Program& program,
@@ -562,7 +568,8 @@ namespace
 
 	// Every enabled transition: a step of each thread that is neither done nor blocked, and the commit of the oldest entry of
 	// each non-empty store buffer.
-	void Successors(
+	void Successors
+	(
 		const State& state,
 		const std::vector<Program>& programs,
 		const ModelOptions& options,

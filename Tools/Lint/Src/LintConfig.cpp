@@ -269,8 +269,9 @@ namespace prismlint
 		{
 			const bool isMap = keyType == KeyType::AllowanceMap;
 			const std::span<const KeySpec> keys =
-				isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
-				: std::span<const KeySpec>(CAP_KEYS);
+				isMap
+					? std::span<const KeySpec>(ALLOWANCE_KEYS)
+					: std::span<const KeySpec>(CAP_KEYS);
 
 			if (isMap && value.m_Type == TOMLType::Table)
 			{
@@ -308,7 +309,8 @@ namespace prismlint
 			return nullptr;
 		}
 
-		void CheckUnknownKeys(
+		void CheckUnknownKeys
+		(
 			const std::string& where,
 			const TOMLValue& table,
 			std::span<const KeySpec> keys,
@@ -344,7 +346,8 @@ namespace prismlint
 			);
 		}
 
-		void CheckTable(
+		void CheckTable
+		(
 			const std::string& where,
 			const TOMLValue& table,
 			std::span<const KeySpec> keys,
@@ -471,7 +474,8 @@ namespace prismlint
 			}
 		}
 
-		void CheckFoldersOf(
+		void CheckFoldersOf
+		(
 			const std::string& where,
 			const TOMLValue& table,
 			const std::filesystem::path& root,
@@ -690,9 +694,14 @@ namespace prismlint
 			for (std::size_t i = 0; caps != nullptr && i < caps->m_Items.size(); ++i)
 			{
 				const TOMLValue& row = caps->m_Items[i];
-				rule.m_Caps.push_back({ ReadString(row, "path"),
-					ReadString(row, "name"),
-					ReadInteger(row, "count", 0) });
+				rule.m_Caps.push_back
+				(
+					{
+						ReadString(row, "path"),
+						ReadString(row, "name"),
+						ReadInteger(row, "count", 0),
+					}
+				);
 			}
 		}
 
@@ -775,7 +784,8 @@ namespace prismlint
 		return config;
 	}
 
-	bool LoadConfig(
+	bool LoadConfig
+	(
 		const std::filesystem::path& file,
 		const std::filesystem::path& root,
 		LintConfig& config,

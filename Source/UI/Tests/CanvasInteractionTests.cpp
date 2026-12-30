@@ -363,8 +363,11 @@ namespace
 		canvas.m_Options.m_ShowGrid = false;
 		canvas.DrawFrame();
 		const ui::Vec2 corner = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize -
-			ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
-				.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+			ui::Vec2
+			{
+				.x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+				.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+			};
 
 		canvas.MoveMouse(corner);
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -420,14 +423,16 @@ namespace
 	{
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
 		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back(
-		{
-			.m_Title = "Free",
-			.m_Position = FREE_NODE_POSITION,
-			.m_FirstSocket = FREE_NODE_OUTPUT,
-			.m_OutputCount = 1,
-			.m_InputCount = 1,
-		});
+		canvas.m_Nodes.push_back
+		(
+			{
+				.m_Title = "Free",
+				.m_Position = FREE_NODE_POSITION,
+				.m_FirstSocket = FREE_NODE_OUTPUT,
+				.m_OutputCount = 1,
+				.m_InputCount = 1,
+			}
+		);
 
 		canvas.DrawFrame();
 	}
@@ -506,19 +511,23 @@ TEST_CASE("UiCtrlPutsTheDraggedFrameOnTheGridWithAnotherFrameSelected")
 	constexpr f32 SNAP_STEP = ui::GRID_SPACING * 0.5f;
 	HeadlessCanvas canvas;
 	// each frame is the outermost one on one axis, so the corner of both together belongs to neither
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "Low",
-		.m_Position = { .x = 5.0f, .y = 403.0f },
-		.m_Size = { .x = 150.0f, .y = 80.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "Low",
+			.m_Position = { .x = 5.0f, .y = 403.0f },
+			.m_Size = { .x = 150.0f, .y = 80.0f },
+		}
+	);
 
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "Right",
-		.m_Position = { .x = 304.0f, .y = 227.0f },
-		.m_Size = { .x = 150.0f, .y = 80.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "Right",
+			.m_Position = { .x = 304.0f, .y = 227.0f },
+			.m_Size = { .x = 150.0f, .y = 80.0f },
+		}
+	);
 
 	++canvas.m_Revision;
 	canvas.DrawFrame();
@@ -567,12 +576,14 @@ TEST_CASE("UiCtrlDuringADragPutsTheDraggedCardOnTheGrid")
 
 	// a frame around nothing, dragged by its title
 	HeadlessCanvas canvas;
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "frame",
-		.m_Position = ui::Vec2{ .x = 0.0f, .y = 400.0f } + OFF_THE_GRID,
-		.m_Size = { .x = 200.0f, .y = 100.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "frame",
+			.m_Position = ui::Vec2{ .x = 0.0f, .y = 400.0f } + OFF_THE_GRID,
+			.m_Size = { .x = 200.0f, .y = 100.0f },
+		}
+	);
 
 	++canvas.m_Revision;
 	canvas.DrawFrame();
@@ -1125,9 +1136,12 @@ TEST_CASE("UiAPickedUpLinkDroppedOnAnOverlayOrOutsideTheCanvasStays")
 	canvas.m_Options.m_ShowMinimap = true;
 	canvas.DrawFrame();
 	const ui::Vec2 canvasEnd = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize;
-	const ui::Vec2 onMinimap =
-		canvasEnd - ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
-			.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+	const ui::Vec2 onMinimap = canvasEnd -
+		ui::Vec2
+		{
+			.x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+			.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+		};
 
 	const ui::Vec2 outside = canvasEnd + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS };
 
@@ -1912,19 +1926,21 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	atlas.m_Width = 100;
 	atlas.m_Height = 100;
 	atlas.m_AscentEm = 1.0f;
-	atlas.m_Glyphs.push_back(
-	{
-		.m_Codepoint = 'A',
-		.m_AdvanceEm = 1.0f,
-		.m_LeftEm = 0.0f,
-		.m_BottomEm = 0.0f,
-		.m_RightEm = 1.0f,
-		.m_TopEm = 1.0f,
-		.m_AtlasX = 10,
-		.m_AtlasY = 20,
-		.m_AtlasWidth = 20,
-		.m_AtlasHeight = 20,
-	});
+	atlas.m_Glyphs.push_back
+	(
+		{
+			.m_Codepoint = 'A',
+			.m_AdvanceEm = 1.0f,
+			.m_LeftEm = 0.0f,
+			.m_BottomEm = 0.0f,
+			.m_RightEm = 1.0f,
+			.m_TopEm = 1.0f,
+			.m_AtlasX = 10,
+			.m_AtlasY = 20,
+			.m_AtlasWidth = 20,
+			.m_AtlasHeight = 20,
+		}
+	);
 
 	ui::MSDFTextBackend backend;
 	backend.m_Atlas = &atlas;
@@ -1998,19 +2014,21 @@ namespace
 		atlas.m_Width = 100;
 		atlas.m_Height = 100;
 		atlas.m_AscentEm = 1.0f;
-		atlas.m_Glyphs.push_back(
-		{
-			.m_Codepoint = '?',
-			.m_AdvanceEm = 1.0f,
-			.m_LeftEm = 0.0f,
-			.m_BottomEm = 0.0f,
-			.m_RightEm = 1.0f,
-			.m_TopEm = 1.0f,
-			.m_AtlasX = 10,
-			.m_AtlasY = 20,
-			.m_AtlasWidth = 20,
-			.m_AtlasHeight = 20,
-		});
+		atlas.m_Glyphs.push_back
+		(
+			{
+				.m_Codepoint = '?',
+				.m_AdvanceEm = 1.0f,
+				.m_LeftEm = 0.0f,
+				.m_BottomEm = 0.0f,
+				.m_RightEm = 1.0f,
+				.m_TopEm = 1.0f,
+				.m_AtlasX = 10,
+				.m_AtlasY = 20,
+				.m_AtlasWidth = 20,
+				.m_AtlasHeight = 20,
+			}
+		);
 
 		return atlas;
 	}
@@ -2071,12 +2089,15 @@ namespace
 	void AddCardAt(HeadlessCanvas& canvas, ui::Vec2 position)
 	{
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back({
-			.m_Title = "Card",
-			.m_Position = position,
-			.m_FirstSocket = static_cast<u32>(canvas.m_Sockets.size() - 1),
-			.m_OutputCount = 1,
-		});
+		canvas.m_Nodes.push_back
+		(
+			{
+				.m_Title = "Card",
+				.m_Position = position,
+				.m_FirstSocket = static_cast<u32>(canvas.m_Sockets.size() - 1),
+				.m_OutputCount = 1,
+			}
+		);
 
 		++canvas.m_Revision;
 	}
@@ -2257,8 +2278,8 @@ namespace
 		{
 			count +=
 				(command.UserCallback == nullptr && command.ElemCount > 0 && command.TexRef.GetTexID() == texture)
-				? 1u
-				: 0u;
+					? 1u
+					: 0u;
 		}
 
 		return count;
@@ -2348,7 +2369,8 @@ TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 
 			AddCardAt
 			(
 				canvas,
-				ui::Vec2{
+				ui::Vec2
+				{
 					.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
 					.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
 				}
@@ -2386,7 +2408,8 @@ TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
 			AddCardAt
 			(
 				canvas,
-				ui::Vec2{
+				ui::Vec2
+				{
 					.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
 					.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
 				}
@@ -2410,20 +2433,27 @@ namespace
 		const u32 outputSocket = static_cast<u32>(canvas.m_Sockets.size());
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
 		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back(
-		{
-			.m_Title = "Card",
-			.m_Flags = ui::NODE_SHOW_PREVIEW,
-			.m_Position = position,
-			.m_FirstSocket = outputSocket,
-			.m_OutputCount = 1,
-			.m_InputCount = 1,
-		});
+		canvas.m_Nodes.push_back
+		(
+			{
+				.m_Title = "Card",
+				.m_Flags = ui::NODE_SHOW_PREVIEW,
+				.m_Position = position,
+				.m_FirstSocket = outputSocket,
+				.m_OutputCount = 1,
+				.m_InputCount = 1,
+			}
+		);
 
 		if (previousOutputSocket != ui::INVALID_INDEX)
 		{
-			canvas.m_Links.push_back({ .m_FromSocket = previousOutputSocket,
-				.m_ToSocket = outputSocket + 1 });
+			canvas.m_Links.push_back
+			(
+				{
+					.m_FromSocket = previousOutputSocket,
+					.m_ToSocket = outputSocket + 1,
+				}
+			);
 		}
 
 		++canvas.m_Revision;
@@ -2444,7 +2474,8 @@ namespace
 				AddChainedCardAt
 				(
 					canvas,
-					ui::Vec2{
+					ui::Vec2
+					{
 						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
 						.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
 					},
@@ -2867,21 +2898,25 @@ namespace
 			node.m_OutputCount = 1;
 			node.m_InputCount = isReroute ? 1 : 2;
 			graph.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
-			graph.m_Sockets.push_back(
-			{
-				.m_Name = "A",
-				.m_Type = ui::SocketType::FLOAT,
-				.m_Value = 0.5f,
-			});
+			graph.m_Sockets.push_back
+			(
+				{
+					.m_Name = "A",
+					.m_Type = ui::SocketType::FLOAT,
+					.m_Value = 0.5f,
+				}
+			);
 
 			if (!isReroute)
 			{
-				graph.m_Sockets.push_back(
-				{
-					.m_Name = "B",
-					.m_Type = ui::SocketType::FLOAT,
-					.m_Value = 0.25f,
-				});
+				graph.m_Sockets.push_back
+				(
+					{
+						.m_Name = "B",
+						.m_Type = ui::SocketType::FLOAT,
+						.m_Value = 0.25f,
+					}
+				);
 			}
 
 			graph.m_Nodes.push_back(node);
@@ -2898,14 +2933,24 @@ namespace
 
 			if (i + 1 < nodeCount && (i + 1) % columns != 0)
 			{
-				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
-					.m_ToSocket = inputOf(i + 1, 0) });
+				graph.m_Links.push_back
+				(
+					{
+						.m_FromSocket = outputSocket,
+						.m_ToSocket = inputOf(i + 1, 0),
+					}
+				);
 			}
 
 			if (i + columns < nodeCount && graph.m_Nodes[i + columns].m_InputCount > 1)
 			{
-				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
-					.m_ToSocket = inputOf(i + columns, 1) });
+				graph.m_Links.push_back
+				(
+					{
+						.m_FromSocket = outputSocket,
+						.m_ToSocket = inputOf(i + columns, 1),
+					}
+				);
 			}
 		}
 
@@ -2915,12 +2960,15 @@ namespace
 		for (u32 f = 0; f < 6; ++f)
 		{
 			const f32 t = static_cast<f32>(f) / 6.0f;
-			graph.m_Frames.push_back({
-				.m_Title = "Frame",
-				.m_Position = { .x = worldWidth * t * 0.9f, .y = worldHeight * (1.0f - t) * 0.5f },
-				.m_Size = { .x = worldWidth * 0.2f + 300.0f, .y = worldHeight * 0.25f + 200.0f },
-				.m_NestingDepth = static_cast<u8>(f % 3),
-			});
+			graph.m_Frames.push_back
+			(
+				{
+					.m_Title = "Frame",
+					.m_Position = { .x = worldWidth * t * 0.9f, .y = worldHeight * (1.0f - t) * 0.5f },
+					.m_Size = { .x = worldWidth * 0.2f + 300.0f, .y = worldHeight * 0.25f + 200.0f },
+					.m_NestingDepth = static_cast<u8>(f % 3),
+				}
+			);
 		}
 
 		return graph;
@@ -3111,16 +3159,20 @@ namespace
 				CompareHitTests
 				(
 					scene,
-					{ .x = frame.m_Position.x + 5.0f,
-					.y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT + dy },
+					{
+						.x = frame.m_Position.x + 5.0f,
+						.y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT + dy,
+					},
 					counts
 				);
 
 				CompareHitTests
 				(
 					scene,
-					{ .x = frame.m_Position.x + frame.m_Size.x + dy,
-					.y = frame.m_Position.y + 5.0f },
+					{
+						.x = frame.m_Position.x + frame.m_Size.x + dy,
+						.y = frame.m_Position.y + 5.0f,
+					},
 					counts
 				);
 			}
@@ -3328,8 +3380,13 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 
 		for (u32 i = 0; i < QUERIES; ++i)
 		{
-			points.push_back({ .x = visible.min.x + random.Next() * size.x,
-				.y = visible.min.y + random.Next() * size.y });
+			points.push_back
+			(
+				{
+					.x = visible.min.x + random.Next() * size.x,
+					.y = visible.min.y + random.Next() * size.y,
+				}
+			);
 		}
 
 		u32 sink = 0; // keeps the calls from being removed
@@ -3359,22 +3416,22 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 
 		// a hover frame over a still canvas: ComputeLayout finds nothing changed and BuildHitGrid keeps the grid
 		const f64 keptMicroseconds = NanosecondsPerCall
-									 (
-										 REPEATS,
-										 1,
-										 [&]
-										 {
-											 ui::ComputeLayout(scene.m_Grid, view);
-											 scene.BuildGrid();
-										 }
-									 ) *
+		(
+			REPEATS,
+			1,
+			[&]
+			{
+				ui::ComputeLayout(scene.m_Grid, view);
+				scene.BuildGrid();
+			}
+		) *
 			0.001;
 		const f64 recomputeMicroseconds = NanosecondsPerCall
-										  (
-											  REPEATS,
-											  1,
-											  [&] { ui::ComputeLayout(scene.m_Brute, view); }
-										  ) *
+		(
+			REPEATS,
+			1,
+			[&] { ui::ComputeLayout(scene.m_Brute, view); }
+		) *
 			0.001;
 
 		const f64 nodeBrute = time(scene.m_Brute, nodeTest);
@@ -3387,27 +3444,27 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 		const f64 linkBrute = time(scene.m_Brute, linkTest);
 		const f64 linkGrid = time(scene.m_Grid, linkTest);
 		const f64 buildMicroseconds = NanosecondsPerCall
-									  (
-										  REPEATS,
-										  1,
-										  [&]
-										  {
-											  ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
-											  scene.BuildGrid();
-										  }
-									  ) *
+		(
+			REPEATS,
+			1,
+			[&]
+			{
+				ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
+				scene.BuildGrid();
+			}
+		) *
 			0.001;
 		const f64 linkBuildMicroseconds = NanosecondsPerCall
-										  (
-											  REPEATS,
-											  1,
-											  [&]
-											  {
-												  ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
-												  scene.BuildGrid();
-												  MARK_UNUSED(linkTest(scene.m_Grid, points[0]));
-											  }
-										  ) *
+		(
+			REPEATS,
+			1,
+			[&]
+			{
+				ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
+				scene.BuildGrid();
+				MARK_UNUSED(linkTest(scene.m_Grid, points[0]));
+			}
+		) *
 			0.001;
 
 		std::printf
@@ -3733,7 +3790,8 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 				AddChainedCardAt
 				(
 					canvas,
-					ui::Vec2{
+					ui::Vec2
+					{
 						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
 						.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
 					},
@@ -3770,11 +3828,11 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 			canvas.DrawFrame();
 			canvas.DrawFrame(); // the layout and the hit grid are built; the timed frames change nothing
 			const f64 microseconds = NanosecondsPerCall
-									 (
-										 REPEATS,
-										 1,
-										 [&] { canvas.DrawFrame(); }
-									 ) *
+			(
+				REPEATS,
+				1,
+				[&] { canvas.DrawFrame(); }
+			) *
 				0.001;
 			std::printf
 			(
@@ -3909,7 +3967,8 @@ TEST_CASE("CanvasLayoutRebuildDuringNodeDragAt200And2000And10000Cards")
 				AddChainedCardAt
 				(
 					canvas,
-					ui::Vec2{
+					ui::Vec2
+					{
 						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
 						.y = static_cast<f32>(row) * SEPARATE_CARD_SPACING,
 					},
@@ -4070,12 +4129,14 @@ TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
 	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasOverlay.cpp
 	HeadlessCanvas canvas;
 	canvas.m_Options.m_ShowMinimap = true;
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "Group",
-		.m_Position = { .x = -40.0f, .y = -60.0f },
-		.m_Size = { .x = 300.0f, .y = 260.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "Group",
+			.m_Position = { .x = -40.0f, .y = -60.0f },
+			.m_Size = { .x = 300.0f, .y = 260.0f },
+		}
+	);
 
 	++canvas.m_Revision;
 	canvas.DrawFrame();
@@ -4118,12 +4179,14 @@ TEST_CASE("UiADraggedFrameStaysWithItsCards")
 	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasOverlay.cpp
 	HeadlessCanvas canvas;
 	canvas.m_Options.m_ShowMinimap = true;
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "Group",
-		.m_Position = { .x = -40.0f, .y = -60.0f },
-		.m_Size = { .x = 300.0f, .y = 260.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "Group",
+			.m_Position = { .x = -40.0f, .y = -60.0f },
+			.m_Size = { .x = 300.0f, .y = 260.0f },
+		}
+	);
 
 	++canvas.m_Revision;
 	canvas.DrawFrame();
@@ -4168,12 +4231,14 @@ TEST_CASE("UiADoubleClickOnALinkOrWithSpaceHeldIsNotOneOnTheEmptyCanvas")
 TEST_CASE("UiADoubleClickOnAFrameTitleIsNotOneOnTheEmptyCanvas")
 {
 	HeadlessCanvas canvas;
-	canvas.m_Frames.push_back(
-	{
-		.m_Title = "Group",
-		.m_Position = { .x = -40.0f, .y = -60.0f },
-		.m_Size = { .x = 300.0f, .y = 260.0f },
-	});
+	canvas.m_Frames.push_back
+	(
+		{
+			.m_Title = "Group",
+			.m_Position = { .x = -40.0f, .y = -60.0f },
+			.m_Size = { .x = 300.0f, .y = 260.0f },
+		}
+	);
 
 	++canvas.m_Revision;
 	canvas.DrawFrame();

@@ -60,7 +60,7 @@ A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobS
 ### The recorder
 
 The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L28-L51)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB.
-Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L361)):
+Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L364)):
 
 1. Count this thread as an active recorder, then check the switch (both sequentially consistent).
 2. Claim a slot with one relaxed `fetch_add` on a 64-bit counter.
@@ -78,7 +78,7 @@ The counter is 64 bits so that it cannot wrap back into the array on a long run.
 
 ### The summary
 
-`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L215)) runs at the end, not per zone:
+`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L216)) runs at the end, not per zone:
 
 1. Copy every finished slot as a (name, duration) pair.
 2. Sort the pairs by name text, then by duration.

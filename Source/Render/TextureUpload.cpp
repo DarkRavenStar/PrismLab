@@ -38,12 +38,14 @@ namespace render
 		const TextureHandle handle = CreateTexture
 		(
 			device,
-			{ .m_DebugName = debugName,
-			  .m_Width = base.m_Width,
-			  .m_Height = base.m_Height,
-			  .m_Format = texture.m_Format,
-			  .m_MipLevels = static_cast<u32>(texture.m_Levels.size()) - dropped,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = debugName,
+				.m_Width = base.m_Width,
+				.m_Height = base.m_Height,
+				.m_Format = texture.m_Format,
+				.m_MipLevels = static_cast<u32>(texture.m_Levels.size()) - dropped,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		if (core::IsNullHandle(handle))

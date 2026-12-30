@@ -232,15 +232,15 @@ namespace
 		render::Device device;
 
 		if (!render::CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-				}
-			))
+		(
+			device,
+			{
+				.m_Backend = options.m_Backend,
+				.m_DisabledTiers = options.m_DisabledTiers,
+				.m_IsDebugMode = false,
+				.m_FrameSlotCount = options.m_FrameSlotCount,
+			}
+		))
 		{
 			std::printf("SKIP: no GPU device: %s\n", SDL_GetError());
 
@@ -432,15 +432,15 @@ namespace render_tool
 	int OpenDeviceAndShaders(const FormatOptions& options, render::Device& device, render::ShaderBlobs& blobs)
 	{
 		if (!render::CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-				}
-			))
+		(
+			device,
+			{
+				.m_Backend = options.m_Backend,
+				.m_DisabledTiers = options.m_DisabledTiers,
+				.m_IsDebugMode = false,
+				.m_FrameSlotCount = options.m_FrameSlotCount,
+			}
+		))
 		{
 			std::printf
 			(

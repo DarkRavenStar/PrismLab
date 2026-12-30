@@ -192,7 +192,8 @@ namespace
 			},
 		},
 	};
-	static_assert(
+	static_assert
+	(
 		sizeof USAGE_TABLE / sizeof USAGE_TABLE[0] == render::FRAME_GRAPH_USAGE_COUNT,
 		"one usage table row per FrameGraphUsage"
 	);
@@ -250,8 +251,9 @@ namespace
 
 	render::FrameGraphUsage SampledUsage(render::FrameGraphPassType type)
 	{
-		return type == render::FrameGraphPassType::RENDER ? render::FrameGraphUsage::SAMPLED_IN_RENDER
-														  : render::FrameGraphUsage::SAMPLED_IN_COMPUTE;
+		return type == render::FrameGraphPassType::RENDER
+			? render::FrameGraphUsage::SAMPLED_IN_RENDER
+			: render::FrameGraphUsage::SAMPLED_IN_COMPUTE;
 	}
 
 	render::FrameGraphUsage BufferReadUsage(render::FrameGraphPassType type)
@@ -321,7 +323,8 @@ namespace
 	}
 
 	// Whether the compiled pass starts `texture` without loading it (a clear or a don't-care load).
-	static bool IsDiscardedAttachment(
+	static bool IsDiscardedAttachment
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& compiledPass,
 		render::FrameGraphTexture texture
@@ -348,7 +351,8 @@ namespace
 
 	// The uses of the colour and depth attachments of one declared pass, with the resolve targets they write.
 	// False when `needs` is out of memory.
-	static bool CollectAttachmentNeeds(
+	static bool CollectAttachmentNeeds
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& compiledPass,
 		const render::FrameGraphPassRecord& pass,
@@ -407,7 +411,8 @@ namespace
 	}
 
 	// Every use of a resource by the declared passes of one compiled pass, combined per resource. False when `needs` is out of memory.
-	bool CollectNeeds(
+	bool CollectNeeds
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& compiledPass,
 		core::Array<ResourceNeed>& needs
@@ -485,13 +490,15 @@ namespace
 				before.m_Layout = render::TextureLayout::UNDEFINED;
 			}
 
-			graph.m_Transitions.push_back(
-			{
-				.m_IsBuffer = need.m_IsBuffer,
-				.m_Resource = need.m_Resource,
-				.m_Before = before,
-				.m_After = next,
-			});
+			graph.m_Transitions.push_back
+			(
+				{
+					.m_IsBuffer = need.m_IsBuffer,
+					.m_Resource = need.m_Resource,
+					.m_Before = before,
+					.m_After = next,
+				}
+			);
 		}
 
 		if (isWrite)
@@ -517,7 +524,8 @@ namespace
 		track.m_SyncedReadAccess = track.m_SyncedReadAccess | next.m_Access;
 	}
 
-	bool ReserveTransitionScratch(
+	bool ReserveTransitionScratch
+	(
 		core::Array<ResourceTrack>& textureTracks,
 		core::Array<ResourceTrack>& bufferTracks,
 		core::Array<ResourceNeed>& needs,
@@ -579,7 +587,8 @@ namespace
 	};
 
 	// Records a barrier from compiled pass `from` to `to` when they differ (passes merged into one render pass share memory).
-	void AddHazardBarrier(
+	void AddHazardBarrier
+	(
 		render::FrameGraph& graph,
 		bool isBuffer,
 		u32 resource,
@@ -590,16 +599,22 @@ namespace
 	{
 		if (from >= 0 && from != to)
 		{
-			graph.m_Barriers.push_back({ .m_IsBuffer = isBuffer,
-										 .m_Resource = resource,
-										 .m_FromCompiledPass = static_cast<u32>(from),
-										 .m_ToCompiledPass = static_cast<u32>(to),
-										 .m_Hazard = hazard });
+			graph.m_Barriers.push_back
+			(
+				{
+					.m_IsBuffer = isBuffer,
+					.m_Resource = resource,
+					.m_FromCompiledPass = static_cast<u32>(from),
+					.m_ToCompiledPass = static_cast<u32>(to),
+					.m_Hazard = hazard,
+				}
+			);
 		}
 	}
 
 	// A read: a barrier after the last write, and the reader joins the list of readers since.
-	void NoteResourceRead(
+	void NoteResourceRead
+	(
 		render::FrameGraph& graph,
 		BarrierPlanner& planner,
 		PlannerResourceState& state,
@@ -640,7 +655,8 @@ namespace
 	}
 
 	// A write: a barrier after every reader since the last write (or after that write when nobody read), then it is the last write.
-	void NoteResourceWrite(
+	void NoteResourceWrite
+	(
 		render::FrameGraph& graph,
 		BarrierPlanner& planner,
 		PlannerResourceState& state,
@@ -681,7 +697,8 @@ namespace
 	}
 
 	// Notes one access of a resource in compiled pass `compiledPass`.
-	void NoteAccess(
+	void NoteAccess
+	(
 		render::FrameGraph& graph,
 		BarrierPlanner& planner,
 		bool isBuffer,
@@ -815,7 +832,7 @@ namespace render
 		{
 			textureTracks[t].m_Current = graph.m_Textures[t].m_IsImported
 				? render::FRAME_GRAPH_IMPORTED_ENTRY_STATE
-																		  : render::FRAME_GRAPH_TRANSIENT_ENTRY_STATE;
+				: render::FRAME_GRAPH_TRANSIENT_ENTRY_STATE;
 		}
 
 		for (ResourceTrack& track : bufferTracks)
@@ -835,7 +852,8 @@ namespace render
 
 			for (const ResourceNeed& need : needs)
 			{
-				MoveTo(graph, need.m_IsBuffer ? bufferTracks[need.m_Resource]
+				MoveTo(graph, need.m_IsBuffer
+					? bufferTracks[need.m_Resource]
 					: textureTracks[need.m_Resource], need);
 			}
 
@@ -856,13 +874,15 @@ namespace render
 
 			if (texture.m_IsImported && texture.m_FirstCompiledPass >= 0 && isChangedFromExternal)
 			{
-				graph.m_Transitions.push_back(
-				{
-					.m_IsBuffer = false,
-					.m_Resource = t,
-					.m_Before = current,
-					.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
-				});
+				graph.m_Transitions.push_back
+				(
+					{
+						.m_IsBuffer = false,
+						.m_Resource = t,
+						.m_Before = current,
+						.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
+					}
+				);
 			}
 		}
 
@@ -876,13 +896,15 @@ namespace render
 			{
 				render::ResourceState bufferExit = render::FRAME_GRAPH_IMPORTED_EXIT_STATE;
 				bufferExit.m_Layout = render::TextureLayout::UNDEFINED;
-				graph.m_Transitions.push_back(
-				{
-					.m_IsBuffer = true,
-					.m_Resource = b,
-					.m_Before = current,
-					.m_After = bufferExit,
-				});
+				graph.m_Transitions.push_back
+				(
+					{
+						.m_IsBuffer = true,
+						.m_Resource = b,
+						.m_Before = current,
+						.m_After = bufferExit,
+					}
+				);
 			}
 		}
 

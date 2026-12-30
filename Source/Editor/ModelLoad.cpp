@@ -114,7 +114,8 @@ namespace editor
 	{
 		const std::string requestedPath = path != nullptr ? path : "";
 
-		if (load.m_Stage == ModelLoadStage::IDLE || load.m_Stage == ModelLoadStage::READY ||
+		if (load.m_Stage == ModelLoadStage::IDLE ||
+			load.m_Stage == ModelLoadStage::READY ||
 			load.m_Stage == ModelLoadStage::FAILED)
 		{
 			ResetForRequest(load, requestedPath, settings);

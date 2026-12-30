@@ -272,8 +272,11 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 {
 	CachedShaders shaders;
 	render::MaterialCompile compile;
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "material block" };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "material block",
+	};
 
 	const std::vector<material::Vec4> values = { material::Vec4{ .x = FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
@@ -326,7 +329,8 @@ namespace
 		program.m_WhiteTexture = { .m_Index = 1, .m_Generation = 1 };
 	}
 
-	render::MaterialProgramState SyncOneSlot(
+	render::MaterialProgramState SyncOneSlot
+	(
 		render::MaterialProgram& program,
 		render::MaterialFeed& feed,
 		render::Device& device,

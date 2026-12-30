@@ -30,7 +30,9 @@ namespace
 
 	bool Overlap(const ui::PackRect& a, const ui::PackRect& b, u32 spacing)
 	{
-		return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing && a.y < b.y + b.m_Height + spacing &&
+		return a.x < b.x + b.m_Width + spacing &&
+			b.x < a.x + a.m_Width + spacing &&
+			a.y < b.y + b.m_Height + spacing &&
 			b.y < a.y + a.m_Height + spacing;
 	}
 
@@ -38,7 +40,8 @@ namespace
 	{
 		for (size_t i = 0; i < rects.size(); ++i)
 		{
-			if (!rects[i].m_IsPacked || rects[i].x + rects[i].m_Width + spacing > width ||
+			if (!rects[i].m_IsPacked ||
+				rects[i].x + rects[i].m_Width + spacing > width ||
 				rects[i].y + rects[i].m_Height + spacing > height)
 			{
 				return false;

@@ -158,7 +158,8 @@ namespace render
 		buffers = {};
 	}
 
-	bool DecodeLdrImage(
+	bool DecodeLdrImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,
@@ -215,7 +216,8 @@ namespace render
 		return true;
 	}
 
-	bool DecodeHDRImage(
+	bool DecodeHDRImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,

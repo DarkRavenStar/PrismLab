@@ -238,8 +238,9 @@ namespace
 
 		Check
 		(
-			!first.m_FramePools.empty() && !second.m_FramePools.empty() &&
-				first.m_FramePools.front() != second.m_FramePools.front(),
+			!first.m_FramePools.empty() &&
+			!second.m_FramePools.empty() &&
+			first.m_FramePools.front() != second.m_FramePools.front(),
 			"each slot has its own frame descriptor pools"
 		);
 	}
@@ -296,7 +297,7 @@ namespace
 		Check
 		(
 			firstUsedBuffers > 0 &&
-				vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers == firstUsedBuffers,
+			vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers == firstUsedBuffers,
 			"frame 2 does not reset the command pool of frame 1"
 		);
 

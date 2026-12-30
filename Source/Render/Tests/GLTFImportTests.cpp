@@ -134,10 +134,8 @@ namespace
 
 				return core::Allocate(core::HeapAllocator(), size, alignment);
 			},
-			.m_Resize =
-				[](void*, void*, u64, u64, u64) { return false; },
-			.m_Free =
-				[](void*, void* memory, u64 size, u64 alignment)
+			.m_Resize = [](void*, void*, u64, u64, u64) { return false; },
+			.m_Free = [](void*, void* memory, u64 size, u64 alignment)
 			{
 				core::Free(core::HeapAllocator(), memory, size, alignment);
 			},
@@ -171,10 +169,8 @@ namespace
 
 				return core::Allocate(state.m_Parent, size, alignment);
 			},
-			.m_Resize =
-				[](void*, void*, u64, u64, u64) { return false; },
-			.m_Free =
-				[](void* context, void* memory, u64 size, u64 alignment)
+			.m_Resize = [](void*, void*, u64, u64, u64) { return false; },
+			.m_Free = [](void* context, void* memory, u64 size, u64 alignment)
 			{
 				core::Free(static_cast<ScratchFailure*>(context)->m_Parent, memory, size, alignment);
 			},
@@ -259,10 +255,8 @@ TEST_CASE("AnImportCanceledWhileItRunsFails")
 
 			return core::Allocate(core::HeapAllocator(), size, alignment);
 		},
-		.m_Resize =
-			[](void*, void*, u64, u64, u64) { return false; },
-		.m_Free =
-			[](void*, void* memory, u64 size, u64 alignment)
+		.m_Resize = [](void*, void*, u64, u64, u64) { return false; },
+		.m_Free = [](void*, void* memory, u64 size, u64 alignment)
 		{
 			core::Free(core::HeapAllocator(), memory, size, alignment);
 		},
@@ -300,8 +294,11 @@ TEST_CASE("GLTFImportAndImageDecodeUseThePassedAllocator")
 
 	// A 2x2 RGBA PNG: stb_image's scratch and pixel memory come from the allocator too.
 
-	core::AllocationTracker imageTracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "stb_image" };
+	core::AllocationTracker imageTracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "stb_image",
+	};
 
 	u32 width = 0;
 	u32 height = 0;
@@ -1349,10 +1346,13 @@ TEST_CASE("ImageURIOutsideTheModelFolderIsRefused")
 
 	writeFile(root / "secret.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
 	writeFile(root / "model" / "inside.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
-	const char* const URIS[] = { "../secret.png",
+	const char* const URIS[] =
+	{
+		"../secret.png",
 		"inside.png",
 		"sub/../inside.png",
-		"%2E%2E/secret.png" };
+		"%2E%2E/secret.png",
+	};
 
 	const bool IS_INSIDE[] = { false, true, true, false };
 
@@ -2074,8 +2074,8 @@ TEST_CASE("ShowcaseVariantZeroKeepsTheModelColoursAndTheFileTangentsReachTheMesh
 			CHECK
 			(
 				(record.m_BaseColor[0] != model.m_Materials[0].m_BaseColor[0] ||
-				 record.m_BaseColor[1] != model.m_Materials[0].m_BaseColor[1] ||
-				 record.m_BaseColor[2] != model.m_Materials[0].m_BaseColor[2])
+					record.m_BaseColor[1] != model.m_Materials[0].m_BaseColor[1] ||
+					record.m_BaseColor[2] != model.m_Materials[0].m_BaseColor[2])
 			);
 		}
 	}
@@ -2169,8 +2169,11 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 	// 6 instances of one sphere mesh, 6 materials
 	const render::ModelAsset grid = render::MakeMaterialGridModel(3, 2);
 
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "model showcase" };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "model showcase",
+	};
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	render::StressScene scene;

@@ -353,8 +353,15 @@ namespace prismlint
 					std::string key = PathSortKey(entry.m_Path);
 					m_Walks[entry.m_Top].m_Files.push_back
 					(
-						{ std::move(key), std::move(entry.m_Path), FileStamp{ entry.m_MtimeNs,
-							entry.m_Size } }
+						{
+							std::move(key),
+							std::move(entry.m_Path),
+							FileStamp
+							{
+								entry.m_MtimeNs,
+								entry.m_Size,
+							},
+						}
 					);
 				}
 
@@ -425,7 +432,8 @@ namespace prismlint
 		};
 
 		// The wanted files of one folder, in the order of PathSortKey.
-		bool ScanFolder(
+		bool ScanFolder
+		(
 			const std::filesystem::path& root,
 			const TreeIndex& tree,
 			const std::string& folder,
@@ -475,7 +483,8 @@ namespace prismlint
 		}
 
 		// ScanPaths over an index: the folders must exist; overlapping folders list a file once, where it first appears.
-		bool ScanIndexed(
+		bool ScanIndexed
+		(
 			const std::filesystem::path& root,
 			const TreeIndex& tree,
 			const std::vector<std::string>& dirs,
@@ -615,7 +624,8 @@ namespace prismlint
 		}
 
 		// The names to run: every enabled rule, or those of `only` (aliases resolved; a disabled or unknown one is an error).
-		bool ResolveNames(
+		bool ResolveNames
+		(
 			const LintConfig& config,
 			const std::vector<std::string>& only,
 			std::vector<std::string>& names,
@@ -675,7 +685,8 @@ namespace prismlint
 			return true;
 		}
 
-		bool SelectRules(
+		bool SelectRules
+		(
 			const LintConfig& config,
 			const std::vector<std::string>& only,
 			Selection& selection,
@@ -757,7 +768,8 @@ namespace prismlint
 
 		// Rows of a tab-separated baseline; # starts a comment line; every row has `columns` fields. `layout` tells whether the
 		// file exists (a missing baseline is an empty one) and how it is laid out.
-		bool ReadTSV(
+		bool ReadTSV
+		(
 			const std::filesystem::path& path,
 			std::size_t columns,
 			std::vector<std::vector<std::string>>& rows,
@@ -813,7 +825,8 @@ namespace prismlint
 			return true;
 		}
 
-		bool AddRuleFiles(
+		bool AddRuleFiles
+		(
 			const std::filesystem::path& root,
 			RunInputs& inputs,
 			const std::vector<std::string>& dirs,
@@ -924,7 +937,8 @@ namespace prismlint
 		// --update-baseline of a rule whose baseline file is missing is refused (a deleted baseline must never turn today's
 		// violations into accepted debt); --init-baseline creates it. Neither runs on a subset of the files: a row of a file that was
 		// not scanned would look fixed and be dropped.
-		bool CheckBaselineRequest(
+		bool CheckBaselineRequest
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const Selection& selection,
@@ -1023,7 +1037,8 @@ namespace prismlint
 		}
 
 		// The files of the anonymous-namespace rule: its check is prepared first, then the folders it reads are listed.
-		bool AddAnonymousNamespaceFiles(
+		bool AddAnonymousNamespaceFiles
+		(
 			const LintConfig& config,
 			const std::filesystem::path& root,
 			RunInputs& inputs,
@@ -1219,7 +1234,8 @@ namespace prismlint
 			}
 		}
 
-		void RunRegex(
+		void RunRegex
+		(
 			const SourceFile& file,
 			const CompiledRegex& compiled,
 			const std::string& path,
@@ -1254,12 +1270,14 @@ namespace prismlint
 		{
 			const std::size_t separator = qualified.rfind("::");
 
-			return separator == std::string_view::npos ? qualified
+			return separator == std::string_view::npos
+				? qualified
 				: qualified.substr(separator + 2);
 		}
 
 		// The acronym findings of the type and function declarations of one file.
-		void FindAcronymDeclarations(
+		void FindAcronymDeclarations
+		(
 			const SourceFile& file,
 			const std::vector<FunctionDefinition>& definitions,
 			const std::vector<FunctionDeclaration>& declarations,
@@ -1309,7 +1327,8 @@ namespace prismlint
 			}
 		}
 
-		void MeasureFunctions(
+		void MeasureFunctions
+		(
 			const SourceFile& file,
 			const Selection& selection,
 			const std::vector<FunctionDefinition>& definitions,
@@ -1339,7 +1358,8 @@ namespace prismlint
 
 		// Reads one file and computes everything the selected rules need from it. bytes is the buffer of the calling worker, reused
 		// between files. It is no thread_local: MinGW GCC 16 corrupts the heap when a thread that owns such a string ends.
-		void AnalyseFile(
+		void AnalyseFile
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
@@ -1419,14 +1439,14 @@ namespace prismlint
 				const bool isPossible = MayHaveNestedAnonymousNamespace(file.m_Stripped, file.m_Braces);
 
 				if (!HasMovableAnonymousNamespace
-					(
-						inputs.m_AnonymousCheck,
-						path,
-						bytes,
-						isPossible,
-						findings.m_HasMovableAnonymous,
-						anonymousError
-					))
+				(
+					inputs.m_AnonymousCheck,
+					path,
+					bytes,
+					isPossible,
+					findings.m_HasMovableAnonymous,
+					anonymousError
+				))
 				{
 					findings.m_Error = anonymousError;
 
@@ -1524,7 +1544,8 @@ namespace prismlint
 		};
 
 		// The rows of the function rules. `owned` keeps the names made for repeated definitions at stable addresses.
-		std::vector<FunctionRow> BuildRows(
+		std::vector<FunctionRow> BuildRows
+		(
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
 			std::deque<std::string>& owned
@@ -1648,7 +1669,8 @@ namespace prismlint
 			mutable std::string m_Scratch;
 		};
 
-		RuleReport JudgeFunctionLength(
+		RuleReport JudgeFunctionLength
+		(
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
 			const std::map<PathKey, i64>& baseline,
@@ -1776,7 +1798,8 @@ namespace prismlint
 			return out;
 		}
 
-		RuleReport JudgeNesting(
+		RuleReport JudgeNesting
+		(
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
 			const std::map<PathKey, i64>& allowed,
@@ -1834,7 +1857,8 @@ namespace prismlint
 			return out;
 		}
 
-		void ReportFunctionRules(
+		void ReportFunctionRules
+		(
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
@@ -1904,7 +1928,8 @@ namespace prismlint
 			}
 		}
 
-		bool ReadFunctionBaseline(
+		bool ReadFunctionBaseline
+		(
 			const std::filesystem::path& path,
 			std::map<PathKey, i64>& baseline,
 			BaselineLayout& layout,
@@ -1950,7 +1975,8 @@ namespace prismlint
 		// The folders above a file whose name spells a preferred acronym in title case (a folder Cli instead of CLI).
 		// A folder is reported with the first file found below it: `reportedFolders` holds the folders already looked at in this
 		// run, so a folder of fifty files yields one finding. The finding names the folder path, type "folder".
-		void AddFolderFindings(
+		void AddFolderFindings
+		(
 			const AcronymRule& rule,
 			const std::string& path,
 			std::set<std::string>& reportedFolders,
@@ -1981,7 +2007,8 @@ namespace prismlint
 
 		// The findings of one acronym file as the rule counts them: its file name first, then the declarations.
 		// Its folders come first of all (see AddFolderFindings), when the rule checks names.
-		std::vector<AcronymFinding> AcronymFindingsOf(
+		std::vector<AcronymFinding> AcronymFindingsOf
+		(
 			const AcronymRule& rule,
 			const std::string& path,
 			const FileFindings& scanned,
@@ -2132,7 +2159,8 @@ namespace prismlint
 		//   - A file that was missing then is created only by --init-baseline.
 		//   - The file keeps its comment block and line ending and is not rewritten when no row changed.
 		//   - `baseline` becomes what was written.
-		bool UpdateFunctionBaseline(
+		bool UpdateFunctionBaseline
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const std::vector<FunctionRow>& rows,
@@ -2190,7 +2218,8 @@ namespace prismlint
 
 		// --update-baseline for acronyms: the rows that still exist (all current ones when the file is being created, which only
 		// --init-baseline may do). The file keeps its comment block and line ending and is not rewritten when no row went.
-		bool UpdateAcronymBaseline(
+		bool UpdateAcronymBaseline
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
@@ -2255,7 +2284,8 @@ namespace prismlint
 			return WriteBaseline(options.m_Root / baselineFile, text, error);
 		}
 
-		void ReportAcronyms(
+		void ReportAcronyms
+		(
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -2316,7 +2346,8 @@ namespace prismlint
 			);
 		}
 
-		void ReportHeaderComment(
+		void ReportHeaderComment
+		(
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -2364,7 +2395,8 @@ namespace prismlint
 			);
 		}
 
-		void ReportRegex(
+		void ReportRegex
+		(
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
 			std::size_t position,
@@ -2427,7 +2459,8 @@ namespace prismlint
 			);
 		}
 
-		void ReportHot(
+		void ReportHot
+		(
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -2471,7 +2504,8 @@ namespace prismlint
 			);
 		}
 
-		bool ReadAcronymBaseline(
+		bool ReadAcronymBaseline
+		(
 			const std::filesystem::path& path,
 			std::set<AcronymKey>& baseline,
 			BaselineLayout& layout,
@@ -2500,7 +2534,8 @@ namespace prismlint
 
 		// The per-file rows --dump prints: F path name lines first depth offset local-types; A path kind name line problem;
 		// H path line name (every use, before caps).
-		void Dump(
+		void Dump
+		(
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -2550,7 +2585,8 @@ namespace prismlint
 
 		// The nested_anonymous_namespaces line: more files than max_allowed fails, fewer asks to lower it. A run over the whole
 		// tree also writes the file list to ANONYMOUS_LOG.
-		void ReportAnonymous(
+		void ReportAnonymous
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
@@ -2623,7 +2659,8 @@ namespace prismlint
 		}
 
 		// --update-baseline for the selected baselines, function_length first; false with `error` set when one fails.
-		bool UpdateSelectedBaselines(
+		bool UpdateSelectedBaselines
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
@@ -2663,7 +2700,8 @@ namespace prismlint
 			return true;
 		}
 
-		bool Judge(
+		bool Judge
+		(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
@@ -2971,7 +3009,8 @@ namespace prismlint
 
 		// Rewrites the cache when this run changed it (a file analysed anew, or a file gone): a run that changed nothing writes
 		// nothing. True when the file was written. The cache only speeds the next run up: a tree it cannot be written into still lints.
-		bool SaveCache(
+		bool SaveCache
+		(
 			const RunOptions& options,
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -3025,7 +3064,8 @@ namespace prismlint
 		return !isFieldEmpty && isParsedOk && parsed.ptr == end;
 	}
 
-	bool ScanPaths(
+	bool ScanPaths
+	(
 		const std::filesystem::path& root,
 		const std::vector<std::string>& dirs,
 		const std::vector<std::string>& suffixes,

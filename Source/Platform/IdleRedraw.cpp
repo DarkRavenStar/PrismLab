@@ -33,7 +33,8 @@ namespace platform
 
 	u32 GetIdleWaitMilliseconds(const IdleRedrawConfig& config, IdleRedrawState& state)
 	{
-		if (!config.m_IsEnabled || config.m_KeepAliveMilliseconds == 0 ||
+		if (!config.m_IsEnabled ||
+			config.m_KeepAliveMilliseconds == 0 ||
 			state.m_UnchangedFrameCount < config.m_IdleAfterFrames)
 		{
 			return 0;

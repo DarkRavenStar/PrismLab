@@ -269,7 +269,8 @@ namespace platform
 	{
 		asset = Asset{};
 
-		return IsValidAssetPath(path) ? PlatformStatus::UNAVAILABLE
+		return IsValidAssetPath(path)
+			? PlatformStatus::UNAVAILABLE
 			: PlatformStatus::INVALID_ARGUMENT;
 	}
 

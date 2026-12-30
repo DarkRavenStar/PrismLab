@@ -96,7 +96,8 @@ namespace
 	}
 
 	// <input name type value/> for a typed constant.
-	void AddValueInput(
+	void AddValueInput
+	(
 		Writer& writer,
 		u32 parent,
 		std::string_view name,
@@ -258,7 +259,8 @@ namespace
 			const material::SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
 			const bool isSameType = material::mtlx::IsSameType(from, declared);
 			const bool isConverted = !isSameType && declared != material::SocketType::SURFACE;
-			const std::string source = isConverted ? ConvertName(writer, node, input)
+			const std::string source = isConverted
+				? ConvertName(writer, node, input)
 				: writer.m_Names[link.m_FromNode];
 			const u32 element = AddLinkedInput(writer, parent, name, material::mtlx::TypeName(declared), source);
 
@@ -653,11 +655,14 @@ namespace
 			}
 		};
 
-		auto binary = [&](const char* category,
-						  const char* name,
-						  const Operand& first,
-						  const Operand& second,
-						  const char* operandType = "float")
+		auto binary = [&]
+		(
+			const char* category,
+			const char* name,
+			const Operand& first,
+			const Operand& second,
+			const char* operandType = "float"
+		)
 		{
 			const u32 node = AddTypedElement(writer, graph, category, name, "float");
 			addOperand(node, "in1", operandType, first);
@@ -748,7 +753,8 @@ namespace
 		{
 			const material::DescriptionLink& link = description.m_Links[i];
 
-			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
+			if (link.m_FromNode >= nodeCount ||
+				link.m_ToNode >= nodeCount ||
 				link.m_FromOutput >= catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||
 				link.m_ToInput >= catalogue.m_InputCount[description.m_Nodes[link.m_ToNode].m_Type])
 			{
@@ -830,7 +836,8 @@ namespace
 namespace material
 {
 
-	bool ExportMaterialX(
+	bool ExportMaterialX
+	(
 		const material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
 		std::string& text,

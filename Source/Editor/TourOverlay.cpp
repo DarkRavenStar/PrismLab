@@ -261,7 +261,8 @@ namespace
 		}
 	}
 
-	static void DrawTourNavigation(
+	static void DrawTourNavigation
+	(
 		editor::Workspace& workspace,
 		editor::TourRun& run,
 		editor::IDocument& document,
@@ -450,7 +451,8 @@ namespace editor
 
 		FinishTourAfterSave(workspace);
 
-		if (run.m_Status != editor::TourStatus::RUNNING && run.m_Status != editor::TourStatus::FINISHED &&
+		if (run.m_Status != editor::TourStatus::RUNNING &&
+			run.m_Status != editor::TourStatus::FINISHED &&
 			!workspace.m_IsTourWaitingForSave)
 		{
 			return;

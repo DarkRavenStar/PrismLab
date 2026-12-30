@@ -79,7 +79,8 @@ namespace
 	};
 
 	// Copies each band of `pixels` into the upload ring and queues its copy; false when the ring has no room for a band.
-	bool QueueTextureUploadRegions(
+	bool QueueTextureUploadRegions
+	(
 		render::Device& device,
 		const TextureUploadTarget& target,
 		const void* pixels,
@@ -173,19 +174,22 @@ namespace render
 			(
 				"render: readback of %u bytes refused: %s",
 				size,
-				resource == nullptr ? "the buffer does not exist"
+				resource == nullptr
+					? "the buffer does not exist"
 					: "zero size, no destination, or the buffer is smaller"
 			);
 
 			return;
 		}
 
-		device.m_BufferReadbacks.push_back(
-		{
-			.m_Source = source,
-			.m_Size = size,
-			.m_Destination = destination,
-		});
+		device.m_BufferReadbacks.push_back
+		(
+			{
+				.m_Source = source,
+				.m_Size = size,
+				.m_Destination = destination,
+			}
+		);
 	}
 
 	void QueueTextureReadback(render::Device& device, render::TextureHandle source, std::vector<u8>* destination)
@@ -194,8 +198,8 @@ namespace render
 		const render::TextureResource* resource = core::FindHandlePoolItem(device.m_Textures, source);
 		const u64 levelBytes =
 			resource != nullptr
-			? TextureLevelBytes(resource->m_Format, resource->m_Width, resource->m_Height)
-			: 0;
+				? TextureLevelBytes(resource->m_Format, resource->m_Width, resource->m_Height)
+				: 0;
 
 		// neither API copies the samples of a multisampled image to a buffer: its resolve target is read back instead
 		const bool isMultisampled = resource != nullptr && resource->m_SampleCount > render::SINGLE_SAMPLE;
@@ -325,7 +329,8 @@ namespace render
 				"render: upload of %u bytes at offset %u refused: %s",
 				size,
 				offset,
-				resource == nullptr ? "the buffer does not exist"
+				resource == nullptr
+					? "the buffer does not exist"
 					: "it is past the end of the buffer"
 			);
 
@@ -362,7 +367,8 @@ namespace render
 		return UploadToTextureLevel(device, destination, rgba, static_cast<u32>(bytes), width, height, 0, 0);
 	}
 
-	bool UploadToTextureLevel(
+	bool UploadToTextureLevel
+	(
 		render::Device& device,
 		render::TextureHandle destination,
 		const void* pixels,
@@ -492,7 +498,10 @@ namespace render
 		const u64 bytes = texture != nullptr ? TextureLevelBytes(texture->m_Format, texture->m_Width, texture->m_Height) : 0;
 		const size_t requestCount = device.m_TextureReadbacks.size();
 
-		if (texture == nullptr || texture->m_SampleCount != SINGLE_SAMPLE || bytes == 0 || bytes > UINT32_MAX ||
+		if (texture == nullptr ||
+			texture->m_SampleCount != SINGLE_SAMPLE ||
+			bytes == 0 ||
+			bytes > UINT32_MAX ||
 			requestCount >= INVALID_TEXTURE_READBACK)
 		{
 			return INVALID_TEXTURE_READBACK;
@@ -572,7 +581,8 @@ namespace render
 
 	// Records one download per queued texture readback in one copy pass. A slot stays (nullptr) for a skipped request so
 	// index i still matches m_TextureReadbacks[i].
-	void RecordTextureDownloads(
+	void RecordTextureDownloads
+	(
 		render::Device& device,
 		std::vector<SDL_GPUTransferBuffer*>& textureDownloads,
 		std::vector<u32>& textureDownloadBytes,
@@ -645,7 +655,8 @@ namespace render
 	}
 
 	// Records one download per queued buffer readback in one copy pass.
-	void RecordBufferDownloads(
+	void RecordBufferDownloads
+	(
 		render::Device& device,
 		std::vector<SDL_GPUTransferBuffer*>& bufferDownloads,
 		bool& areReadbacksComplete
@@ -675,8 +686,8 @@ namespace render
 			SDL_GPUBuffer* sourceNative = GetNative(device, readback.m_Source);
 			SDL_GPUTransferBuffer* transfer =
 				sourceNative != nullptr && readback.m_Size != 0
-				? SDL_CreateGPUTransferBuffer(device.m_Native, &info)
-				: nullptr;
+					? SDL_CreateGPUTransferBuffer(device.m_Native, &info)
+					: nullptr;
 			bufferDownloads.push_back(transfer);
 
 			if (transfer == nullptr)
@@ -695,8 +706,11 @@ namespace render
 				.size = readback.m_Size,
 			};
 
-			const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = transfer,
-				.offset = 0 };
+			const SDL_GPUTransferBufferLocation destination =
+			{
+				.transfer_buffer = transfer,
+				.offset = 0,
+			};
 
 			SDL_DownloadFromGPUBuffer(pass, &source, &destination);
 		}
@@ -706,7 +720,8 @@ namespace render
 
 	// Maps a finished download transfer buffer and copies byteCount bytes into the caller's vector; logs and clears the
 	// completeness flag when the mapping fails. what names the readback type in the log line.
-	void CopyOutDownload(
+	void CopyOutDownload
+	(
 		render::Device& device,
 		SDL_GPUTransferBuffer* transfer,
 		std::vector<u8>& destination,
@@ -730,7 +745,8 @@ namespace render
 		SDL_UnmapGPUTransferBuffer(device.m_Native, transfer);
 	}
 
-	void DeliverBufferDownloads(
+	void DeliverBufferDownloads
+	(
 		render::Device& device,
 		const std::vector<SDL_GPUTransferBuffer*>& bufferDownloads,
 		bool isSubmitted,
@@ -763,7 +779,8 @@ namespace render
 		}
 	}
 
-	void DeliverTextureDownloads(
+	void DeliverTextureDownloads
+	(
 		render::Device& device,
 		const std::vector<SDL_GPUTransferBuffer*>& textureDownloads,
 		const std::vector<u32>& textureDownloadBytes,

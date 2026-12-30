@@ -102,7 +102,8 @@ namespace ui
 	static_assert(sizeof(NodeGPU) == NODE_GPU_BYTES && alignof(NodeGPU) == 16);
 	static_assert(sizeof(WireGPU) == WIRE_GPU_BYTES && alignof(WireGPU) == 16);
 	static_assert(sizeof(PinGPU) == PIN_GPU_BYTES && alignof(PinGPU) == 16);
-	static_assert(
+	static_assert
+	(
 		offsetof(NodeGPU, m_Radius) == 16 && offsetof(NodeGPU, m_BodyColor) == 32 && offsetof(NodeGPU, m_Flags) == 48
 	);
 	static_assert(offsetof(WireGPU, m_P2X) == 16 && offsetof(WireGPU, m_Width) == 32 && offsetof(WireGPU, m_FromColor) == 48);

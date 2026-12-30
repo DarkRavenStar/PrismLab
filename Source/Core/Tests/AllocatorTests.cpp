@@ -873,18 +873,15 @@ TEST_CASE("SetCountTakesAFillValueThatLivesInTheArray")
 	// Never resizes in place and overwrites every freed block, so a reference into the old block reads the pattern.
 	const core::AllocatorFunctions overwritingFunctions =
 	{
-		.m_Allocate =
-			[](void*, u64 size, u64 alignment)
+		.m_Allocate = [](void*, u64 size, u64 alignment)
 		{
 			return core::Allocate(core::CrtHeapAllocator(), size, alignment);
 		},
-		.m_Resize =
-			[](void*, void*, u64, u64, u64)
+		.m_Resize = [](void*, void*, u64, u64, u64)
 		{
 			return false;
 		},
-		.m_Free =
-			[](void*, void* memory, u64 size, u64 alignment)
+		.m_Free = [](void*, void* memory, u64 size, u64 alignment)
 		{
 			std::memset(memory, 0xdd, static_cast<size_t>(size));
 			core::Free(core::CrtHeapAllocator(), memory, size, alignment);

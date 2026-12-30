@@ -44,7 +44,8 @@ namespace
 
 namespace editor
 {
-	PixelSize ConvertCapturedPixels(
+	PixelSize ConvertCapturedPixels
+	(
 		const u8* source,
 		PixelSize swapchainSize,
 		CapturedByteOrder order,
@@ -67,8 +68,9 @@ namespace editor
 			for (u32 u = 0; u < swapchainSize.m_Width; ++u)
 			{
 				const Pixel shown =
-					isTurned ? DisplayPixelOfSwapchainPixel({ .x = u, .y = v }, display, rotation)
-					: Pixel{ .x = u, .y = v };
+					isTurned
+						? DisplayPixelOfSwapchainPixel({ .x = u, .y = v }, display, rotation)
+						: Pixel{ .x = u, .y = v };
 
 				u8* destinationPixel = destination + static_cast<size_t>(shown.y) * destinationPitch +
 					static_cast<size_t>(shown.x) * CAPTURED_BYTES_PER_PIXEL;

@@ -66,8 +66,11 @@ namespace core
 
 	inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
 	{
-		return StackMark{ .m_End = end,
-			.m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
+		return StackMark
+		{
+			.m_End = end,
+			.m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize,
+		};
 	}
 
 	// The mark size must not exceed the current size of its end; later allocations on that end become invalid.

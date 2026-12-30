@@ -54,7 +54,8 @@ namespace
 
 namespace editor
 {
-	GraphDocument::GraphDocument(
+	GraphDocument::GraphDocument
+	(
 		const char* name,
 		const std::vector<NodeType>* nodeTypes,
 		const graph::TypeRules* rules,
@@ -198,7 +199,8 @@ namespace editor
 		return editor::MoveLink(m_Tables, link, outputSocket, inputSocket);
 	}
 
-	void GraphDocument::RemoveSelection(
+	void GraphDocument::RemoveSelection
+	(
 		const ui::SelectionBitset& nodes,
 		const ui::SelectionBitset& frames,
 		const char* undoLabel

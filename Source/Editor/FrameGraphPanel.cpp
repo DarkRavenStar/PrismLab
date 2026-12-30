@@ -196,7 +196,8 @@ namespace
 	}
 
 	// Appends the socket of resource `name` on pass passIndex to panel.m_Sockets and its link key to resourceSockets.
-	void AddPassSocket(
+	void AddPassSocket
+	(
 		editor::FrameGraphPanel& panel,
 		const std::vector<u32>& textureByName,
 		u32 passIndex,
@@ -217,15 +218,21 @@ namespace
 
 		if (r)
 		{
-			row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND
+			row.m_Shape = render::IsDepthFormat(r->m_Format)
+				? ui::SocketShape::DIAMOND
 				: ui::SocketShape::SQUARE;
 		}
 
 		row.m_HasValue = false;
-		resourceSockets.push_back({ .m_Pass = passIndex,
-									.m_Name = nameId,
-									.m_IsOutput = output,
-									.m_Socket = static_cast<u32>(panel.m_Sockets.size()) });
+		resourceSockets.push_back
+		(
+			{
+				.m_Pass = passIndex,
+				.m_Name = nameId,
+				.m_IsOutput = output,
+				.m_Socket = static_cast<u32>(panel.m_Sockets.size()),
+			}
+		);
 
 		panel.m_Sockets.push_back(row);
 	}
@@ -235,7 +242,8 @@ namespace
 
 	// The writer to keep as the newest of an earlier pass once `socket` writes its name: the newest writer so far when it
 	// sits in another pass, else the one kept before.
-	u32 NextEarlierWriter(
+	u32 NextEarlierWriter
+	(
 		const std::vector<ResourceSocket>& resourceSockets,
 		const ResourceSocket& socket,
 		u32 latest,
@@ -393,8 +401,11 @@ namespace
 			frame.m_Title = StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
 
 			frame.m_Position = { .x = group.m_MinX - 24.0f, .y = group.m_MinY - 60.0f };
-			frame.m_Size = { .x = (group.m_MaxX - group.m_MinX) + 48.0f,
-				.y = (group.m_MaxY - group.m_MinY) + 250.0f };
+			frame.m_Size =
+			{
+				.x = (group.m_MaxX - group.m_MinX) + 48.0f,
+				.y = (group.m_MaxY - group.m_MinY) + 250.0f,
+			};
 
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % editor::FRAME_HUE_COUNT);
 			panel.m_Frames.push_back(frame);
@@ -656,11 +667,13 @@ namespace editor
 
 		for (const LinkPair& pair : FindLinkPairs(resourceSockets, nameSlots))
 		{
-			panel.m_Links.push_back(
-			{
-				.m_FromSocket = resourceSockets[pair.m_Writer].m_Socket,
-				.m_ToSocket = resourceSockets[pair.m_Reader].m_Socket,
-			});
+			panel.m_Links.push_back
+			(
+				{
+					.m_FromSocket = resourceSockets[pair.m_Writer].m_Socket,
+					.m_ToSocket = resourceSockets[pair.m_Reader].m_Socket,
+				}
+			);
 		}
 
 		AddMergedPassFrames(panel);
@@ -770,7 +783,8 @@ namespace editor
 					barOrigin.x + groupWidth * static_cast<f32>(std::min(r.m_LastCompiledPass + 1, groupCount)),
 					barOrigin.y + barHeight
 				),
-				r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
+				r.m_IsImported
+					? ui::ThemeColor(ui::ColorRole::ACCENT)
 					: ui::ThemeColor(ui::ColorRole::STATUS_OK),
 				ui::Scaled(LIFETIME_BAR_ROUNDING)
 			);
@@ -780,7 +794,8 @@ namespace editor
 	}
 
 	// One row of the resource table: size, format, bytes, lifetime bar, pool slot and the textures sharing the slot.
-	static void DrawFrameGraphResourceRow(
+	static void DrawFrameGraphResourceRow
+	(
 		const render::FrameGraphDebugTexture& r,
 		const FrameGraphTextureText& text,
 		i32 groupCount
@@ -835,13 +850,13 @@ namespace editor
 		const f32 height = std::max(freeHeight, ui::Scaled(TABLE_MIN_HEIGHT));
 
 		if (ImGui::BeginTable
-			(
-				RESOURCE_TABLE,
-				7,
-				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV |
-					ImGuiTableFlags_SizingFixedFit,
-				ImVec2(0.0f, height)
-			))
+		(
+			RESOURCE_TABLE,
+			7,
+			ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV |
+				ImGuiTableFlags_SizingFixedFit,
+			ImVec2(0.0f, height)
+		))
 		{
 			ImGui::TableSetupColumn("Texture");
 			ImGui::TableSetupColumn("Size");
@@ -942,13 +957,16 @@ namespace editor
 			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
 		);
 
-		const ui::GraphView graph{ .m_Nodes = std::span<const ui::NodeRow>(panel.m_Nodes),
-								   .m_Sockets = std::span<const ui::SocketRow>(panel.m_Sockets),
-								   .m_Links = std::span<const ui::LinkRow>(panel.m_Links),
-								   .m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
-								   .m_TypeCompatibility = {},
-								   .m_TypeCount = 0,
-								   .m_Revision = panel.m_GraphRevision };
+		const ui::GraphView graph
+		{
+			.m_Nodes = std::span<const ui::NodeRow>(panel.m_Nodes),
+			.m_Sockets = std::span<const ui::SocketRow>(panel.m_Sockets),
+			.m_Links = std::span<const ui::LinkRow>(panel.m_Links),
+			.m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
+			.m_TypeCompatibility = {},
+			.m_TypeCount = 0,
+			.m_Revision = panel.m_GraphRevision,
+		};
 
 		// read only: the events are ignored
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);

@@ -58,7 +58,8 @@ namespace exr_test
 	}
 
 	// Everything in front of the "tiles" attribute, or of the end of the header.
-	inline void AddHeader(
+	inline void AddHeader
+	(
 		std::vector<u8>& bytes,
 		i32 width,
 		i32 height,

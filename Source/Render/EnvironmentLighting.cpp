@@ -84,16 +84,16 @@ namespace render
 			}
 
 			isUploaded = UploadToTextureLevel
-						 (
-							 device,
-							 textures.m_BackgroundCube,
-							 backgroundHalf.data(),
-							 static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
-							 ibl.m_BackgroundSize,
-							 ibl.m_BackgroundSize,
-							 0,
-							 face
-						 ) &&
+			(
+				device,
+				textures.m_BackgroundCube,
+				backgroundHalf.data(),
+				static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
+				ibl.m_BackgroundSize,
+				ibl.m_BackgroundSize,
+				0,
+				face
+			) &&
 				isUploaded;
 		}
 

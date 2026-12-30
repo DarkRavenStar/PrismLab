@@ -103,12 +103,14 @@ namespace
 		worldFromLocal.m_Values[0] = isMirrored ? -1.0f : 1.0f;
 		worldFromLocal.m_Values[5] = 1.0f;
 		worldFromLocal.m_Values[10] = 1.0f;
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = 0,
-			.m_WorldFromLocal = worldFromLocal,
-			.m_IsMirrored = isMirrored,
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = 0,
+				.m_WorldFromLocal = worldFromLocal,
+				.m_IsMirrored = isMirrored,
+			}
+		);
 
 		render::ComputeModelBounds(model);
 
@@ -200,20 +202,24 @@ namespace
 			AddQuad(mesh, isNearFirst ? NEAR_DEPTH : 0.0f, towardsCamera, isNearFirst ? 0.25f : 0.75f, true);
 			AddQuad(mesh, isNearFirst ? 0.0f : NEAR_DEPTH, towardsCamera, isNearFirst ? 0.75f : 0.25f, true);
 			render::ModelAsset model = MakeModel(mesh, glass, false);
-			model.m_Images.push_back(
-			{
-				.m_Width = 2,
-				.m_Height = 1,
-				.m_IsSrgb = true,
-				.m_Rgba = { 255, 0, 0, 255, 0, 255, 0, 255 },
-			});
+			model.m_Images.push_back
+			(
+				{
+					.m_Width = 2,
+					.m_Height = 1,
+					.m_IsSrgb = true,
+					.m_Rgba = { 255, 0, 0, 255, 0, 255, 0, 255 },
+				}
+			);
 
-			model.m_Samplers.push_back(
-			{
-				.m_MagFilter = render::SamplerFilter::NEAREST,
-				.m_MinFilter = render::SamplerFilter::NEAREST,
-				.m_UsesMips = false,
-			});
+			model.m_Samplers.push_back
+			(
+				{
+					.m_MagFilter = render::SamplerFilter::NEAREST,
+					.m_MinFilter = render::SamplerFilter::NEAREST,
+					.m_UsesMips = false,
+				}
+			);
 
 			const RGB color = RenderCenter(viewer, model, jobSystem);
 			std::printf("  near layer %s: (%d %d %d)\n", isNearFirst ? "first" : "last", color.m_R, color.m_G, color.m_B);
@@ -493,13 +499,15 @@ namespace
 	void AddNormalMap(render::ModelAsset& model, u8 x, u8 y, u8 z)
 	{
 		model.m_Materials[0].m_NormalTexture.m_Image = 0;
-		model.m_Images.push_back(
-		{
-			.m_Width = 1,
-			.m_Height = 1,
-			.m_IsSrgb = false,
-			.m_Rgba = { x, y, z, 255 },
-		});
+		model.m_Images.push_back
+		(
+			{
+				.m_Width = 1,
+				.m_Height = 1,
+				.m_IsSrgb = false,
+				.m_Rgba = { x, y, z, 255 },
+			}
+		);
 	}
 
 	// All corners of the quad have one texture coordinate, so there is no direction in which it grows and no tangent. The
@@ -620,7 +628,8 @@ namespace
 	}
 
 	// The whole model is in the picture and fills it, whatever its size and the shape of the picture.
-	void CheckModelFitsThePicture(
+	void CheckModelFitsThePicture
+	(
 		render::ModelViewer& viewer,
 		render::Device& device,
 		const char* shaderDirectory,

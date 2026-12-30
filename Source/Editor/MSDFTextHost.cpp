@@ -240,7 +240,8 @@ namespace
 	};
 
 	// Points the ImGui backend of a built font at the shared texture, callbacks and host.
-	void ConnectFontBackend(
+	void ConnectFontBackend
+	(
 		editor::MSDFTextHost& host,
 		editor::MSDFHostFont& font,
 		const ui::TextStyle& style,
@@ -257,7 +258,8 @@ namespace
 
 	// Bakes (or loads) the atlas of every font that has bytes and packs the built ones into host.m_Sheet. `isBuilt` says which fonts
 	// made it. False when no font did or the pack fails.
-	bool BuildSheet(
+	bool BuildSheet
+	(
 		editor::MSDFTextHost& host,
 		const editor::MSDFFontBytes (&fonts)[editor::MSDF_FONT_COUNT],
 		jobs::JobSystem* jobs,
@@ -278,14 +280,14 @@ namespace
 			isBuilt[i] = fonts[i].m_Data != nullptr &&
 				ui::BuildMSDFAtlasCached
 				(
-							 fonts[i].m_Data,
-							 fonts[i].m_Size,
-							 ui::FontSettings{},
-							 jobs,
-							 host.m_Fonts[i].m_Atlas,
-							 allocator,
-							 preferences.Path(),
-							 i
+					fonts[i].m_Data,
+					fonts[i].m_Size,
+					ui::FontSettings{},
+					jobs,
+					host.m_Fonts[i].m_Atlas,
+					allocator,
+					preferences.Path(),
+					i
 				);
 
 			if (isBuilt[i])
@@ -302,7 +304,8 @@ namespace
 		return ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
 	}
 
-	void ConnectBuiltFonts(
+	void ConnectBuiltFonts
+	(
 		editor::MSDFTextHost& host,
 		const ui::TextStyle& style,
 		const bool (&isBuilt)[editor::MSDF_FONT_COUNT],
@@ -321,7 +324,8 @@ namespace
 
 namespace editor
 {
-	bool InitializeMSDFTextHost(
+	bool InitializeMSDFTextHost
+	(
 		editor::MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
@@ -395,7 +399,8 @@ namespace editor
 		return true;
 	}
 
-	bool InitializeMSDFTextHostVulkan(
+	bool InitializeMSDFTextHostVulkan
+	(
 		editor::MSDFTextHost& host,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,

@@ -137,12 +137,14 @@ namespace platform
 	f32 GetRenderScale(const ThermalState& state, const ThermalPolicy& policy)
 	{
 		const u32 levelIndex = static_cast<u32>(state.m_Level);
-		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelScale[levelIndex]
+		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE
+			? policy.m_LevelScale[levelIndex]
 			: policy.m_LevelScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
 
-		if (hasHeadroom && state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
+		if (hasHeadroom &&
+			state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
 			policy.m_HeadroomHardLimit > policy.m_HeadroomSoftLimit)
 		{
 			// Linear ramp from 1 at the soft limit down to the minimum at the hard limit.
@@ -165,12 +167,14 @@ namespace platform
 	{
 		const u32 levelIndex = static_cast<u32>(state.m_Level);
 		f32 scale =
-			levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelLodErrorScale[levelIndex]
-			: policy.m_LevelLodErrorScale[0];
+			levelIndex < THERMAL_LEVEL_TABLE_SIZE
+				? policy.m_LevelLodErrorScale[levelIndex]
+				: policy.m_LevelLodErrorScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
 
-		if (hasHeadroom && state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
+		if (hasHeadroom &&
+			state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
 			policy.m_HeadroomHardLimit > policy.m_HeadroomSoftLimit)
 		{
 			// Linear ramp from 1 at the soft limit up to the maximum at the hard limit, as GetRenderScale's ramp down.
@@ -211,7 +215,8 @@ namespace platform
 
 	bool HasThermalStateChanged(const ThermalState& before, const ThermalState& after)
 	{
-		return before.m_Level != after.m_Level || before.m_OnBattery != after.m_OnBattery ||
+		return before.m_Level != after.m_Level ||
+			before.m_OnBattery != after.m_OnBattery ||
 			before.m_PowerSaver != after.m_PowerSaver;
 	}
 
@@ -224,7 +229,8 @@ namespace platform
 			// OpenHarmony/HarmonyOS: no event received yet. Others: nothing readable (old Android, unknown desktop).
 			state = context.m_LastThermalState;
 
-			return context.m_Type == PlatformType::HARMONY_OS ? PlatformStatus::UNAVAILABLE
+			return context.m_Type == PlatformType::HARMONY_OS
+				? PlatformStatus::UNAVAILABLE
 				: PlatformStatus::NOT_SUPPORTED;
 		}
 

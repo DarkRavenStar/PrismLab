@@ -72,8 +72,11 @@ namespace render::vulkan
 		const bool isSizeValid = header.headerSize >= sizeof header && header.headerSize <= blobSize;
 		const bool isSameUuid = std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE) == 0;
 
-		return isSizeValid && header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
-			header.vendorID == properties.vendorID && header.deviceID == properties.deviceID && isSameUuid;
+		return isSizeValid &&
+			header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+			header.vendorID == properties.vendorID &&
+			header.deviceID == properties.deviceID &&
+			isSameUuid;
 	}
 
 	std::vector<u8> EncodePipelineCacheFile(std::span<const u8> blob)

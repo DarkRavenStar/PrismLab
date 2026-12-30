@@ -226,7 +226,8 @@ namespace editor
 		std::snprintf(text, capacity, "%s", CullModeName(gpu.m_CullMode));
 	}
 
-	SDL_Texture* UpdateEditorPreviewGPU(
+	SDL_Texture* UpdateEditorPreviewGPU
+	(
 		EditorGPU& gpu,
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,

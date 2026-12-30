@@ -311,15 +311,15 @@ namespace
 					++m_Count;
 
 					return m_Slots[PlaceFrom
-								   (
-									   index,
-									   Slot
-									   {
-									   	.m_Key = key,
-									   	.m_Value = 0,
-									   	.m_Distance = distance,
-									   }
-								   )]
+					(
+						index,
+						Slot
+						{
+							.m_Key = key,
+							.m_Value = 0,
+							.m_Distance = distance,
+						}
+					)]
 						.m_Value;
 				}
 

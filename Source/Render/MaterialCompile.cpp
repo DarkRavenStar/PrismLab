@@ -48,7 +48,8 @@ namespace
 
 namespace render
 {
-	void SubmitMaterialCompile(
+	void SubmitMaterialCompile
+	(
 		MaterialCompile& compile,
 		material::ShaderService& service,
 		material::ShaderRequester requester,
@@ -228,7 +229,8 @@ namespace render
 		return true;
 	}
 
-	void FinishMaterialCompile(
+	void FinishMaterialCompile
+	(
 		MaterialCompile& compile,
 		std::span<const material::ShaderResult> results,
 		bool isBuilt,

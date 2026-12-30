@@ -266,12 +266,14 @@ namespace metagen
 			}
 
 			std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
-			entry.m_Types.push_back(
-			{
-				std::move(name),
-				declaredLine,
-				{},
-			});
+			entry.m_Types.push_back
+			(
+				{
+					std::move(name),
+					declaredLine,
+					{},
+				}
+			);
 		}
 
 		// <hash hex> <size> <time> <output stem> <path>: starts an entry. Returns it, or nullptr when the line is not one.
@@ -397,8 +399,8 @@ namespace metagen
 			std::error_code ec;
 			const fs::path includeRoot =
 				options.m_IncludeRoot.empty()
-				? fs::path()
-				: fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
+					? fs::path()
+					: fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
 
 			std::vector<Job> jobs;
 			jobs.reserve(options.m_Inputs.size());
@@ -501,7 +503,8 @@ namespace metagen
 						"Tools/Metagen/Src/Driver.cpp differ)\n",
 						input.c_str(),
 						output.c_str(),
-						owner == nullptr ? "no output for this input"
+						owner == nullptr
+							? "no output for this input"
 							: ("'" + owner->m_Output + "'").c_str()
 					);
 
@@ -792,8 +795,10 @@ namespace metagen
 
 			const CacheEntry& knownEntry = found->second;
 
-			return knownEntry.m_Hash != job.m_NewEntry.m_Hash || knownEntry.m_Size != job.m_NewEntry.m_Size ||
-				knownEntry.m_Stem != job.m_NewEntry.m_Stem || knownEntry.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
+			return knownEntry.m_Hash != job.m_NewEntry.m_Hash ||
+				knownEntry.m_Size != job.m_NewEntry.m_Size ||
+				knownEntry.m_Stem != job.m_NewEntry.m_Stem ||
+				knownEntry.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
 		}
 
 		// Serial: counts and messages per job, in input order. Returns whether the cache manifest must be rewritten; stems gets the
@@ -986,11 +991,11 @@ namespace metagen
 		{
 			std::error_code ec;
 			std::string text = EscapeDepfilePath
-							   (
-								   state.m_Options.m_Stamp.empty()
-								   	? state.m_RegistryPath
-																   : NormalizePath(fs::absolute(state.m_Options.m_Stamp, ec))
-							   ) +
+			(
+				state.m_Options.m_Stamp.empty()
+					? state.m_RegistryPath
+					: NormalizePath(fs::absolute(state.m_Options.m_Stamp, ec))
+			) +
 				":";
 
 			for (const Job& job : state.m_Jobs)

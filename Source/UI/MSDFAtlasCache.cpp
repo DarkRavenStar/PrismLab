@@ -69,8 +69,13 @@ namespace
 		const bool isDescentFinite = std::isfinite(header.m_DescentEm);
 		const bool isLineGapFinite = std::isfinite(header.m_LineGapEm);
 
-		return isPixelsPerEmFinite && header.m_PixelsPerEm > 0.0f && isFieldRangeFinite && header.m_FieldRangePixels > 0.0f &&
-			isAscentFinite && isDescentFinite && isLineGapFinite;
+		return isPixelsPerEmFinite &&
+			header.m_PixelsPerEm > 0.0f &&
+			isFieldRangeFinite &&
+			header.m_FieldRangePixels > 0.0f &&
+			isAscentFinite &&
+			isDescentFinite &&
+			isLineGapFinite;
 	}
 
 	// Glyph cells inside the atlas, code points strictly increasing (BuildGlyphLookup and the binary search need that), finite metrics.
@@ -88,8 +93,12 @@ namespace
 
 			if ((i > 0 && glyph.m_Codepoint <= glyphs[i - 1].m_Codepoint) ||
 				static_cast<u32>(glyph.m_AtlasX) + glyph.m_AtlasWidth > width ||
-				static_cast<u32>(glyph.m_AtlasY) + glyph.m_AtlasHeight > height || !isAdvanceFinite || !isLeftFinite ||
-				!isBottomFinite || !isRightFinite || !isTopFinite)
+				static_cast<u32>(glyph.m_AtlasY) + glyph.m_AtlasHeight > height ||
+				!isAdvanceFinite ||
+				!isLeftFinite ||
+				!isBottomFinite ||
+				!isRightFinite ||
+				!isTopFinite)
 			{
 				return false;
 			}
@@ -234,9 +243,15 @@ namespace ui
 
 		const bool areMetricsFinite = AreMetricsFinite(header);
 
-		if (header.m_Magic != ATLAS_CACHE_MAGIC || header.m_FormatVersion != ATLAS_CACHE_FORMAT_VERSION ||
-			header.m_Key != key || header.m_Reserved != 0 || header.m_Width == 0 || header.m_Height == 0 ||
-			header.m_Width > MAXIMUM_ATLAS_SIDE || header.m_Height > MAXIMUM_ATLAS_SIDE || !areMetricsFinite)
+		if (header.m_Magic != ATLAS_CACHE_MAGIC ||
+			header.m_FormatVersion != ATLAS_CACHE_FORMAT_VERSION ||
+			header.m_Key != key ||
+			header.m_Reserved != 0 ||
+			header.m_Width == 0 ||
+			header.m_Height == 0 ||
+			header.m_Width > MAXIMUM_ATLAS_SIDE ||
+			header.m_Height > MAXIMUM_ATLAS_SIDE ||
+			!areMetricsFinite)
 		{
 			return false;
 		}
@@ -356,7 +371,8 @@ namespace ui
 			platform::PlatformStatus::OK;
 	}
 
-	bool BuildMSDFAtlasCached(
+	bool BuildMSDFAtlasCached
+	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,

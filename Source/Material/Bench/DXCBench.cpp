@@ -61,7 +61,8 @@ namespace
 	};
 
 	// Compiles `count` distinct texts at the same time (as many as the service's blocking threads allow).
-	BatchTiming CompileBatch(
+	BatchTiming CompileBatch
+	(
 		mat::ShaderService& service,
 		const std::string& hlsl,
 		mat::ShaderTarget target,
@@ -251,8 +252,13 @@ int main(int argc, char** argv)
 		{
 			for (const u32 workers : WORKER_COUNTS)
 			{
-				jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1,
-					.m_BlockingThreadCount = workers });
+				jobs::JobSystem jobSystem
+				(
+					{
+						.m_WorkerThreadCount = 1,
+						.m_BlockingThreadCount = workers,
+					}
+				);
 
 				const double createStart = mat::bench::NowSeconds();
 				mat::ShaderService* service = mat::ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);

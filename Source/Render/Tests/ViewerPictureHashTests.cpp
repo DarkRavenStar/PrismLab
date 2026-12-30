@@ -332,9 +332,12 @@ TEST_CASE("LightAndShadowChangesChangeThePictureHash")
 	(
 		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			r::FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction = { 1.0f,
+			r::FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction =
+			{
+				1.0f,
 				0.0f,
-				0.0f };
+				0.0f,
+			};
 		}
 	));
 
@@ -443,36 +446,42 @@ TEST_CASE("ClampViewerCameraKeepsTheFitMathsFiniteAndTheViewOffTheUpAxis")
 	CHECK(kept.m_FieldOfView == inside.m_FieldOfView);
 
 	// a field of view of 0 would divide by sin(0); a pitch of pi / 2 makes the view parallel to the up axis
-	const r::ViewerCamera extreme = r::ClampViewerCamera(
-	{
-		.m_Pitch = 1.5707964f,
-		.m_DistanceScale = 0.0f,
-		.m_FieldOfView = 0.0f,
-	});
+	const r::ViewerCamera extreme = r::ClampViewerCamera
+	(
+		{
+			.m_Pitch = 1.5707964f,
+			.m_DistanceScale = 0.0f,
+			.m_FieldOfView = 0.0f,
+		}
+	);
 
 	CHECK(extreme.m_FieldOfView == r::VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW);
 	CHECK(extreme.m_DistanceScale == r::VIEWER_ACCEPTED_MIN_DISTANCE_SCALE);
 	CHECK(extreme.m_Pitch == r::CAMERA_ELEVATION_LIMIT);
 
-	const r::ViewerCamera large = r::ClampViewerCamera(
-	{
-		.m_Pitch = -4.0f,
-		.m_DistanceScale = infinity,
-		.m_FieldOfView = 2.0f * 3.14159265f,
-	});
+	const r::ViewerCamera large = r::ClampViewerCamera
+	(
+		{
+			.m_Pitch = -4.0f,
+			.m_DistanceScale = infinity,
+			.m_FieldOfView = 2.0f * 3.14159265f,
+		}
+	);
 
 	CHECK(large.m_FieldOfView == r::VIEWER_ACCEPTED_MAX_FIELD_OF_VIEW);
 	CHECK(large.m_DistanceScale == r::VIEWER_ACCEPTED_MAX_DISTANCE_SCALE);
 	CHECK(large.m_Pitch == -r::CAMERA_ELEVATION_LIMIT);
 
 	// not a number: the default
-	const r::ViewerCamera broken = r::ClampViewerCamera(
-	{
-		.m_Yaw = notANumber,
-		.m_Pitch = notANumber,
-		.m_DistanceScale = notANumber,
-		.m_FieldOfView = notANumber,
-	});
+	const r::ViewerCamera broken = r::ClampViewerCamera
+	(
+		{
+			.m_Yaw = notANumber,
+			.m_Pitch = notANumber,
+			.m_DistanceScale = notANumber,
+			.m_FieldOfView = notANumber,
+		}
+	);
 
 	CHECK(broken.m_Yaw == defaults.m_Yaw);
 	CHECK(broken.m_Pitch == defaults.m_Pitch);

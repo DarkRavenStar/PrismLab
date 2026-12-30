@@ -58,8 +58,11 @@ namespace
 		editor::DrawModelViewerPanel(panel);
 		ImGui::Begin("Model Viewer");
 		ImGui::Dummy(ImVec2(1.0f, CONTENT_BELOW_HEIGHT));
-		const WindowState state = { .m_Position = ImGui::GetWindowPos(),
-			.m_ScrollY = ImGui::GetScrollY() };
+		const WindowState state =
+		{
+			.m_Position = ImGui::GetWindowPos(),
+			.m_ScrollY = ImGui::GetScrollY(),
+		};
 
 		ImGui::End();
 		ImGui::Render();

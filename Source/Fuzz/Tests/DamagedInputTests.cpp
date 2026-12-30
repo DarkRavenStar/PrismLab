@@ -78,25 +78,32 @@ namespace
 	std::vector<DamagedInput> MakeDamagedInputs(const std::vector<u8>& seed)
 	{
 		std::vector<DamagedInput> inputs;
-		inputs.push_back(
-		{
-			.m_Bytes = seed,
-			.m_Change = "unchanged",
-		});
+		inputs.push_back
+		(
+			{
+				.m_Bytes = seed,
+				.m_Change = "unchanged",
+			}
+		);
 
-		inputs.push_back(
-		{
-			.m_Bytes = {},
-			.m_Change = "empty",
-		});
+		inputs.push_back
+		(
+			{
+				.m_Bytes = {},
+				.m_Change = "empty",
+			}
+		);
 
 		for (std::size_t cut = 1; cut < CUT_COUNT; ++cut)
 		{
 			const std::size_t length = seed.size() * cut / CUT_COUNT;
-			inputs.push_back({
-				.m_Bytes = std::vector<u8>(seed.begin(), seed.begin() + static_cast<std::ptrdiff_t>(length)),
-				.m_Change = "cut to " + std::to_string(length) + " bytes",
-			});
+			inputs.push_back
+			(
+				{
+					.m_Bytes = std::vector<u8>(seed.begin(), seed.begin() + static_cast<std::ptrdiff_t>(length)),
+					.m_Change = "cut to " + std::to_string(length) + " bytes",
+				}
+			);
 		}
 
 		for (std::size_t change = 0; change < CHANGE_COUNT; ++change)
@@ -105,11 +112,13 @@ namespace
 			const std::size_t bit = change % 8;
 			std::vector<u8> changed = seed;
 			changed[position] ^= static_cast<u8>(1u << bit);
-			inputs.push_back(
-			{
-				.m_Bytes = changed,
-				.m_Change = "bit " + std::to_string(bit) + " of byte " + std::to_string(position) + " changed",
-			});
+			inputs.push_back
+			(
+				{
+					.m_Bytes = changed,
+					.m_Change = "bit " + std::to_string(bit) + " of byte " + std::to_string(position) + " changed",
+				}
+			);
 		}
 
 		return inputs;

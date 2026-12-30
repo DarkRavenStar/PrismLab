@@ -64,7 +64,8 @@ namespace
 			.m_AllowPowerThrottling = true,
 		},
 	};
-	static_assert(
+	static_assert
+	(
 		sizeof(ROLE_POLICIES) / sizeof(ROLE_POLICIES[0]) == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT),
 		"one policy row per thread role"
 	);
@@ -150,7 +151,8 @@ namespace
 		return true;
 	}
 
-	platform::PlatformStatus ApplyRoleWindows(
+	platform::PlatformStatus ApplyRoleWindows
+	(
 		const platform::PlatformContext& context,
 		const platform::ThreadRolePolicy& policy
 	)
@@ -209,10 +211,14 @@ namespace
 		(
 			[&](const SYSTEM_CPU_SET_INFORMATION& entry)
 			{
-				scores.push_back({ .m_CoreIndex = entry.CpuSet.LogicalProcessorIndex,
-								   .m_Score =
-									   (static_cast<u32>(entry.CpuSet.EfficiencyClass) + 1u) *
-					WINDOWS_EFFICIENCY_CLASS_STEP });
+				scores.push_back
+				(
+					{
+						.m_CoreIndex = entry.CpuSet.LogicalProcessorIndex,
+						.m_Score = (static_cast<u32>(entry.CpuSet.EfficiencyClass) + 1u) *
+						WINDOWS_EFFICIENCY_CLASS_STEP,
+					}
+				);
 			}
 		);
 
@@ -315,7 +321,8 @@ namespace
 		return set;
 	}
 
-	platform::PlatformStatus ApplyRoleLinuxKernel(
+	platform::PlatformStatus ApplyRoleLinuxKernel
+	(
 		const platform::PlatformContext& context,
 		const platform::ThreadRolePolicy& policy
 	)
@@ -361,7 +368,8 @@ namespace
 	{
 		const int result = OH_QoS_SetThreadQoS(static_cast<QoS_Level>(policy.m_Priority));
 
-		return result == 0 ? platform::PlatformStatus::OK
+		return result == 0
+			? platform::PlatformStatus::OK
 			: platform::PlatformStatus::INVALID_ARGUMENT;
 	}
 #endif
@@ -582,7 +590,8 @@ namespace platform
 			? PlatformStatus::OK
 			: PlatformStatus::UNAVAILABLE;
 #elif PLATFORM_HAS_LINUX_KERNEL
-		return prctl(PR_SET_NAME, name, 0, 0, 0) == 0 ? PlatformStatus::OK
+		return prctl(PR_SET_NAME, name, 0, 0, 0) == 0
+			? PlatformStatus::OK
 			: PlatformStatus::INVALID_ARGUMENT;
 #else
 		return PlatformStatus::NOT_SUPPORTED;

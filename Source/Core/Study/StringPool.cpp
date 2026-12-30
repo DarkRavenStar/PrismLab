@@ -95,8 +95,8 @@ namespace core
 		pool.m_Allocator = allocator;
 		pool.m_CharacterCapacity =
 			initialCharacterCapacity < MIN_CHARACTER_CAPACITY
-			? MIN_CHARACTER_CAPACITY
-			: initialCharacterCapacity;
+				? MIN_CHARACTER_CAPACITY
+				: initialCharacterCapacity;
 		pool.m_Characters = AllocateZeroedArray<char>(allocator, pool.m_CharacterCapacity);
 		pool.m_UsedCharacterCount = 1; // byte 0 is the empty string
 		pool.m_SlotCount = INITIAL_SLOT_COUNT;

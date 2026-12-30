@@ -37,10 +37,13 @@ namespace
 		{
 			const std::string& resourceName = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
-																 : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
+				: graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
 
-			if (barrier.m_IsBuffer == isBuffer && resourceName == name && barrier.m_FromCompiledPass == from &&
-				barrier.m_ToCompiledPass == to && barrier.m_Hazard == hazard)
+			if (barrier.m_IsBuffer == isBuffer &&
+				resourceName == name &&
+				barrier.m_FromCompiledPass == from &&
+				barrier.m_ToCompiledPass == to &&
+				barrier.m_Hazard == hazard)
 			{
 				return true;
 			}

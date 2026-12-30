@@ -579,8 +579,11 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 // A capacity no queue can have is lowered, as the lane capacities are, instead of looping in the round-up.
 TEST_CASE("JobsQueueCapacityIsLimited")
 {
-	const jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 0,
-		.m_QueueCapacity = ~0u });
+	const jobs::JobSystem system(jobs::JobSystemDesc
+	{
+		.m_WorkerThreadCount = 0,
+		.m_QueueCapacity = ~0u,
+	});
 
 	CHECK(system.m_Queues[0].m_IndexMask == jobs::MAXIMUM_QUEUE_CAPACITY - 1);
 }
@@ -896,7 +899,8 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
 				[&](u32 begin, u32 end, u32 chunk)
 				{
 					if (begin != chunk * ITEMS_PER_JOB ||
-						end != (begin + ITEMS_PER_JOB < STRING_COUNT ? begin + ITEMS_PER_JOB
+						end != (begin + ITEMS_PER_JOB < STRING_COUNT
+							? begin + ITEMS_PER_JOB
 							: STRING_COUNT))
 					{
 						badChunkCount.fetch_add(1);
@@ -1402,12 +1406,14 @@ TEST_CASE("JobsFiberWaitRunsForkJoin")
 	{
 		for (u32 fibersPerThread : { 2u, jobs::DEFAULT_FIBERS_PER_THREAD })
 		{
-			jobs::JobSystem system(
-			{
-				.m_WorkerThreadCount = workers,
-				.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
-				.m_FibersPerThread = fibersPerThread,
-			});
+			jobs::JobSystem system
+			(
+				{
+					.m_WorkerThreadCount = workers,
+					.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+					.m_FibersPerThread = fibersPerThread,
+				}
+			);
 
 			CHECK(Fibonacci(system, 22) == 17711);
 		}
@@ -1417,8 +1423,13 @@ TEST_CASE("JobsFiberWaitRunsForkJoin")
 // One counter waited on again and again: after each Wait it must read zero with no waiter left behind.
 TEST_CASE("JobsFiberWaitLeavesCountersClean")
 {
-	jobs::JobSystem system({ .m_WorkerThreadCount = 4,
-		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 4,
+			.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		}
+	);
 
 	jobs::Counter counter;
 	std::atomic<u32> total{ 0 };
@@ -1454,8 +1465,13 @@ TEST_CASE("JobsFiberWaitLeavesCountersClean")
 // must fall back to helping, and every wait must still end.
 TEST_CASE("JobsFiberWaitSharedCounter")
 {
-	jobs::JobSystem system({ .m_WorkerThreadCount = 4,
-		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 4,
+			.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		}
+	);
 
 	jobs::Counter shared;
 	std::atomic<u32> total{ 0 };
@@ -1779,12 +1795,15 @@ TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 //   - "second" then becomes ready while the creating thread is in nothing but the RunOneQueuedJob loop.
 TEST_CASE("JobsFiberRunOneQueuedJobResumesReadyFibers")
 {
-	jobs::JobSystem system({
-		.m_WorkerThreadCount = 1,
-		.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE, // a foreign thread's job stays out of the creator's deque
-		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
-		.m_BlockingThreadCount = 2,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 1,
+			.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE, // a foreign thread's job stays out of the creator's deque
+			.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+			.m_BlockingThreadCount = 2,
+		}
+	);
 
 	// One record, so that a job's capture is one pointer.
 	struct Observations
@@ -2330,12 +2349,14 @@ namespace
 	// runs on a blocking thread, so while the holder waits it has nothing of its own to do.
 	LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitType waitType)
 	{
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = 1,
-			.m_WaitType = waitType,
-			.m_BlockingThreadCount = 1,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = 1,
+				.m_WaitType = waitType,
+				.m_BlockingThreadCount = 1,
+			}
+		);
 
 		std::atomic<bool> isBlockerRunning{ false };
 		std::atomic<bool> isBlockerReleased{ false };
@@ -2418,12 +2439,14 @@ namespace
 	// job is queued only once the worker is inside the stolen job, so the worker's steal cannot reach it first.
 	bool RunStolenJobWait(bool useIsolate, jobs::JobWaitType waitType)
 	{
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = 1,
-			.m_WaitType = waitType,
-			.m_BlockingThreadCount = 1,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = 1,
+				.m_WaitType = waitType,
+				.m_BlockingThreadCount = 1,
+			}
+		);
 
 		struct StolenJobState // one pointer in the job's capture: its payload is 40 bytes
 		{
@@ -2610,12 +2633,14 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 				CAPTURE(static_cast<int>(queueType));
 				CAPTURE(static_cast<int>(parallelForType));
 				CAPTURE(workers);
-				jobs::JobSystem system(
-				{
-					.m_WorkerThreadCount = workers,
-					.m_QueueType = queueType,
-					.m_ParallelForType = parallelForType,
-				});
+				jobs::JobSystem system
+				(
+					{
+						.m_WorkerThreadCount = workers,
+						.m_QueueType = queueType,
+						.m_ParallelForType = parallelForType,
+					}
+				);
 
 				jobs::IsolationScope isolate(system);
 				std::atomic<u32> visitedCount{ 0 };
@@ -3140,11 +3165,13 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 	{
 		CAPTURE(limitCase.m_WorkerCount);
 		CAPTURE(limitCase.m_RequestedLimit);
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = limitCase.m_WorkerCount,
-			.m_BackgroundWorkerLimit = limitCase.m_RequestedLimit,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = limitCase.m_WorkerCount,
+				.m_BackgroundWorkerLimit = limitCase.m_RequestedLimit,
+			}
+		);
 
 		struct Running
 		{
@@ -3241,12 +3268,14 @@ TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 	for (jobs::JobWaitType waitType : WAIT_TYPES)
 	{
 		CAPTURE(static_cast<int>(waitType));
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = 2,
-			.m_WaitType = waitType,
-			.m_BackgroundWorkerLimit = 1,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = 2,
+				.m_WaitType = waitType,
+				.m_BackgroundWorkerLimit = 1,
+			}
+		);
 
 		std::atomic<bool> wasNestedRun{ false };
 		jobs::Counter outer;
@@ -3517,12 +3546,14 @@ TEST_CASE("JobsBlockingJobsWithoutThreadsOrRoom")
 		CHECK(ranOn == caller);
 	}
 
-	jobs::JobSystem system(
-	{
-		.m_WorkerThreadCount = 2,
-		.m_BlockingThreadCount = 1,
-		.m_BlockingQueueCapacity = 2,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 2,
+			.m_BlockingThreadCount = 1,
+			.m_BlockingQueueCapacity = 2,
+		}
+	);
 
 	std::atomic<u32> total{ 0 };
 	jobs::Counter counter;
@@ -3782,8 +3813,13 @@ TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 	{
 		for (jobs::ParallelForType parallelForType : PARALLEL_FOR_TYPES)
 		{
-			jobs::JobSystem system({ .m_WorkerThreadCount = workers,
-				.m_ParallelForType = parallelForType });
+			jobs::JobSystem system
+			(
+				{
+					.m_WorkerThreadCount = workers,
+					.m_ParallelForType = parallelForType,
+				}
+			);
 
 			for (u32 minimumItemsPerJob : HUGE_ITEMS_PER_JOB_VALUES)
 			{
@@ -3892,12 +3928,14 @@ TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 		{
 			CAPTURE(static_cast<u32>(queueType));
 			CAPTURE(useBatch);
-			jobs::JobSystem system(
-			{
-				.m_WorkerThreadCount = 1,
-				.m_QueueCapacity = SMALL_QUEUE_CAPACITY,
-				.m_QueueType = queueType,
-			});
+			jobs::JobSystem system
+			(
+				{
+					.m_WorkerThreadCount = 1,
+					.m_QueueCapacity = SMALL_QUEUE_CAPACITY,
+					.m_QueueType = queueType,
+				}
+			);
 
 			std::atomic<bool> isGateRunning{ false };
 			std::atomic<bool> isGateReleased{ false };
@@ -4166,11 +4204,13 @@ namespace
 // workers 1..N and the blocking threads N + 1 .. N + B; any other thread gets NO_SCRATCH_SLOT and the heap.
 TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 {
-	jobs::JobSystem system(
-	{
-		.m_WorkerThreadCount = SCRATCH_TEST_WORKER_COUNT,
-		.m_BlockingThreadCount = SCRATCH_TEST_BLOCKING_COUNT,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = SCRATCH_TEST_WORKER_COUNT,
+			.m_BlockingThreadCount = SCRATCH_TEST_BLOCKING_COUNT,
+		}
+	);
 
 	jobs::JobSystem* systemPointer = &system;
 	CHECK(jobs::ScratchSlotCount(system) == 1 + SCRATCH_TEST_WORKER_COUNT + SCRATCH_TEST_BLOCKING_COUNT);
@@ -4332,12 +4372,14 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 // blocking job, which is never on its own deque, so the wait really parks when no scope is open.
 TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 {
-	jobs::JobSystem system(
-	{
-		.m_WorkerThreadCount = 1,
-		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
-		.m_BlockingThreadCount = 1,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 1,
+			.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+			.m_BlockingThreadCount = 1,
+		}
+	);
 
 	jobs::JobSystem* systemPointer = &system;
 	core::ScratchArenas scratch;
@@ -4410,12 +4452,14 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 {
 	constexpr u32 QUEUED_JOB_COUNT = 5;
 	// The queue type is named: the process default may be another one (PRISMLAB_JOB_POLICY=queue=spin).
-	jobs::JobSystem system(
-	{
-		.m_WorkerThreadCount = 1,
-		.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
-		.m_BlockingThreadCount = 0,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 1,
+			.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
+			.m_BlockingThreadCount = 0,
+		}
+	);
 
 	REQUIRE(system.m_Queues != nullptr);
 	std::atomic<bool> isHolderRunning{ false };
@@ -4823,8 +4867,13 @@ TEST_CASE("JobsPolicyVariantNamesFollowTheBuild")
 	constexpr u8 NOT_A_METHOD = 0;
 	CHECK(std::string(jobs::JobQueueTypeName(static_cast<jobs::JobQueueType>(NOT_A_METHOD))) == "unknown");
 
-	jobs::JobSystem system({ .m_WorkerThreadCount = 1,
-		.m_QueueType = static_cast<jobs::JobQueueType>(NOT_A_METHOD) });
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 1,
+			.m_QueueType = static_cast<jobs::JobQueueType>(NOT_A_METHOD),
+		}
+	);
 
 	CHECK(system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE);
 #endif
@@ -4851,12 +4900,14 @@ TEST_CASE("JobsDescsTakeTheProcessDefaultPolicyForFieldsTheyLeaveOut")
 		CHECK(system.m_BlockingLane == nullptr);
 
 		// A field the desc names wins over the default.
-		jobs::JobSystem named(
-		{
-			.m_WorkerThreadCount = 2,
-			.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
-			.m_BlockingThreadCount = 1,
-		});
+		jobs::JobSystem named
+		(
+			{
+				.m_WorkerThreadCount = 2,
+				.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
+				.m_BlockingThreadCount = 1,
+			}
+		);
 
 		CHECK(named.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE);
 		CHECK(named.m_BlockingLane != nullptr);

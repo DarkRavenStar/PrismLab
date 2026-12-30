@@ -74,7 +74,9 @@ int main(int argc, char** argv)
 		{
 			for (const auto& e : fs::recursive_directory_iterator(arg, fs::directory_options::skip_permission_denied))
 			{
-				if (e.is_regular_file() && IsSource(e.path()) && e.path().string().find("build") == std::string::npos &&
+				if (e.is_regular_file() &&
+					IsSource(e.path()) &&
+					e.path().string().find("build") == std::string::npos &&
 					e.path().string().find("Build") == std::string::npos)
 				{
 					files.push_back(e.path());

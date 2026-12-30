@@ -347,8 +347,11 @@ namespace
 
 		std::printf("Unchanged binds\n");
 		render::vulkan::StageBindings& bindings = device.m_Vulkan->m_Stages[render::vulkan::STAGE_FRAGMENT];
-		const render::TextureHandle textures[2] = { CreateSmallTexture(device),
-			CreateSmallTexture(device) };
+		const render::TextureHandle textures[2] =
+		{
+			CreateSmallTexture(device),
+			CreateSmallTexture(device),
+		};
 
 		const render::BufferHandle buffers[2] = { CreateSmallBuffer(device), CreateSmallBuffer(device) };
 		render::BindFragmentTextures(device, 0, &textures[0], 1);
@@ -466,14 +469,14 @@ namespace
 		std::vector<u8> dxil;
 
 		if (!render::ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				render::UsesSPIRVShaders(device),
-				spirv,
-				dxil
-			))
+		(
+			shaderDirectory,
+			"Particles",
+			"CSReset",
+			render::UsesSPIRVShaders(device),
+			spirv,
+			dxil
+		))
 		{
 			ReportMissingShaderBlobs();
 
@@ -513,14 +516,14 @@ namespace
 		std::vector<u8> dxil;
 
 		if (!render::ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				render::UsesSPIRVShaders(device),
-				spirv,
-				dxil
-			))
+		(
+			shaderDirectory,
+			"Particles",
+			"CSReset",
+			render::UsesSPIRVShaders(device),
+			spirv,
+			dxil
+		))
 		{
 			ReportMissingShaderBlobs();
 
@@ -621,7 +624,7 @@ namespace
 				Check
 				(
 					bindings.m_AreResourcesDirty &&
-						vk.m_ComputePipelineGeneration == second.m_Generation,
+					vk.m_ComputePipelineGeneration == second.m_Generation,
 					"a compute pipeline in a reused slot is bound"
 				);
 
@@ -680,27 +683,31 @@ namespace
 		const render::ShaderHandle vertexShader = render::CreateShader
 		(
 			device,
-			{ .m_DebugName = "LimitsVertexShader",
-			  .m_Stage = render::ShaderStage::VERTEX,
-			  .m_EntryPoint = "VSParticle",
-			  .m_Spirv = vertexSpirv.data(),
-			  .m_SpirvSize = static_cast<u32>(vertexSpirv.size()),
-			  .m_Dxil = vertexDxil.data(),
-			  .m_DxilSize = static_cast<u32>(vertexDxil.size()),
-			  .m_StorageBufferCount = PARTICLE_VERTEX_BUFFER_COUNT,
-			  .m_UniformBufferCount = 1 }
+			{
+				.m_DebugName = "LimitsVertexShader",
+				.m_Stage = render::ShaderStage::VERTEX,
+				.m_EntryPoint = "VSParticle",
+				.m_Spirv = vertexSpirv.data(),
+				.m_SpirvSize = static_cast<u32>(vertexSpirv.size()),
+				.m_Dxil = vertexDxil.data(),
+				.m_DxilSize = static_cast<u32>(vertexDxil.size()),
+				.m_StorageBufferCount = PARTICLE_VERTEX_BUFFER_COUNT,
+				.m_UniformBufferCount = 1,
+			}
 		);
 
 		const render::ShaderHandle fragmentShader = render::CreateShader
 		(
 			device,
-			{ .m_DebugName = "LimitsFragmentShader",
-			  .m_Stage = render::ShaderStage::FRAGMENT,
-			  .m_EntryPoint = "PSParticle",
-			  .m_Spirv = fragmentSpirv.data(),
-			  .m_SpirvSize = static_cast<u32>(fragmentSpirv.size()),
-			  .m_Dxil = fragmentDxil.data(),
-			  .m_DxilSize = static_cast<u32>(fragmentDxil.size()) }
+			{
+				.m_DebugName = "LimitsFragmentShader",
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_EntryPoint = "PSParticle",
+				.m_Spirv = fragmentSpirv.data(),
+				.m_SpirvSize = static_cast<u32>(fragmentSpirv.size()),
+				.m_Dxil = fragmentDxil.data(),
+				.m_DxilSize = static_cast<u32>(fragmentDxil.size()),
+			}
 		);
 
 		render::GraphicsPipelineDesc desc;
@@ -753,8 +760,9 @@ namespace
 				render::BindGraphicsPipeline(device, second);
 				Check
 				(
-					vertexBindings.m_AreResourcesDirty && fragmentBindings.m_AreResourcesDirty &&
-						vk.m_GraphicsPipelineGeneration == second.m_Generation,
+					vertexBindings.m_AreResourcesDirty &&
+					fragmentBindings.m_AreResourcesDirty &&
+					vk.m_GraphicsPipelineGeneration == second.m_Generation,
 					"a graphics pipeline in a reused slot is bound"
 				);
 
@@ -809,14 +817,14 @@ namespace
 		std::vector<u8> dxil;
 
 		if (!render::ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"VSParticle",
-				render::UsesSPIRVShaders(device),
-				spirv,
-				dxil
-			))
+		(
+			shaderDirectory,
+			"Particles",
+			"VSParticle",
+			render::UsesSPIRVShaders(device),
+			spirv,
+			dxil
+		))
 		{
 			ReportMissingShaderBlobs();
 
@@ -982,7 +990,8 @@ namespace
 
 	// One frame of DISTINCT_SET_COUNT compute passes, each with its own pair of read-write buffers, so each dispatch
 	// asks for another resource set. The dispatches have no work groups: only the sets and the barriers are recorded.
-	bool RecordDistinctSets(
+	bool RecordDistinctSets
+	(
 		render::Device& device,
 		render::ComputePipelineHandle pipeline,
 		const std::vector<render::BufferHandle>& buffers
@@ -1137,7 +1146,8 @@ namespace
 	// Before those pushes it records a copy of its first compute constants (counted up from `firstConstant`) into
 	// `buffer`. The GPU runs that copy after the frame is submitted, so after any growth, and it must still find the
 	// constants in the ring they were pushed into; the buffer is read back and checked when the frame has ended.
-	bool RecordRingOverflow(
+	bool RecordRingOverflow
+	(
 		render::Device& device,
 		render::ComputePipelineHandle copyPipeline,
 		render::ComputePipelineHandle pipeline,
@@ -1151,10 +1161,13 @@ namespace
 			return false;
 		}
 
-		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+		{
 			buffer,
 			buffer,
-			buffer };
+			buffer,
+			buffer,
+		};
 
 		if (!render::BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1244,8 +1257,8 @@ namespace
 		Check
 		(
 			afterRollover.m_FrameDataLifetimePeakBytes >= afterRollover.m_FrameDataPeakBytes[frameSlot] &&
-				afterRollover.m_FrameDataLifetimePeakCapacityBytes >= oldCapacity &&
-				afterRollover.m_FrameDataLifetimePeakRollovers >= 1u,
+			afterRollover.m_FrameDataLifetimePeakCapacityBytes >= oldCapacity &&
+			afterRollover.m_FrameDataLifetimePeakRollovers >= 1u,
 			"frame-data lifetime peaks include the rollover"
 		);
 
@@ -1288,14 +1301,14 @@ namespace
 		Check
 		(
 			lateCopied.size() == sizeof lateConstants &&
-				std::memcmp(lateCopied.data(), lateConstants, sizeof lateConstants) == 0,
+			std::memcmp(lateCopied.data(), lateConstants, sizeof lateConstants) == 0,
 			"the dispatch after rollover read its late constants"
 		);
 
 		Check
 		(
 			copied.size() == sizeof earlyConstants &&
-				std::memcmp(copied.data(), earlyConstants, sizeof earlyConstants) == 0,
+			std::memcmp(copied.data(), earlyConstants, sizeof earlyConstants) == 0,
 			"the dispatch recorded first read its constants"
 		);
 
@@ -1313,10 +1326,13 @@ namespace
 			return;
 		}
 
-		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+		{
 			buffer,
 			buffer,
-			buffer };
+			buffer,
+			buffer,
+		};
 
 		if (!render::BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1383,7 +1399,7 @@ namespace
 		Check
 		(
 			resetStats.m_FrameDataPeakBytes[resetSlot] == 0u &&
-				resetStats.m_FrameDataRollovers[resetSlot] == 0u,
+			resetStats.m_FrameDataRollovers[resetSlot] == 0u,
 			"a reused frame slot resets its frame-data counters"
 		);
 
@@ -1417,7 +1433,8 @@ namespace
 	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
 	// the recorded work, waits for it and frees the replaced rings, so the count starts again, no push is lost and
 	// EndFrame returns true.
-	void CheckRolloversAcrossPasses(
+	void CheckRolloversAcrossPasses
+	(
 		render::Device& device,
 		render::ComputePipelineHandle copyPipeline,
 		render::BufferHandle buffer
@@ -1433,10 +1450,13 @@ namespace
 		}
 
 		constexpr u32 PASS_COUNT = render::vulkan::MAX_FRAME_DATA_ROLLOVERS + 1;
-		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+		const render::BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+		{
 			buffer,
 			buffer,
-			buffer };
+			buffer,
+			buffer,
+		};
 
 		u32 constants[COPIED_CONSTANT_COUNT] = {};
 		bool isEveryPushKept = true;
@@ -1480,7 +1500,7 @@ namespace
 		Check
 		(
 			copied.size() == sizeof constants &&
-				std::memcmp(copied.data(), constants, sizeof constants) == 0,
+			std::memcmp(copied.data(), constants, sizeof constants) == 0,
 			"the last pass's dispatch read its constants"
 		);
 	}
@@ -1661,7 +1681,8 @@ namespace
 
 	// Records the first frame, then the second one, and only then runs the first. With rings the two shared, the second
 	// frame's writes would be what the first frame reads.
-	void RunSlotDataFrames(
+	void RunSlotDataFrames
+	(
 		render::Device& device,
 		render::ComputePipelineHandle copyPipeline,
 		SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT]
@@ -1761,14 +1782,14 @@ namespace
 		std::vector<u8> dxil;
 
 		if (!render::ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"DeviceLimitsTest",
-				"CSCopyConstants",
-				render::UsesSPIRVShaders(device),
-				spirv,
-				dxil
-			))
+		(
+			shaderDirectory,
+			"DeviceLimitsTest",
+			"CSCopyConstants",
+			render::UsesSPIRVShaders(device),
+			spirv,
+			dxil
+		))
 		{
 			ReportMissingShaderBlobs();
 			render::DestroyDevice(device);

@@ -45,7 +45,8 @@ namespace
 	constexpr f32 DRAG_SCAN_TOP = 100.0f; // below the toolbar and the first rows of the tree
 	constexpr f32 DRAG_SCAN_STEP = 6.0f; // smaller than a widget's height
 
-	platform::PlatformStatus ReadTestContent(
+	platform::PlatformStatus ReadTestContent
+	(
 		const char* uri,
 		void* userData,
 		platform::ContentURIAppendFn append,
@@ -1019,12 +1020,14 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignContentURI")
 	constexpr const char* FOREIGN_TEXT = "somebody else's scene";
 	std::string content = FOREIGN_TEXT;
 	const platform::ContentURIHandler previous = platform::GetContentURIHandler();
-	platform::SetContentURIHandler(
-	{
-		.m_Read = ReadTestContent,
-		.m_Write = WriteTestContent,
-		.m_UserData = &content,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Read = ReadTestContent,
+			.m_Write = WriteTestContent,
+			.m_UserData = &content,
+		}
+	);
 
 	reflect::Registry registry = reflect::MakeRegistry();
 	editor::RegisterEditorReflection(registry);

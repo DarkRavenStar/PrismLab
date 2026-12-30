@@ -318,7 +318,7 @@ float SheenLambda(float cosine, float alpha)
 {
 	return cosine < 0.5
 		? exp(SheenLambdaFit(cosine, alpha))
-						: exp(2.0 * SheenLambdaFit(0.5, alpha) - SheenLambdaFit(1.0 - cosine, alpha));
+		: exp(2.0 * SheenLambdaFit(0.5, alpha) - SheenLambdaFit(1.0 - cosine, alpha));
 }
 
 float SheenVisibility(float normalDotLight, float normalDotView, float roughness)
@@ -343,7 +343,8 @@ float SheenPassedShare(PbrSurface surface, float sheenAlbedo)
 }
 
 // GGX distribution, height-correlated Smith visibility, Schlick Fresnel: the Cook-Torrance specular of one light.
-float3 DirectSpecular(
+float3 DirectSpecular
+(
 	float3 f0,
 	float3 f90,
 	float roughness,
@@ -383,7 +384,8 @@ struct DirectLighting
 };
 
 #ifdef PRISMLAB_PBR_IBL_ONLY
-DirectLighting ShadeDirectLights(
+DirectLighting ShadeDirectLights
+(
 	PbrSurface surface,
 	float3 diffuseColor,
 	float3 f0,
@@ -404,7 +406,8 @@ DirectLighting ShadeDirectLights(
 // Radiance the direct lights add at one point: Lambert diffuse (the same diffuse as the image based term: albedo / pi times the
 // irradiance) plus the GGX specular, per light, with the range window, the spot cone and the shadow of the shadow-casting light.
 // The clear coat layer gets its own specular lobe from its own normal.
-DirectLighting ShadeDirectLights(
+DirectLighting ShadeDirectLights
+(
 	PbrSurface surface,
 	float3 diffuseColor,
 	float3 f0,
@@ -637,7 +640,8 @@ float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, 
 
 // The metallic-roughness model without extensions, for callers that have a scalar reflectance (glTF default 0.04; the material
 // graph derives it from the index of refraction).
-float3 ShadePbr(
+float3 ShadePbr
+(
 	float3 baseColor,
 	float metallic,
 	float roughness,

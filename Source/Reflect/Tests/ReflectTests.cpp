@@ -123,12 +123,21 @@ namespace
 		const bool arePointsEqual =
 			std::equal(a.m_Points.begin(), a.m_Points.end(), b.m_Points.begin(), b.m_Points.end(), AreVec3Equal);
 
-		return a.m_Name == b.m_Name && a.m_Transform.m_Scale == b.m_Transform.m_Scale &&
-			AreVec3Equal(a.m_Transform.m_Position, b.m_Transform.m_Position) && areBoundsEqual &&
-			a.m_Transform.m_Channel == b.m_Transform.m_Channel && a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
-			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids && arePointsEqual &&
-			a.m_Channels == b.m_Channels && a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned &&
-			a.m_LargeUnsigned == b.m_LargeUnsigned && a.m_Precise == b.m_Precise && a.m_SmallSigned == b.m_SmallSigned &&
+		return a.m_Name == b.m_Name &&
+			a.m_Transform.m_Scale == b.m_Transform.m_Scale &&
+			AreVec3Equal(a.m_Transform.m_Position, b.m_Transform.m_Position) &&
+			areBoundsEqual &&
+			a.m_Transform.m_Channel == b.m_Transform.m_Channel &&
+			a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
+			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 &&
+			a.m_Ids == b.m_Ids &&
+			arePointsEqual &&
+			a.m_Channels == b.m_Channels &&
+			a.m_IsVisible == b.m_IsVisible &&
+			a.m_LargeSigned == b.m_LargeSigned &&
+			a.m_LargeUnsigned == b.m_LargeUnsigned &&
+			a.m_Precise == b.m_Precise &&
+			a.m_SmallSigned == b.m_SmallSigned &&
 			a.m_SmallUnsigned == b.m_SmallUnsigned;
 	}
 } // namespace
@@ -229,8 +238,8 @@ TEST_CASE("FinalizeMeasuresPlainAndVectorFieldsByTheBytesTouched")
 		field.m_Container = testCase.m_Container;
 		field.m_VectorOperations =
 			testCase.m_Container == reflect::ContainerType::VECTOR
-			? reflect::VectorOperationsFor<std::vector<i32>>()
-			: nullptr;
+				? reflect::VectorOperationsFor<std::vector<i32>>()
+				: nullptr;
 		reflect::TypeInfo type = {};
 		type.m_Name = "reflect_test::Measured";
 		type.m_Id = reflect::TypeIDFromName(type.m_Name);

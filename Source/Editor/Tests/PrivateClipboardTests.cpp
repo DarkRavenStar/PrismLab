@@ -40,53 +40,43 @@ namespace
 	{
 		{
 			.m_Name = "--smoke",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_IsSmokeRun = true; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_IsSmokeRun = true; },
 		},
 		{
 			.m_Name = "--selftest",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_IsSelfTest = true; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_IsSelfTest = true; },
 		},
 		{
 			.m_Name = "--screenshot",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_ScreenshotPath = "shot.png"; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_ScreenshotPath = "shot.png"; },
 		},
 		{
 			.m_Name = "--tour-frames",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_TourFramePrefix = "frames/tour_"; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_TourFramePrefix = "frames/tour_"; },
 		},
 		{
 			.m_Name = "--selftest-frames",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_SelfTestFramePrefix = "frames/test_"; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_SelfTestFramePrefix = "frames/test_"; },
 		},
 		{
 			.m_Name = "--demo",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_DemoName = "link"; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_DemoName = "link"; },
 		},
 		{
 			.m_Name = "--tour",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_Workspace.m_TourPath = "intro.tour.json"; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_Workspace.m_TourPath = "intro.tour.json"; },
 		},
 		{
 			.m_Name = "--tour-play",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_ShouldPlayTour = true; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_ShouldPlayTour = true; },
 		},
 		{
 			.m_Name = "tour played by itself",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_Workspace.m_IsTourAutoPlayed = true; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_Workspace.m_IsTourAutoPlayed = true; },
 		},
 		{
 			.m_Name = "scripted workspace",
-			.m_Apply =
-				[](editor_host::HostArguments& options) { options.m_Workspace.m_IsScripted = true; },
+			.m_Apply = [](editor_host::HostArguments& options) { options.m_Workspace.m_IsScripted = true; },
 		},
 	};
 

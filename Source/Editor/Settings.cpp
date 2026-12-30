@@ -46,7 +46,8 @@ namespace
 	}
 
 	// The files this run opened, then those of the file without the ones this run removed.
-	std::vector<std::string> MergeRecentFiles(
+	std::vector<std::string> MergeRecentFiles
+	(
 		const std::vector<std::string>& current,
 		const std::vector<std::string>& known,
 		const std::vector<std::string>& saved
@@ -72,7 +73,8 @@ namespace
 	}
 
 	// Puts what this run changed since `known` into `saved`, the settings another open copy may have written meanwhile.
-	void MergeSettings(
+	void MergeSettings
+	(
 		const reflect::TypeInfo& type,
 		const editor::UserSettings& current,
 		const editor::UserSettings& known,
@@ -100,7 +102,8 @@ namespace
 	}
 
 	// Reads the file, puts the changes of this run into it and writes it (SaveSettingsOfRun).
-	bool SaveChangedSettings(
+	bool SaveChangedSettings
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		const editor::UserSettings& current,
@@ -224,7 +227,8 @@ namespace editor
 		return isAppPackage ? nullptr : workingFolderFile;
 	}
 
-	SettingsLoadStatus LoadSettingsFile(
+	SettingsLoadStatus LoadSettingsFile
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		UserSettings& settings,
@@ -263,7 +267,8 @@ namespace editor
 		return SettingsLoadStatus::LOADED;
 	}
 
-	bool SaveSettingsOfRun(
+	bool SaveSettingsOfRun
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		const UserSettings& current,
@@ -287,9 +292,8 @@ namespace editor
 			.m_ShowOverlays = workspace.m_CanvasOptions.m_ShowOverlays,
 			.m_ShowTooltips = workspace.m_ShowTooltips,
 			.m_IsIdlePowerSaveEnabled = workspace.m_IsIdlePowerSaveEnabled,
-			.m_ShowPerformanceHUD =
-				workspace.m_PerformancePanel.m_IsHUDVisible &&
-			!workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly,
+			.m_ShowPerformanceHUD = workspace.m_PerformancePanel.m_IsHUDVisible &&
+				!workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly,
 			.m_UIScale = workspace.m_UIScaleSetting,
 			.m_RecentFiles = workspace.m_RecentFiles,
 			.m_AutosaveIntervalSeconds = workspace.m_AutosaveIntervalSeconds,

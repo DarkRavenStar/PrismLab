@@ -85,7 +85,8 @@ namespace
 
 	// An OpenEXR file of 1 x 1 texel with `block` as its data. More bytes follow, so a read past the block is no read past
 	// the file.
-	std::vector<u8> MakeEXRWithBlock(
+	std::vector<u8> MakeEXRWithBlock
+	(
 		exr_test::Compression compression,
 		exr_test::ChannelType channelType,
 		const std::vector<u8>& block

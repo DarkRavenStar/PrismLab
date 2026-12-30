@@ -204,22 +204,24 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 	},
 									 core::Vec3
 									 {
-									 	.x = 0,
-									 	.y = -1,
-									 	.z = 0,
+										 .x = 0,
+										 .y = -1,
+										 .z = 0,
 									 },
 									 core::Vec3
 									 {
-									 	.x = 1,
-									 	.y = 0,
-									 	.z = 0,
+										 .x = 1,
+										 .y = 0,
+										 .z = 0,
 									 },
-									 core::Normalize(
-									 {
-									 	.x = 1,
-									 	.y = 2,
-									 	.z = -3,
-									 }) })
+									 core::Normalize
+									 (
+										 {
+											 .x = 1,
+											 .y = 2,
+											 .z = -3,
+										 }
+									 ) })
 	{
 		CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f); // radiance 1: albedo * 1
 	}
@@ -917,21 +919,21 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	},
 									 core::Vec3
 									 {
-									 	.x = 0,
-									 	.y = -1,
-									 	.z = 0,
+										 .x = 0,
+										 .y = -1,
+										 .z = 0,
 									 },
 									 core::Vec3
 									 {
-									 	.x = 1,
-									 	.y = 0,
-									 	.z = 0,
+										 .x = 1,
+										 .y = 0,
+										 .z = 0,
 									 },
 									 core::Vec3
 									 {
-									 	.x = -1,
-									 	.y = 0,
-									 	.z = 0,
+										 .x = -1,
+										 .y = 0,
+										 .z = 0,
 									 } })
 	{
 		irradiance = std::fmax(irradiance, EvaluateSh(ibl, normal, 1));

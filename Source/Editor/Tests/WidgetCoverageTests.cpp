@@ -370,7 +370,9 @@ namespace
 		{
 			for (const ImDrawVert& vertex : drawList->VtxBuffer)
 			{
-				const bool isInside = vertex.pos.x >= area.min.x && vertex.pos.x <= area.max.x && vertex.pos.y >= area.min.y &&
+				const bool isInside = vertex.pos.x >= area.min.x &&
+					vertex.pos.x <= area.max.x &&
+					vertex.pos.y >= area.min.y &&
 					vertex.pos.y <= area.max.y;
 
 				if (isInside && vertex.col == color)

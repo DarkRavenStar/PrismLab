@@ -31,12 +31,12 @@ namespace
 			render::vulkan::VulkanTexture& texture = vk.m_Textures[change.m_TextureSlot];
 
 			if (!render::vulkan::IsRecordedLayoutOfTexture
-				(
-					change.m_Image,
-					change.m_TextureGeneration,
-					texture.m_Image,
-					texture.m_Generation
-				))
+			(
+				change.m_Image,
+				change.m_TextureGeneration,
+				texture.m_Image,
+				texture.m_Generation
+			))
 			{
 				continue;
 			}
@@ -64,7 +64,8 @@ namespace
 	// What a submission waits for: a compute submission the graphics work before it, a graphics submission the compute work it
 	// depends on. Returns the wait count (0 or 1). `isWaitingOnCompute` tells the caller to clear the compute wait once the
 	// submit is accepted: a refused submit never waited, so the next graphics submit still has to.
-	u32 ChooseSubmitWait(
+	u32 ChooseSubmitWait
+	(
 		render::vulkan::VulkanDevice& vk,
 		bool isCompute,
 		VkSemaphoreSubmitInfo& wait,
@@ -267,8 +268,13 @@ namespace
 			}
 
 			const u64 elapsed = elapsedTicks(2 + 2 * t, 3 + 2 * t);
-			device.m_LastFrameGpuTimings.push_back({ .m_Name = vk.m_TimerNames[t],
-													 .m_Milliseconds = static_cast<double>(elapsed) * period });
+			device.m_LastFrameGpuTimings.push_back
+			(
+				{
+					.m_Name = vk.m_TimerNames[t],
+					.m_Milliseconds = static_cast<double>(elapsed) * period,
+				}
+			);
 		}
 
 		PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
@@ -280,7 +286,8 @@ namespace render
 	namespace vulkan
 	{
 		// What the current frame slot records for `queue`.
-		render::vulkan::FrameCommands& GetFrameCommands(
+		render::vulkan::FrameCommands& GetFrameCommands
+		(
 			render::vulkan::VulkanDevice& vk,
 			const render::vulkan::CommandQueue& queue
 		)
@@ -390,15 +397,16 @@ namespace render
 
 			const bool isFailureOrdered = std::exchange
 			(
-				isCompute ? vk.m_Faults.m_ShouldFailComputeSubmit
+				isCompute
+					? vk.m_Faults.m_ShouldFailComputeSubmit
 					: vk.m_Faults.m_ShouldFailGraphicsSubmit,
 				false
 			);
 
 			const VkResult submitted =
 				isFailureOrdered
-				? VK_ERROR_OUT_OF_DEVICE_MEMORY
-				: vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE);
+					? VK_ERROR_OUT_OF_DEVICE_MEMORY
+					: vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE);
 
 			if (submitted != VK_SUCCESS)
 			{

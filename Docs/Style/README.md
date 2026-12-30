@@ -38,6 +38,7 @@ Related pages:
   Enforced by: `.clang-format`.
 - **long designated initializers:**
   a wrapped call is the function name, then `(` on its own line, one argument per line, and `)` on its own line (codeformat pass `paren-own-line`).
+  The parameters of a wrapped declaration and of a wrapped function definition have the same layout.
   The `AlignAfterOpenBracket: BlockIndent` layout and the named-descriptor variant are also allowed
   Enforced by: clang-format, codeformat for the `(` placement.
 - **hover:**

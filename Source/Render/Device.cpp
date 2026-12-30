@@ -34,9 +34,12 @@ namespace
 		const render::TextureResource* source = core::FindHandlePoolItem(device.m_Textures, desc.m_Depth.m_Texture);
 		const render::TextureResource* target = core::FindHandlePoolItem(device.m_Textures, desc.m_Depth.m_ResolveTexture);
 		const bool areBothAlive = source != nullptr && target != nullptr;
-		const bool isShapeValid = areBothAlive && source->m_SampleCount > render::SINGLE_SAMPLE &&
-			target->m_SampleCount == render::SINGLE_SAMPLE && source->m_Format == target->m_Format &&
-			source->m_Width == target->m_Width && source->m_Height == target->m_Height;
+		const bool isShapeValid = areBothAlive &&
+			source->m_SampleCount > render::SINGLE_SAMPLE &&
+			target->m_SampleCount == render::SINGLE_SAMPLE &&
+			source->m_Format == target->m_Format &&
+			source->m_Width == target->m_Width &&
+			source->m_Height == target->m_Height;
 
 		const bool isModeSupported =
 			desc.m_Depth.m_ResolveMode == render::ResolveMode::MAX && device.m_Capabilities.m_SupportsDepthResolveMax;
@@ -69,9 +72,12 @@ namespace
 			const render::TextureResource* source = core::FindHandlePoolItem(device.m_Textures, attachment.m_Texture);
 			const render::TextureResource* target = core::FindHandlePoolItem(device.m_Textures, attachment.m_ResolveTexture);
 			const bool areBothAlive = source != nullptr && target != nullptr;
-			const bool isValid = areBothAlive && source->m_SampleCount > render::SINGLE_SAMPLE &&
-				target->m_SampleCount == render::SINGLE_SAMPLE && source->m_Format == target->m_Format &&
-				source->m_Width == target->m_Width && source->m_Height == target->m_Height;
+			const bool isValid = areBothAlive &&
+				source->m_SampleCount > render::SINGLE_SAMPLE &&
+				target->m_SampleCount == render::SINGLE_SAMPLE &&
+				source->m_Format == target->m_Format &&
+				source->m_Width == target->m_Width &&
+				source->m_Height == target->m_Height;
 
 			if (!isValid)
 			{
@@ -117,7 +123,8 @@ namespace
 		return attachment.m_StoreOp == render::StoreOp::STORE ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_RESOLVE;
 	}
 
-	void GatherNativeBuffers(
+	void GatherNativeBuffers
+	(
 		const render::Device& device,
 		const render::BufferHandle* buffers,
 		u32 count,
@@ -131,7 +138,8 @@ namespace
 	}
 
 	// Each texture with its own sampler (TextureResource::m_Sampler).
-	void GatherNativeTextures(
+	void GatherNativeTextures
+	(
 		const render::Device& device,
 		const render::TextureHandle* textures,
 		u32 count,
@@ -448,7 +456,8 @@ namespace render
 		SDL_BindGPUGraphicsPipeline(device.m_RenderPass, GetNative(device, pipeline));
 	}
 
-	void BindVertexBuffers(
+	void BindVertexBuffers
+	(
 		render::Device& device,
 		u32 firstSlot,
 		const render::BufferHandle* buffers,
@@ -488,8 +497,8 @@ namespace render
 		const SDL_GPUBufferBinding binding = { .buffer = GetNative(device, buffer), .offset = 0 };
 		const SDL_GPUIndexElementSize elementSize =
 			indexType == IndexType::UINT16
-			? SDL_GPU_INDEXELEMENTSIZE_16BIT
-			: SDL_GPU_INDEXELEMENTSIZE_32BIT;
+				? SDL_GPU_INDEXELEMENTSIZE_16BIT
+				: SDL_GPU_INDEXELEMENTSIZE_32BIT;
 		SDL_BindGPUIndexBuffer(device.m_RenderPass, &binding, elementSize);
 	}
 
@@ -528,7 +537,8 @@ namespace render
 		BindFragmentTextures(device, firstSlot, textures, nullptr, count);
 	}
 
-	void BindFragmentTextures(
+	void BindFragmentTextures
+	(
 		render::Device& device,
 		u32 firstSlot,
 		const render::TextureHandle* textures,
@@ -626,7 +636,8 @@ namespace render
 		SDL_DrawGPUPrimitives(device.m_RenderPass, vertexCount, instanceCount, firstVertex, firstInstance);
 	}
 
-	void DrawIndexed(
+	void DrawIndexed
+	(
 		render::Device& device,
 		u32 indexCount,
 		u32 instanceCount,
@@ -687,7 +698,8 @@ namespace render
 		DrawSDLIndirectInCalls(device, arguments, offset, drawCount);
 	}
 
-	void DrawIndexedIndirectCount(
+	void DrawIndexedIndirectCount
+	(
 		render::Device& device,
 		render::BufferHandle arguments,
 		u32 offset,
@@ -711,7 +723,8 @@ namespace render
 		DrawSDLIndirectInCalls(device, arguments, offset, maxDrawCount);
 	}
 
-	bool BeginComputePass(
+	bool BeginComputePass
+	(
 		render::Device& device,
 		const render::TextureHandle* readWriteTextures,
 		u32 readWriteTextureCount,

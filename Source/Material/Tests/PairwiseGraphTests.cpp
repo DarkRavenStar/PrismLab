@@ -204,7 +204,8 @@ namespace
 	}
 
 	// `dxc` and `shouldCompile` decide which shader compilers see the graph's text.
-	void CheckGraph(
+	void CheckGraph
+	(
 		Totals& totals,
 		const std::string& name,
 		const material::MaterialDescription& description,
@@ -287,12 +288,14 @@ namespace
 					continue;
 				}
 
-				description.m_Values.push_back(
-				{
-					.m_Node = node,
-					.m_Input = input,
-					.m_Value = { value, value, value, value },
-				});
+				description.m_Values.push_back
+				(
+					{
+						.m_Node = node,
+						.m_Input = input,
+						.m_Value = { value, value, value, value },
+					}
+				);
 
 				if (!IsBuilding(description))
 				{
@@ -321,21 +324,25 @@ namespace
 		description.m_Nodes.push_back({ .m_Type = surfaceType });
 		description.m_Nodes.push_back({ .m_Type = outputType });
 		const u32 target = consumer == surfaceType ? surface : 1u;
-		description.m_Links.push_back(
-		{
-			.m_FromNode = surface,
-			.m_FromOutput = 0,
-			.m_ToNode = surface + 1,
-			.m_ToInput = 0,
-		});
+		description.m_Links.push_back
+		(
+			{
+				.m_FromNode = surface,
+				.m_FromOutput = 0,
+				.m_ToNode = surface + 1,
+				.m_ToInput = 0,
+			}
+		);
 
-		description.m_Links.push_back(
-		{
-			.m_FromNode = 0,
-			.m_FromOutput = output,
-			.m_ToNode = target,
-			.m_ToInput = input,
-		});
+		description.m_Links.push_back
+		(
+			{
+				.m_FromNode = 0,
+				.m_FromOutput = output,
+				.m_ToNode = target,
+				.m_ToInput = input,
+			}
+		);
 
 		if (!IsBuilding(description))
 		{
@@ -349,13 +356,15 @@ namespace
 
 		for (u32 slot = 0; slot < catalogue.m_InputCount[surfaceType] && catalogue.m_OutputCount[consumer] > 0; ++slot)
 		{
-			description.m_Links.push_back(
-			{
-				.m_FromNode = 1,
-				.m_FromOutput = 0,
-				.m_ToNode = surface,
-				.m_ToInput = slot,
-			});
+			description.m_Links.push_back
+			(
+				{
+					.m_FromNode = 1,
+					.m_FromOutput = 0,
+					.m_ToNode = surface,
+					.m_ToInput = slot,
+				}
+			);
 
 			if (IsBuilding(description))
 			{
@@ -368,7 +377,8 @@ namespace
 		return false;
 	}
 
-	void CheckPair(
+	void CheckPair
+	(
 		Totals& totals,
 		const std::string& name,
 		material::MaterialDescription& description,

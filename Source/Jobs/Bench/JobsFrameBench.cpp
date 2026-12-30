@@ -319,13 +319,15 @@ namespace
 	{
 		RunMetrics metrics;
 		g_Metrics = &metrics;
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = workerCount,
-			.m_WaitType = waitType,
-			.m_BlockingThreadCount = 0,
-			.m_ShouldRecordJobZones = false,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = workerCount,
+				.m_WaitType = waitType,
+				.m_BlockingThreadCount = 0,
+				.m_ShouldRecordJobZones = false,
+			}
+		);
 
 		std::vector<double> frameMilliseconds;
 		frameMilliseconds.reserve(frameCount);
@@ -396,13 +398,15 @@ namespace
 	{
 		RunMetrics metrics;
 		g_Metrics = &metrics;
-		jobs::JobSystem system(
-		{
-			.m_WorkerThreadCount = workerCount,
-			.m_WaitType = waitType,
-			.m_BlockingThreadCount = 0,
-			.m_ShouldRecordJobZones = false,
-		});
+		jobs::JobSystem system
+		(
+			{
+				.m_WorkerThreadCount = workerCount,
+				.m_WaitType = waitType,
+				.m_BlockingThreadCount = 0,
+				.m_ShouldRecordJobZones = false,
+			}
+		);
 
 		const u32 threadCount = workerCount + 1;
 		const u32 parentCount = std::max(1u, threadCount / INVERSION_THREADS_PER_PARENT);
@@ -580,8 +584,11 @@ int main(int argc, char** argv)
 		}
 	}
 
-	const jobs::JobWaitType waitTypes[] = { jobs::JobWaitType::HELP,
-		jobs::JobWaitType::SUSPEND_FIBER };
+	const jobs::JobWaitType waitTypes[] =
+	{
+		jobs::JobWaitType::HELP,
+		jobs::JobWaitType::SUSPEND_FIBER,
+	};
 
 	const char* waitNames[] = { "HELP", "SUSPEND_FIBER" };
 	std::printf("### Frame: %u frames per cell after %u warm-up frames\n\n", frameCount, WARMUP_FRAME_COUNT);

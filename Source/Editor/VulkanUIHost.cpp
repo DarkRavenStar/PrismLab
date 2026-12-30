@@ -189,12 +189,11 @@ namespace
 
 		return
 		{
-			.width =
-				std::clamp
+			.width = std::clamp
 			(
-			static_cast<u32>(pixelWidth),
-			capabilities.minImageExtent.width,
-			capabilities.maxImageExtent.width
+				static_cast<u32>(pixelWidth),
+				capabilities.minImageExtent.width,
+				capabilities.maxImageExtent.width
 			),
 			.height = std::clamp
 			(
@@ -429,7 +428,8 @@ namespace
 		}
 	}
 
-	VkSwapchainKHR CreateSwapchainHandle(
+	VkSwapchainKHR CreateSwapchainHandle
+	(
 		editor::VulkanUIHost& host,
 		const VkSurfaceCapabilitiesKHR& capabilities,
 		VkSurfaceFormatKHR surfaceFormat,
@@ -502,7 +502,8 @@ namespace
 
 	// A phone in landscape reports a quarter turn: the UI keeps the window's size and the swapchain image takes the native
 	// (turned) size, clamped to the surface's image extent range (TurnedSwapchainSizes of PreRotation.h).
-	SwapchainExtents ResolveSwapchainExtents(
+	SwapchainExtents ResolveSwapchainExtents
+	(
 		const VkSurfaceCapabilitiesKHR& capabilities,
 		int pixelWidth,
 		int pixelHeight,
@@ -542,7 +543,8 @@ namespace
 	}
 
 	// The swapchain image views and semaphores, then the turned ImGui pipeline when the surface is turned.
-	bool CreateImageResources(
+	bool CreateImageResources
+	(
 		editor::VulkanUIHost& host,
 		editor::SurfaceRotation rotation,
 		const VkSurfaceCapabilitiesKHR& capabilities
@@ -733,7 +735,8 @@ namespace
 	}
 
 	// Allocates the memory of `info`, binds it to the buffer of `readback` and maps it into `mapped`; false when a step fails.
-	bool AllocateMappedReadbackMemory(
+	bool AllocateMappedReadbackMemory
+	(
 		VkDevice device,
 		const VkAllocationCallbacks* allocator,
 		const VkMemoryAllocateInfo& info,
@@ -909,7 +912,8 @@ namespace
 	// Records the copy of swapchain image `image` (`extent` pixels, in `before`) into `buffer` and puts the image in `after`.
 	// The buffer's writes are made available to the host, which reads them once the submission's fence has signalled. Used by
 	// the screenshot (device idle) and by the frame capture (in the frame's own command buffer).
-	void RecordImageToBufferCopy(
+	void RecordImageToBufferCopy
+	(
 		VkCommandBuffer commandBuffer,
 		VkImage image,
 		VkExtent2D extent,
@@ -1133,7 +1137,8 @@ namespace
 
 	// The end of the frame's command buffer: the image goes to the present transition, copied into `captureBuffer` first when
 	// there is one (after the draw, before the transition).
-	void RecordFrameEnd(
+	void RecordFrameEnd
+	(
 		const editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
 		u32 imageIndex,
@@ -1258,7 +1263,8 @@ namespace
 		host.m_WasCaptureRecorded = true;
 	}
 
-	bool RecordImGuiPass(
+	bool RecordImGuiPass
+	(
 		editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
 		u32 imageIndex,
@@ -1404,7 +1410,8 @@ namespace
 
 	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it back,
 	// with the device idle afterwards (a screenshot is one picture, not a stream).
-	bool CopyColorImageToBuffer(
+	bool CopyColorImageToBuffer
+	(
 		editor::VulkanUIHost& host,
 		VkImage sourceImage,
 		VkExtent2D extent,
@@ -2070,7 +2077,8 @@ namespace editor
 		CORE_LOG_INFO("vulkan ui: swapchain and presentation surface released");
 	}
 
-	u64 SyncVulkanPanelTexture(
+	u64 SyncVulkanPanelTexture
+	(
 		editor::VulkanUIHost& host,
 		editor::VulkanPanelTexture& slot,
 		render::Device& device,
@@ -2089,11 +2097,13 @@ namespace editor
 		{
 			if (slot.m_DescriptorSet != VK_NULL_HANDLE)
 			{
-				host.m_RetiredDescriptors.push_back(
-				{
-					.m_Set = slot.m_DescriptorSet,
-					.m_SubmitCountWhenRetired = host.m_SubmitCount,
-				});
+				host.m_RetiredDescriptors.push_back
+				(
+					{
+						.m_Set = slot.m_DescriptorSet,
+						.m_SubmitCountWhenRetired = host.m_SubmitCount,
+					}
+				);
 			}
 
 			slot = editor::VulkanPanelTexture{};
@@ -2101,8 +2111,10 @@ namespace editor
 			return 0;
 		}
 
-		if (slot.m_Handle.m_Index == handle.m_Index && slot.m_Handle.m_Generation == handle.m_Generation &&
-			slot.m_View == view && slot.m_DescriptorSet != VK_NULL_HANDLE)
+		if (slot.m_Handle.m_Index == handle.m_Index &&
+			slot.m_Handle.m_Generation == handle.m_Generation &&
+			slot.m_View == view &&
+			slot.m_DescriptorSet != VK_NULL_HANDLE)
 		{
 			return DescriptorHandleToTextureID(slot.m_DescriptorSet);
 		}
@@ -2110,11 +2122,13 @@ namespace editor
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE)
 		{
 			// Removal waits until the frames that can still read the set have finished (FlushRetiredDescriptors).
-			host.m_RetiredDescriptors.push_back(
-			{
-				.m_Set = slot.m_DescriptorSet,
-				.m_SubmitCountWhenRetired = host.m_SubmitCount,
-			});
+			host.m_RetiredDescriptors.push_back
+			(
+				{
+					.m_Set = slot.m_DescriptorSet,
+					.m_SubmitCountWhenRetired = host.m_SubmitCount,
+				}
+			);
 		}
 
 		slot.m_DescriptorSet = ImGui_ImplVulkan_AddTexture(view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);

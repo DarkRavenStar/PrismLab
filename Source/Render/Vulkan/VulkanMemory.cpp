@@ -72,7 +72,8 @@ namespace render
 			}
 		}
 
-		bool CreateDeviceBuffer(
+		bool CreateDeviceBuffer
+		(
 			VulkanDevice& vk,
 			u64 size,
 			VkBufferUsageFlags usage,
@@ -97,7 +98,8 @@ namespace render
 			return vmaCreateBuffer(vk.m_Allocator, &info, &allocationInfo, buffer, allocation, nullptr) == VK_SUCCESS;
 		}
 
-		VkBuffer CreateMappedBuffer(
+		VkBuffer CreateMappedBuffer
+		(
 			VulkanDevice& vk,
 			u64 size,
 			VkBufferUsageFlags usage,
@@ -128,8 +130,9 @@ namespace render
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO;
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-				(isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
-							: VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+				(isReadback
+					? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
+					: VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
 
 			allocationInfo.memoryTypeBits = memoryTypeBits;
 
@@ -165,7 +168,8 @@ namespace render
 			vmaInvalidateAllocation(vk.m_Allocator, allocation, 0, VK_WHOLE_SIZE);
 		}
 
-		bool CreateImage(
+		bool CreateImage
+		(
 			VulkanDevice& vk,
 			const VkImageCreateInfo& info,
 			bool isLazy,
@@ -174,7 +178,8 @@ namespace render
 		)
 		{
 			VmaAllocationCreateInfo allocationInfo = {};
-			allocationInfo.usage = isLazy ? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED
+			allocationInfo.usage = isLazy
+				? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED
 				: VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
 			if (vmaCreateImage(vk.m_Allocator, &info, &allocationInfo, image, allocation, nullptr) == VK_SUCCESS)
@@ -213,8 +218,10 @@ namespace render
 				.pCreateInfo = &info,
 			};
 
-			VkMemoryRequirements2 requirements = { .sType =
-				VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+			VkMemoryRequirements2 requirements =
+			{
+				.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
+			};
 
 			// maintenance4 (Vulkan 1.3 core): no image needed for the query
 			vkGetDeviceImageMemoryRequirements(vk.m_Device, &query, &requirements);
@@ -253,7 +260,8 @@ namespace render
 			}
 		}
 
-		bool CreateAliasedImage(
+		bool CreateAliasedImage
+		(
 			VulkanDevice& vk,
 			const VkImageCreateInfo& info,
 			VmaAllocation block,

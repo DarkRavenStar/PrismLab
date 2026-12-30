@@ -32,7 +32,8 @@ namespace
 		void* m_Mapped = nullptr;
 	};
 
-	bool AllocateAndBind(
+	bool AllocateAndBind
+	(
 		const render::VulkanPresentationHandles& handles,
 		const VkMemoryRequirements& requirements,
 		VkMemoryPropertyFlags flags,
@@ -56,7 +57,8 @@ namespace
 		return vkAllocateMemory(handles.m_Device, &info, handles.m_AllocationCallbacks, &memory) == VK_SUCCESS;
 	}
 
-	bool CreateHostBuffer(
+	bool CreateHostBuffer
+	(
 		const render::VulkanPresentationHandles& handles,
 		VkDeviceSize size,
 		VkBufferUsageFlags usage,
@@ -236,8 +238,8 @@ namespace
 		const bool isSubmitted = submitResult == VK_SUCCESS;
 		const VkResult waitResult =
 			isSubmitted
-			? vkWaitForFences(handles.m_Device, 1, &fence, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS)
-			: submitResult;
+				? vkWaitForFences(handles.m_Device, 1, &fence, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS)
+				: submitResult;
 		const bool isFinished = waitResult == VK_SUCCESS;
 
 		if (waitResult == VK_ERROR_DEVICE_LOST)
@@ -364,7 +366,8 @@ namespace
 
 		// a failed layout stays null: nothing below may use it
 		const bool isEveryLayoutMade = text.m_SetLayouts[SET_IMAGE] != VK_NULL_HANDLE &&
-			text.m_SetLayouts[SET_SAMPLER] != VK_NULL_HANDLE && text.m_SetLayouts[SET_TEXT] != VK_NULL_HANDLE;
+			text.m_SetLayouts[SET_SAMPLER] != VK_NULL_HANDLE &&
+			text.m_SetLayouts[SET_TEXT] != VK_NULL_HANDLE;
 
 		HostBuffer uniformBuffer;
 
@@ -529,7 +532,8 @@ namespace
 
 namespace editor
 {
-	bool CreateMSDFVulkanText(
+	bool CreateMSDFVulkanText
+	(
 		MSDFVulkanText& text,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,
@@ -640,7 +644,8 @@ namespace editor
 		return text.m_IsReady;
 	}
 
-	void RecordMSDFVulkanBegin(
+	void RecordMSDFVulkanBegin
+	(
 		const MSDFVulkanText& text,
 		const ImGui_ImplVulkan_RenderState& state,
 		const ImDrawData& drawData

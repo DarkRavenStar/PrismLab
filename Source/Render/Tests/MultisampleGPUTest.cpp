@@ -221,7 +221,8 @@ namespace
 	}
 
 	// The preview sphere on a transparent background at `requestedSampleCount`; false when it could not be drawn.
-	bool RenderPreviewSphere(
+	bool RenderPreviewSphere
+	(
 		rg::Device& device,
 		const rg::ShaderBlobs& blobs,
 		jobs::JobSystem& jobSystem,

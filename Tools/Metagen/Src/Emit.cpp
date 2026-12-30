@@ -213,19 +213,19 @@ namespace metagen
 				writer << "static_assert(offsetof(" << name << ", " << field.m_Name
 					   << ") == " << static_cast<uint64_t>(field.m_HlslOffset) << ", "
 					   << Quote
-						  (
-							  type.QualifiedName() + "::" + field.m_Name +
-							  ": the C++ offset differs from the HLSL constant buffer layout (add padding members)"
-						  )
+					   (
+						   type.QualifiedName() + "::" + field.m_Name +
+						   ": the C++ offset differs from the HLSL constant buffer layout (add padding members)"
+					   )
 					   << ");\n";
 			}
 
 			writer << "static_assert(sizeof(" << name << ") == " << static_cast<uint64_t>(type.m_HlslSize) << ", "
 				   << Quote
-					  (
-						  type.QualifiedName() +
-						  ": the C++ size differs from the HLSL constant buffer size (add padding members)"
-					  )
+				   (
+					   type.QualifiedName() +
+					   ": the C++ size differs from the HLSL constant buffer size (add padding members)"
+				   )
 				   << ");\n";
 		}
 
@@ -244,7 +244,8 @@ namespace metagen
 
 		// One row of FIELDS_<id>:
 		// `{ "name", hash, "type", 0, offsetof(T, name), element size, count, container, flags, vector ops, attributes, nullptr },`
-		void EmitTableField(
+		void EmitTableField
+		(
 			Writer& writer,
 			const std::string& qualifiedTypeName,
 			const FieldDeclaration& field,
@@ -304,8 +305,8 @@ namespace metagen
 
 			const std::string fields =
 				type.m_Fields.empty()
-				? "nullptr, 0"
-				: "FIELDS_" + id + ", " + std::to_string(type.m_Fields.size());
+					? "nullptr, 0"
+					: "FIELDS_" + id + ", " + std::to_string(type.m_Fields.size());
 
 			writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
 			writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
@@ -337,8 +338,8 @@ namespace metagen
 
 			const std::string values =
 				type.m_Enumerators.empty()
-				? "nullptr, 0"
-				: "VALUES_" + id + ", " + std::to_string(type.m_Enumerators.size());
+					? "nullptr, 0"
+					: "VALUES_" + id + ", " + std::to_string(type.m_Enumerators.size());
 
 			const std::string isSigned = "std::is_signed_v<std::underlying_type_t<" + qualified + ">>";
 			writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
@@ -354,7 +355,8 @@ namespace metagen
 		// Emits the arrays of a value list bottom-up; returns "NAME, count" or "nullptr, 0". Child arrays are named
 		// <prefix>VALUES_<counter>; the prefix carries the file stem, so the files of one target can share a batch
 		// translation unit (metagen_target BATCH_SIZE).
-		std::string EmitValues(
+		std::string EmitValues
+		(
 			Writer& writer,
 			const std::vector<TableValue>& values,
 			const std::string& name,
@@ -383,7 +385,7 @@ namespace metagen
 				const char* kind = value.m_Type == MetaValueType::STRING ? "STRING"
 					: value.m_Type == MetaValueType::LIST                ? "LIST"
 					: value.m_Type == MetaValueType::OBJECT              ? "OBJECT"
-																		 : "WORD";
+					: "WORD";
 				// STRING text keeps its escapes as written in the .meta file: emit it between quotes unchanged.
 				const std::string text =
 					value.m_Type == MetaValueType::STRING ? "\"" + value.m_Text + "\"" : Quote(value.m_Text);
@@ -416,8 +418,10 @@ namespace metagen
 
 		for (char character : text)
 		{
-			const bool ok = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-				(character >= '0' && character <= '9') || character == '_';
+			const bool ok = (character >= 'a' && character <= 'z') ||
+				(character >= 'A' && character <= 'Z') ||
+				(character >= '0' && character <= '9') ||
+				character == '_';
 			out.push_back(ok ? character : '_');
 		}
 
@@ -477,7 +481,8 @@ namespace metagen
 		}
 
 		// The banner, the includes and the opening of the warning-suppression block.
-		void EmitFileHeader(
+		void EmitFileHeader
+		(
 			Writer& writer,
 			const FileModel& model,
 			const EmitOptions& options,
@@ -569,7 +574,8 @@ namespace metagen
 		}
 
 		// The generic (untyped) record entries and the RECORDS_<stem> table that lists them.
-		void EmitUntypedRecordTable(
+		void EmitUntypedRecordTable
+		(
 			Writer& writer,
 			const std::vector<const RecordDeclaration*>& untypedRecords,
 			const EmitOptions& options
@@ -600,7 +606,8 @@ namespace metagen
 		}
 
 		// The anonymous namespace with every table of the file; returns the type ids to register.
-		std::vector<std::string> EmitTables(
+		std::vector<std::string> EmitTables
+		(
 			Writer& writer,
 			const FileModel& model,
 			const EmitOptions& options,
@@ -636,7 +643,8 @@ namespace metagen
 
 		// The function the registry file calls for this input. A file without tagged declarations still gets it; its parameter
 		// is unnamed, so the empty body needs no unused-variable marker.
-		void EmitRegisterFunction(
+		void EmitRegisterFunction
+		(
 			Writer& writer,
 			const EmitOptions& options,
 			const TypedRecordEmit& typed,
@@ -652,8 +660,8 @@ namespace metagen
 
 			const char* parameter =
 				empty
-				? "reflect::Registry& /*registry: no tagged declarations in this file*/"
-				: "reflect::Registry& registry";
+					? "reflect::Registry& /*registry: no tagged declarations in this file*/"
+					: "reflect::Registry& registry";
 			writer << "void MetaRegisterFile_" << target << "_" << options.m_Stem << "(" << parameter << ")\n";
 			writer << "{\n";
 

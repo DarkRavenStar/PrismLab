@@ -32,7 +32,8 @@ namespace material::test
 	}
 
 	// Links some inputs of node `to` to earlier nodes and types a value into some of the others.
-	inline void FillInputs(
+	inline void FillInputs
+	(
 		const NodeCatalog& catalogue,
 		MaterialDescription& description,
 		engine::test::RandomSource& random,
@@ -62,19 +63,22 @@ namespace material::test
 
 				if (CanLink(catalogue.m_Sockets.m_Type[fromRow], catalogue.m_Sockets.m_Type[toRow]))
 				{
-					description.m_Links.push_back(
-					{
-						.m_FromNode = from,
-						.m_FromOutput = output,
-						.m_ToNode = to,
-						.m_ToInput = input,
-					});
+					description.m_Links.push_back
+					(
+						{
+							.m_FromNode = from,
+							.m_FromOutput = output,
+							.m_ToNode = to,
+							.m_ToInput = input,
+						}
+					);
 
 					break;
 				}
 			}
 
-			const bool isLinked = !description.m_Links.empty() && description.m_Links.back().m_ToNode == to &&
+			const bool isLinked = !description.m_Links.empty() &&
+				description.m_Links.back().m_ToNode == to &&
 				description.m_Links.back().m_ToInput == input;
 
 			if (!isLinked && action != 3 && catalogue.m_Sockets.m_DefaultType[toRow] == DefaultType::VALUE)
@@ -86,12 +90,14 @@ namespace material::test
 					.z = RandomNumber(random),
 				};
 
-				description.m_Values.push_back(
-				{
-					.m_Node = to,
-					.m_Input = input,
-					.m_Value = value,
-				});
+				description.m_Values.push_back
+				(
+					{
+						.m_Node = to,
+						.m_Input = input,
+						.m_Value = value,
+					}
+				);
 			}
 		}
 	}

@@ -433,7 +433,8 @@ namespace core
 			return ToAffine(Multiply(ToMat4(outer), ToMat4(inner)));
 		}
 
-		inline void TransformPoints(
+		inline void TransformPoints
+		(
 			const Affine& a,
 			const f32* x,
 			const f32* y,
@@ -477,7 +478,8 @@ namespace core
 
 		// Row indices (ascending) of the spheres that are inside all six planes and, when passMask is not null, whose mask has
 		// passBit. `outRows` needs room for `count` entries. Returns how many were written.
-		inline u32 CullSpheres(
+		inline u32 CullSpheres
+		(
 			const Frustum& frustum,
 			const f32* x,
 			const f32* y,
@@ -524,9 +526,12 @@ namespace core
 
 		inline AffineRows LoadAffineRows(const Affine& a)
 		{
-			return { simd::Load(a.m_Values),
+			return
+			{
+				simd::Load(a.m_Values),
 				simd::Load(a.m_Values + 4),
-				simd::Load(a.m_Values + 8) };
+				simd::Load(a.m_Values + 8),
+			};
 		}
 
 		// One output row of outer * inner: ((a0 * B0 + a1 * B1) + a2 * B2) + a3 * B3, with B0..B3 the rows of the inner matrix.
@@ -699,7 +704,8 @@ namespace core
 	}
 
 	// `count` points given as separate x, y and z arrays (struct of arrays) -> transformed points. In place is fine.
-	inline void TransformPoints(
+	inline void TransformPoints
+	(
 		const Affine& a,
 		const f32* x,
 		const f32* y,
@@ -937,7 +943,8 @@ namespace core
 
 #ifdef PRISMLAB_SIMD_HAS_AVX
 		// Bit lane of the result is set when sphere `first + lane` is inside all six planes (eight spheres).
-		inline u32 InsideSphereBits8(
+		inline u32 InsideSphereBits8
+		(
 			const Frustum& frustum,
 			const f32* x,
 			const f32* y,
@@ -968,7 +975,8 @@ namespace core
 #endif
 
 		// The same for four spheres.
-		inline u32 InsideSphereBits4(
+		inline u32 InsideSphereBits4
+		(
 			const Frustum& frustum,
 			const f32* x,
 			const f32* y,
@@ -1001,7 +1009,8 @@ namespace core
 	// Frustum culling of `count` spheres given as separate x, y, z and radius arrays. Writes the ascending indices of the
 	// visible ones to `outRows` (room for `count` entries: slot `written` is overwritten for every rejected sphere) and returns how many.
 	// `passMask` (may be null) keeps only entries whose mask has `passBit`.
-	inline u32 CullSpheres(
+	inline u32 CullSpheres
+	(
 		const Frustum& frustum,
 		const f32* x,
 		const f32* y,

@@ -220,10 +220,13 @@ int main()
 	for (int i = 0; i < BULK_POINT_COUNT; ++i)
 	{
 		const f32 value = static_cast<f32>(i) * 0.25f;
-		bulk.m_Points[static_cast<size_t>(i)] = { value,
+		bulk.m_Points[static_cast<size_t>(i)] =
+		{
+			value,
 			value + 1.5f,
 			value * 3.0f,
-			static_cast<u32>(i) };
+			static_cast<u32>(i),
+		};
 	}
 
 	std::string bulkText;
@@ -265,7 +268,8 @@ int main()
 		}
 	);
 
-	isBinaryOk = isBinaryOk && bulkBinaryReadBack.m_Points.size() == bulk.m_Points.size() &&
+	isBinaryOk = isBinaryOk &&
+		bulkBinaryReadBack.m_Points.size() == bulk.m_Points.size() &&
 		std::memcmp
 		(
 			bulkBinaryReadBack.m_Points.data(),

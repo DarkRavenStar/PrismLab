@@ -69,7 +69,8 @@ namespace
 
 	// The link into the first linked input of `node` that has the type `valueType`. Without one: null, and
 	// `unlinkedInput` is the first input of that type that has a value (INVALID_TYPE when there is none).
-	const material::DescriptionLink* FindPassedLink(
+	const material::DescriptionLink* FindPassedLink
+	(
 		std::span<const material::DescriptionLink> links,
 		const material::NodeCatalog& catalogue,
 		u32 nodeType,
@@ -114,7 +115,8 @@ namespace
 
 	// The same choice as Compiler.cpp FindBypassValue, followed up through every bypassed node: the first linked input of the
 	// output's value type, else the first unlinked one that has a value, else the node evaluates normally.
-	BypassSource FindBypassSource(
+	BypassSource FindBypassSource
+	(
 		const material::MaterialDescription& description,
 		std::span<const material::DescriptionLink> links,
 		const material::NodeCatalog& catalogue,
@@ -468,7 +470,8 @@ namespace material::mtlx
 
 namespace material
 {
-	material::Vec4 EffectiveValue(
+	material::Vec4 EffectiveValue
+	(
 		const material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
 		u32 node,
@@ -516,7 +519,8 @@ namespace
 {
 	// Whether input `input` of node `node` has the same effective value in both descriptions, within `tolerance`
 	// per component (only the components of the socket's type are compared).
-	bool AreInputValuesEqual(
+	bool AreInputValuesEqual
+	(
 		const material::MaterialDescription& first,
 		const material::MaterialDescription& second,
 		const material::NodeCatalog& catalogue,
@@ -561,7 +565,8 @@ namespace
 	}
 
 	// Empty when the two sorted link lists are equal, else a description of the first difference.
-	std::string FindLinkDifference(
+	std::string FindLinkDifference
+	(
 		const std::vector<material::DescriptionLink>& linksA,
 		const std::vector<material::DescriptionLink>& linksB
 	)
@@ -589,7 +594,8 @@ namespace
 
 	// Empty when every unlinked value input of node `node` is equal within `tolerance`, else a description of the first
 	// difference.
-	std::string FindNodeValueDifference(
+	std::string FindNodeValueDifference
+	(
 		const material::MaterialDescription& first,
 		const material::MaterialDescription& second,
 		const material::NodeCatalog& catalogue,
@@ -636,7 +642,8 @@ namespace
 	}
 
 	// Empty when every unlinked value input is equal within `tolerance`, else a description of the first difference.
-	std::string FindValueDifference(
+	std::string FindValueDifference
+	(
 		const material::MaterialDescription& first,
 		const material::MaterialDescription& second,
 		const material::NodeCatalog& catalogue,
@@ -661,7 +668,8 @@ namespace
 namespace material
 {
 
-	void ApplyBypass(
+	void ApplyBypass
+	(
 		material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
 		std::span<const u8> isBypassedByNode,
@@ -678,13 +686,15 @@ namespace material
 
 			if (source.m_Type == BypassSource::Type::OUTPUT)
 			{
-				description.m_Links.push_back(
-				{
-					.m_FromNode = source.m_Node,
-					.m_FromOutput = source.m_Output,
-					.m_ToNode = link.m_ToNode,
-					.m_ToInput = link.m_ToInput,
-				});
+				description.m_Links.push_back
+				(
+					{
+						.m_FromNode = source.m_Node,
+						.m_FromOutput = source.m_Output,
+						.m_ToNode = link.m_ToNode,
+						.m_ToInput = link.m_ToInput,
+					}
+				);
 
 				continue;
 			}
@@ -708,12 +718,14 @@ namespace material
 					}
 				);
 
-				description.m_Values.push_back(
-				{
-					.m_Node = link.m_ToNode,
-					.m_Input = link.m_ToInput,
-					.m_Value = source.m_IsScalar ? repeated : passed,
-				});
+				description.m_Values.push_back
+				(
+					{
+						.m_Node = link.m_ToNode,
+						.m_Input = link.m_ToInput,
+						.m_Value = source.m_IsScalar ? repeated : passed,
+					}
+				);
 
 				continue;
 			}
@@ -735,7 +747,8 @@ namespace material
 		}
 	}
 
-	bool AreEquivalent(
+	bool AreEquivalent
+	(
 		const material::MaterialDescription& first,
 		const material::MaterialDescription& second,
 		const material::NodeCatalog& catalogue,
@@ -792,7 +805,8 @@ namespace material
 	}
 
 	// The values `defaults` holds for the inputs of node `handle`, as description values of description node `nodeIndex`.
-	static void AddNodeValues(
+	static void AddNodeValues
+	(
 		const graph::Graph& graph,
 		const material::NodeCatalog& catalogue,
 		const SocketDefaults& defaults,
@@ -810,17 +824,20 @@ namespace material
 
 			if (socket.m_Index < defaultCount && defaults.m_IsSet[socket.m_Index])
 			{
-				description.m_Values.push_back(
-				{
-					.m_Node = nodeIndex,
-					.m_Input = input,
-					.m_Value = defaults.m_Value[socket.m_Index],
-				});
+				description.m_Values.push_back
+				(
+					{
+						.m_Node = nodeIndex,
+						.m_Input = input,
+						.m_Value = defaults.m_Value[socket.m_Index],
+					}
+				);
 			}
 		}
 	}
 
-	material::MaterialDescription DescribeGraph(
+	material::MaterialDescription DescribeGraph
+	(
 		const graph::Graph& graph,
 		const material::NodeCatalog& catalogue,
 		const SocketDefaults& defaults,
@@ -849,11 +866,15 @@ namespace material
 			}
 
 			indexBySlot[handle.m_Index] = static_cast<u32>(description.m_Nodes.size());
-			description.m_Nodes.push_back({ .m_Type = record.m_Type,
-											.m_Position =
-												handle.m_Index < positions.size()
-												? positions[handle.m_Index]
-												: Vec2{} });
+			description.m_Nodes.push_back
+			(
+				{
+					.m_Type = record.m_Type,
+					.m_Position = handle.m_Index < positions.size()
+						? positions[handle.m_Index]
+						: Vec2{},
+				}
+			);
 
 			AddNodeValues(graph, catalogue, defaults, handle, record.m_Type, indexBySlot[handle.m_Index], description);
 		}
@@ -893,13 +914,15 @@ namespace material
 
 			if (fromNode != 0xffffffffu && toNode != 0xffffffffu)
 			{
-				description.m_Links.push_back(
-				{
-					.m_FromNode = fromNode,
-					.m_FromOutput = from.m_Position,
-					.m_ToNode = toNode,
-					.m_ToInput = to.m_Position,
-				});
+				description.m_Links.push_back
+				(
+					{
+						.m_FromNode = fromNode,
+						.m_FromOutput = from.m_Position,
+						.m_ToNode = toNode,
+						.m_ToInput = to.m_Position,
+					}
+				);
 			}
 		}
 
@@ -907,7 +930,8 @@ namespace material
 	}
 
 	// Adds the link described by `link` between the graph nodes `handles`; INVALID_ARGUMENT for a node outside the description.
-	static graph::Error AddDescriptionLink(
+	static graph::Error AddDescriptionLink
+	(
 		const material::DescriptionLink& link,
 		const std::vector<graph::NodeHandle>& handles,
 		graph::Graph& graph
@@ -929,7 +953,8 @@ namespace material
 		);
 	}
 
-	graph::Error BuildGraph(
+	graph::Error BuildGraph
+	(
 		const material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
 		graph::Graph& graph,

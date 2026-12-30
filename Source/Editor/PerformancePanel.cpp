@@ -97,8 +97,8 @@ namespace
 			const f32 inset = ui::Scaled(2.0f);
 			const f32 labelX =
 				isLabelRight
-				? std::max(low.x + inset, high.x - inset - ImGui::CalcTextSize(budget.m_Label).x)
-				: low.x + inset;
+					? std::max(low.x + inset, high.x - inset - ImGui::CalcTextSize(budget.m_Label).x)
+					: low.x + inset;
 
 			isLabelRight = !isLabelRight;
 			// above its line, or below it when the line is too near the top for the text to fit

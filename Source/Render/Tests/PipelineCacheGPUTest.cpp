@@ -297,7 +297,8 @@ namespace
 		}
 	}
 
-	void CheckDamagedStart(
+	void CheckDamagedStart
+	(
 		const render::gputest::CommonOptions& options,
 		const std::filesystem::path& directory,
 		const std::filesystem::path& file,

@@ -43,10 +43,10 @@ namespace
 		MakeBuiltinType("f64", reflect::TypeCode::F64, 8, alignof(f64)),
 		MakeBuiltinType
 		(
-		"std::string",
-		reflect::TypeCode::STRING,
-		sizeof(std::string),
-		alignof(std::string)
+			"std::string",
+			reflect::TypeCode::STRING,
+			sizeof(std::string),
+			alignof(std::string)
 		),
 	};
 
@@ -100,19 +100,29 @@ namespace
 			{ .m_Name = "signed char", .m_BuiltinName = "i8" },
 			{ .m_Name = "unsigned char", .m_BuiltinName = "u8" },
 			{ .m_Name = "short", .m_BuiltinName = IntegerTypeName(true, sizeof(short)) },
-			{ .m_Name = "unsigned short",
-				.m_BuiltinName = IntegerTypeName(false, sizeof(short)) },
+			{
+				.m_Name = "unsigned short",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(short)),
+			},
 			{ .m_Name = "int", .m_BuiltinName = IntegerTypeName(true, sizeof(int)) },
 			{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(u32)) },
-			{ .m_Name = "unsigned int",
-				.m_BuiltinName = IntegerTypeName(false, sizeof(u32)) },
+			{
+				.m_Name = "unsigned int",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(u32)),
+			},
 			{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
-			{ .m_Name = "unsigned long",
-				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
-			{ .m_Name = "long long",
-				.m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
-			{ .m_Name = "unsigned long long",
-				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
+			{
+				.m_Name = "unsigned long",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)),
+			},
+			{
+				.m_Name = "long long",
+				.m_BuiltinName = IntegerTypeName(true, sizeof(long long)),
+			},
+			{
+				.m_Name = "unsigned long long",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)),
+			},
 		};
 
 		for (const Alias& alias : aliases)
@@ -121,7 +131,8 @@ namespace
 		}
 	}
 
-	const reflect::TypeInfo* ResolveTypeBySpelledName(
+	const reflect::TypeInfo* ResolveTypeBySpelledName
+	(
 		const reflect::Registry& registry,
 		const reflect::TypeInfo& owner,
 		std::string_view spelledName
@@ -158,12 +169,14 @@ namespace
 			}
 
 			const size_t separatorIndex = scope.rfind("::");
-			scope = separatorIndex == std::string_view::npos ? std::string_view()
+			scope = separatorIndex == std::string_view::npos
+				? std::string_view()
 				: scope.substr(0, separatorIndex);
 		}
 	}
 
-	void AppendError(
+	void AppendError
+	(
 		std::string* errors,
 		const reflect::TypeInfo& owner,
 		const reflect::FieldInfo& field,
@@ -265,7 +278,8 @@ namespace
 	}
 
 	// Resolves the type of one field and checks it; false when the field is not valid (the reason goes to `errors`).
-	bool FinalizeField(
+	bool FinalizeField
+	(
 		const reflect::Registry& registry,
 		std::string* errors,
 		const reflect::TypeInfo& type,
@@ -274,7 +288,7 @@ namespace
 	{
 		const reflect::TypeInfo* resolved = field.m_TypeId != 0
 			? reflect::FindTypeByID(registry, field.m_TypeId)
-																: ResolveTypeBySpelledName(registry, type, field.m_TypeName);
+			: ResolveTypeBySpelledName(registry, type, field.m_TypeName);
 
 		field.m_Type = resolved;
 
@@ -418,13 +432,15 @@ namespace reflect
 			}
 		}
 
-		registry.m_TypedRecords.push_back(
-		{
-			.m_RecordType = recordType,
-			.m_Rows = rows,
-			.m_RowCount = count,
-			.m_RowSize = rowSize,
-		});
+		registry.m_TypedRecords.push_back
+		(
+			{
+				.m_RecordType = recordType,
+				.m_Rows = rows,
+				.m_RowCount = count,
+				.m_RowSize = rowSize,
+			}
+		);
 	}
 
 	bool FinalizeRegistry(reflect::Registry& registry, std::string* errors)
@@ -597,7 +613,8 @@ namespace reflect
 				u8 bits;
 				std::memcpy(&bits, value, 1);
 
-				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits))
+				return type.m_IsEnumSigned
+					? static_cast<i64>(static_cast<i8>(bits))
 					: static_cast<i64>(bits);
 			}
 			case 2:
@@ -605,7 +622,8 @@ namespace reflect
 				u16 bits;
 				std::memcpy(&bits, value, 2);
 
-				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits))
+				return type.m_IsEnumSigned
+					? static_cast<i64>(static_cast<i16>(bits))
 					: static_cast<i64>(bits);
 			}
 			case 4:
@@ -613,7 +631,8 @@ namespace reflect
 				u32 bits;
 				std::memcpy(&bits, value, 4);
 
-				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits))
+				return type.m_IsEnumSigned
+					? static_cast<i64>(static_cast<i32>(bits))
 					: static_cast<i64>(bits);
 			}
 			default:

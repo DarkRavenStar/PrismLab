@@ -134,7 +134,8 @@ namespace
 	}
 
 	// True when the shown texture no longer matches the input, the program or the size.
-	bool IsPreviewStale(
+	bool IsPreviewStale
+	(
 		const render::EditorPreview& preview,
 		const render::EditorPreviewInput& input,
 		u32 width,
@@ -145,14 +146,20 @@ namespace
 	{
 		const bool missingPicture = isNativeVulkanUI ? (preview.m_RenderCount == 0) : (preview.m_Texture == nullptr);
 
-		return preview.m_RenderedVersion != input.m_Version || litPipeline != preview.m_RenderedLitPipeline ||
-			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters || preview.m_RenderedYaw != input.m_Yaw ||
-			preview.m_RenderedCamera != input.m_Camera || preview.m_RenderedShape != input.m_Shape ||
-			preview.m_Width != width || preview.m_Height != height || missingPicture;
+		return preview.m_RenderedVersion != input.m_Version ||
+			litPipeline != preview.m_RenderedLitPipeline ||
+			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
+			preview.m_RenderedYaw != input.m_Yaw ||
+			preview.m_RenderedCamera != input.m_Camera ||
+			preview.m_RenderedShape != input.m_Shape ||
+			preview.m_Width != width ||
+			preview.m_Height != height ||
+			missingPicture;
 	}
 
 	// Remembers what the shown picture was made from, so IsPreviewStale can tell when it no longer matches.
-	void RecordRenderedState(
+	void RecordRenderedState
+	(
 		render::EditorPreview& preview,
 		const render::EditorPreviewInput& input,
 		u32 width,
@@ -205,6 +212,30 @@ namespace
 
 		return true;
 	}
+
+	// Draws the picture the fastest way this window allows; false when nothing was drawn.
+	bool RenderPreviewPicture
+	(
+		render::EditorPreview& preview,
+		SDL_Renderer* renderer,
+		u32 width,
+		u32 height,
+		bool canZeroReadback
+	)
+	{
+		// the native Vulkan window samples the colour target itself
+		if (renderer == nullptr)
+		{
+			return RenderPreview(preview.m_Preview, nullptr);
+		}
+
+		if (canZeroReadback)
+		{
+			return RenderPreviewZeroReadback(preview, renderer, width, height);
+		}
+
+		return RenderPreviewReadback(preview, renderer, width, height);
+	}
 } // namespace
 
 namespace render
@@ -216,7 +247,8 @@ namespace render
 		return true;
 	}
 
-	bool CreateEditorPreview(
+	bool CreateEditorPreview
+	(
 		render::EditorPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,
@@ -253,7 +285,8 @@ namespace render
 		return true;
 	}
 
-	SDL_Texture* UpdateEditorPreview(
+	SDL_Texture* UpdateEditorPreview
+	(
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,
 		const render::EditorPreviewInput& input
@@ -264,7 +297,9 @@ namespace render
 			CreateStandaloneEditorPreview(preview);
 		}
 
-		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr ||
+		if (!preview.m_IsReady ||
+			input.m_Hlsl == nullptr ||
+			input.m_Parameters == nullptr ||
 			input.m_ParameterPlaces == nullptr)
 		{
 			return preview.m_Texture; // whatever was last good (nullptr at first)
@@ -345,10 +380,7 @@ namespace render
 
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
-		const bool isShown = isNativeVulkanUI
-			? RenderPreview(preview.m_Preview, nullptr)
-											  : (canZeroReadback ? RenderPreviewZeroReadback(preview, renderer, width, height)
-																 : RenderPreviewReadback(preview, renderer, width, height));
+		const bool isShown = RenderPreviewPicture(preview, renderer, width, height, canZeroReadback);
 
 		if (isShown)
 		{

@@ -57,7 +57,8 @@ namespace
 	{
 		const u64 count = recorder.m_ZoneCount.load(std::memory_order_acquire);
 
-		return count < recorder.m_ZoneCapacity ? static_cast<u32>(count)
+		return count < recorder.m_ZoneCapacity
+			? static_cast<u32>(count)
 			: recorder.m_ZoneCapacity;
 	}
 
@@ -156,8 +157,8 @@ namespace profile
 		return 1 +
 			static_cast<u64>
 			(
-				   std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - g_ClockOrigin)
-					   .count()
+				std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - g_ClockOrigin)
+					.count()
 			);
 	}
 
@@ -231,9 +232,11 @@ namespace profile
 
 			if (name != nullptr) // a slot taken but not written yet holds no name
 			{
-				durations.push_back(ZoneDuration{ .m_Name = name,
-					.m_DurationMicroseconds =
-					zone.m_DurationMicroseconds });
+				durations.push_back(ZoneDuration
+				{
+					.m_Name = name,
+					.m_DurationMicroseconds = zone.m_DurationMicroseconds,
+				});
 			}
 		}
 

@@ -20,7 +20,8 @@ namespace
 	constexpr f32 PLACEHOLDER_RADIUS_SHARE = 0.36f; // of the Viewport's smaller side, where the texts leave the room
 	constexpr f32 VIEWPORT_TITLE_Y = 10.0f; // the title's top, from the Viewport's top edge
 
-	static const char* DrawViewportImage(
+	static const char* DrawViewportImage
+	(
 		editor::Workspace& workspace,
 		const editor::ViewportSlot& slot,
 		ImDrawList* drawList,
@@ -51,7 +52,8 @@ namespace
 		);
 	}
 
-	static const char* ChoosePlaceholderBaseColor(
+	static const char* ChoosePlaceholderBaseColor
+	(
 		editor::Workspace& workspace,
 		const editor::ViewportSlot& slot,
 		ui::ColorRGBA& baseColor
@@ -101,7 +103,8 @@ namespace
 	}
 
 	// The sphere keeps to the room between the title above it and the footer below it, which a low Viewport makes small.
-	static void DrawPlaceholderSphere(
+	static void DrawPlaceholderSphere
+	(
 		const char* title,
 		const char* footer,
 		ImDrawList* drawList,
@@ -192,9 +195,12 @@ namespace
 		inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
 		inputs.m_WasDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
-		constexpr int BUTTONS[3] = { ImGuiMouseButton_Left,
+		constexpr int BUTTONS[3] =
+		{
+			ImGuiMouseButton_Left,
 			ImGuiMouseButton_Right,
-			ImGuiMouseButton_Middle };
+			ImGuiMouseButton_Middle,
+		};
 
 		for (int b = 0; b < 3; ++b)
 		{

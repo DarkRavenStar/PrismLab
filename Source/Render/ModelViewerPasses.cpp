@@ -33,7 +33,8 @@ namespace
 
 	// Level of detail: the coarsest simplified level whose error stays under viewer.m_LodMaxErrorPixels at the draw's distance,
 	// or the full mesh.
-	render::ViewerIndexRange ChooseDrawRange(
+	render::ViewerIndexRange ChooseDrawRange
+	(
 		const render::ModelViewer& viewer,
 		const render::ViewerDraw& draw,
 		core::Vec3 eye,
@@ -56,8 +57,11 @@ namespace
 			{
 				const render::ViewerLODRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
 
-				return { .m_FirstIndex = range.m_FirstIndex,
-					.m_IndexCount = range.m_IndexCount };
+				return
+				{
+					.m_FirstIndex = range.m_FirstIndex,
+					.m_IndexCount = range.m_IndexCount,
+				};
 			}
 		}
 
@@ -83,7 +87,8 @@ namespace
 	};
 
 	// Binds the pipeline a shadow batch needs when it is not the bound one, with the pushes that belong to the bind.
-	void BindShadowBatchPipeline(
+	void BindShadowBatchPipeline
+	(
 		render::ViewerFrame& frame,
 		const render::ViewConstantsVertex& shadowView,
 		const render::ViewerDrawBatch& batch,
@@ -232,7 +237,8 @@ namespace
 	}
 
 	// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
-	void FillEnvironmentBindings(
+	void FillEnvironmentBindings
+	(
 		const render::ModelViewer& viewer,
 		render::TextureHandle* bindings,
 		render::SamplerHandle* samplers
@@ -273,7 +279,8 @@ namespace
 	};
 
 	// The graph material's pipeline, or the one of the pass kind.
-	render::GraphicsPipelineHandle PickPassPipeline(
+	render::GraphicsPipelineHandle PickPassPipeline
+	(
 		const CameraPassState& state,
 		render::GraphicsPipelineHandle graph,
 		render::GraphicsPipelineHandle transmission,
@@ -295,7 +302,8 @@ namespace
 	}
 
 	// Sets the pass kind of a camera pass and the pipelines it draws with.
-	void ChoosePassPipelines(
+	void ChoosePassPipelines
+	(
 		const render::ModelViewer& viewer,
 		bool isGraphDraw,
 		render::DrawPass drawPass,
@@ -377,7 +385,8 @@ namespace
 	}
 
 	// The start of a camera pass: its buffers, its first pipeline and, for the blend pass, the camera.
-	void BeginCameraPass(
+	void BeginCameraPass
+	(
 		render::ViewerFrame& frame,
 		render::DrawPass drawPass,
 		render::TextureHandle sceneTexture,
@@ -414,7 +423,8 @@ namespace
 	}
 
 	// The pipeline of a batch's variant, with or without the alpha test.
-	render::GraphicsPipelineHandle WantedPipeline(
+	render::GraphicsPipelineHandle WantedPipeline
+	(
 		const CameraPassState& state,
 		render::ViewerPipelineVariant variant,
 		bool isMasked
@@ -515,7 +525,8 @@ namespace
 		);
 	}
 
-	void BindBatchMaterial(
+	void BindBatchMaterial
+	(
 		render::ViewerFrame& frame,
 		const CameraPassState& state,
 		render::DrawPass drawPass,
@@ -870,7 +881,8 @@ namespace render
 	// Why a batch may skip:
 	//   - Pushes and bindings last until the render pass ends (Device.h), also across a pipeline change.
 	//   - So what a batch skips is still in place.
-	void RecordCameraPass(
+	void RecordCameraPass
+	(
 		ViewerFrame& frame,
 		const std::vector<render::ViewerDrawBatch>& batches,
 		DrawPass drawPass,

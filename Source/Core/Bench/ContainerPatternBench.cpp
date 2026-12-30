@@ -402,7 +402,8 @@ namespace
 						core::Array<u32> items(arenaAllocator);
 						core::Array<u32> cursor(arenaAllocator);
 
-						if (!core::SetCount(offsets, nodes + 1, 0u) || !core::SetCount(items, children, 0u) ||
+						if (!core::SetCount(offsets, nodes + 1, 0u) ||
+							!core::SetCount(items, children, 0u) ||
 							!core::SetCount(cursor, nodes, 0u))
 						{
 							return;

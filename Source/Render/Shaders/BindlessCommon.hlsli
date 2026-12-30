@@ -165,7 +165,8 @@ static const float DEGENERATE_EPSILON = 1e-12;
 // The tangent frame of the pixel and the normal map's vector (z the texture's blue channel) turned into a world-space normal. The
 // mesh's own tangent (glTF TANGENT, bitangent = cross(normal, tangent.xyz) * tangent.w) when it has one; otherwise the frame is
 // derived from the screen-space derivatives of the position and the UV (the glTF sample viewer's fallback).
-float3 ApplyNormalMap(
+float3 ApplyNormalMap
+(
 	float3 geometricNormal,
 	float4 meshTangent,
 	float3 mapVector,
@@ -221,7 +222,8 @@ float3 ApplyNormalMap(
 // A material row times its textures, as glTF 2.0 defines it: base colour factor * texture, metallic and roughness factors *
 // the texture's blue and green, the normal map's vector (x, y scaled by the normal scale, z read from blue), occlusion mixed by
 // its strength, emissive factor * emissive texture (a material without the texture keeps its factor's glow).
-BindlessSurface EvaluateBindlessSurfaceFrom(
+BindlessSurface EvaluateBindlessSurfaceFrom
+(
 	float2 uv,
 	float3 worldPosition,
 	float3 worldNormal,

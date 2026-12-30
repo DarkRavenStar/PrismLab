@@ -99,7 +99,8 @@ namespace platform
 			return MIN_TARGET_FRAMES_PER_SECOND;
 		}
 
-		return refreshRateHz > MAX_TARGET_FRAMES_PER_SECOND ? MAX_TARGET_FRAMES_PER_SECOND
+		return refreshRateHz > MAX_TARGET_FRAMES_PER_SECOND
+			? MAX_TARGET_FRAMES_PER_SECOND
 			: refreshRateHz;
 	}
 
@@ -166,8 +167,11 @@ namespace platform
 			return { .m_SleepNanoseconds = 0, .m_SpinNanoseconds = restNanoseconds };
 		}
 
-		return { .m_SleepNanoseconds = restNanoseconds - spinNanoseconds,
-			.m_SpinNanoseconds = spinNanoseconds };
+		return
+		{
+			.m_SleepNanoseconds = restNanoseconds - spinNanoseconds,
+			.m_SpinNanoseconds = spinNanoseconds,
+		};
 	}
 
 	FrameClock GetSystemFrameClock(FrameLimiterState& state)
@@ -206,7 +210,8 @@ namespace platform
 #endif
 	}
 
-	u64 EndFrame(
+	u64 EndFrame
+	(
 		const FrameLimiterConfig& config,
 		FrameLimiterState& state,
 		const FrameClock& clock,

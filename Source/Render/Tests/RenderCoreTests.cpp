@@ -98,12 +98,16 @@ TEST_CASE("LodValidationAndIntegerPacking")
 			.m_IndexCount = 3,
 			.m_Error = -1.0f,
 		},
-		{ .m_Indices = indices,
+		{
+			.m_Indices = indices,
 			.m_IndexCount = 3,
-			.m_Error = std::numeric_limits<f32>::infinity() },
-		{ .m_Indices = indices,
+			.m_Error = std::numeric_limits<f32>::infinity(),
+		},
+		{
+			.m_Indices = indices,
 			.m_IndexCount = 3,
-			.m_Error = std::numeric_limits<f32>::quiet_NaN() },
+			.m_Error = std::numeric_limits<f32>::quiet_NaN(),
+		},
 		{
 			.m_Indices = indices,
 			.m_IndexCount = 3,
@@ -235,13 +239,15 @@ namespace
 
 		void Draw(u32 first, u32 count)
 		{
-			m_Draws.push_back(
-			{
-				.m_Pipeline = m_Pipeline,
-				.m_Mesh = m_Mesh,
-				.m_First = first,
-				.m_Count = count,
-			});
+			m_Draws.push_back
+			(
+				{
+					.m_Pipeline = m_Pipeline,
+					.m_Mesh = m_Mesh,
+					.m_First = first,
+					.m_Count = count,
+				}
+			);
 		}
 	};
 
@@ -896,25 +902,29 @@ TEST_CASE("PassMaskFiltersInstances")
 
 TEST_CASE("SortKeyFieldsRoundTrip")
 {
-	const u64 key = rg::MakeSortKey(
-	{
-		.m_Pass = 2,
-		.m_Pipeline = 7,
-		.m_Mesh = 1234,
-		.m_Material = 4321,
-		.m_NormalizedDepth = 0.5f,
-	});
+	const u64 key = rg::MakeSortKey
+	(
+		{
+			.m_Pass = 2,
+			.m_Pipeline = 7,
+			.m_Mesh = 1234,
+			.m_Material = 4321,
+			.m_NormalizedDepth = 0.5f,
+		}
+	);
 
 	CHECK(rg::SortKeyPipeline(key) == 7);
 	CHECK(rg::SortKeyMesh(key) == 1234);
 	CHECK
 	(
-		rg::MakeSortKey({ .m_Mesh = 1 }) > rg::MakeSortKey(
-		{
-			.m_Mesh = 0,
-			.m_Material = 65535,
-			.m_NormalizedDepth = 1.0f,
-		})
+		rg::MakeSortKey({ .m_Mesh = 1 }) > rg::MakeSortKey
+		(
+			{
+				.m_Mesh = 0,
+				.m_Material = 65535,
+				.m_NormalizedDepth = 1.0f,
+			}
+		)
 	); // mesh outranks material and depth
 
 	CHECK
@@ -1275,7 +1285,8 @@ namespace
 	constexpr u32 TEST_RING_BYTES = 32u * 1024u * 1024u; // the device's UPLOAD_RING_BYTES
 
 	// The bands must cover rows [0, height) in order, once each, start on block rows, and fit the ring.
-	bool BandsCoverTheLevel(
+	bool BandsCoverTheLevel
+	(
 		const std::vector<rg::TextureUploadRegion>& regions,
 		u32 width,
 		u32 height,
@@ -1290,8 +1301,11 @@ namespace
 		for (const rg::TextureUploadRegion& region : regions)
 		{
 			const u32 blockRows = (region.m_RowCount + info.m_BlockHeight - 1) / info.m_BlockHeight;
-			const bool isOk = region.m_FirstRow == nextRow && region.m_FirstRow % info.m_BlockHeight == 0 &&
-				region.m_RowCount > 0 && region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
+			const bool isOk = region.m_FirstRow == nextRow &&
+				region.m_FirstRow % info.m_BlockHeight == 0 &&
+				region.m_RowCount > 0 &&
+				region.m_Bytes <= ringBytes &&
+				region.m_SourceOffset == nextOffset &&
 				region.m_Bytes == blockRows * rg::BlockRowBytes(format, width);
 
 			if (!isOk)
@@ -1623,7 +1637,8 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 		const int exponent = static_cast<int>((half >> 10) & 0x1fu);
 		const f32 mantissa = static_cast<f32>(half & 0x3ffu);
 
-		return exponent == 0 ? sign * std::ldexp(mantissa, -24)
+		return exponent == 0
+			? sign * std::ldexp(mantissa, -24)
 			: sign * std::ldexp(1024.0f + mantissa, exponent - 25);
 	};
 
@@ -1646,7 +1661,9 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	{
 		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
 		const rg::InstancePackedGPU& record = packed[row];
-		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] && record.m_Translation[1] == m[7] &&
+		isTranslationExact = isTranslationExact &&
+			record.m_Translation[0] == m[3] &&
+			record.m_Translation[1] == m[7] &&
 			record.m_Translation[2] == m[11];
 		isMaterialKept = isMaterialKept &&
 			(record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];

@@ -191,8 +191,10 @@ namespace
 	{
 		platform::ReleaseOwnConsole();
 		platform::SystemConsole console = platform::ReadSystemConsole();
-		const bool isTaken = console.m_IsAvailable || platform::ShowSystemConsole(console) ||
-			platform::HideSystemConsole(console) || !HasConsole();
+		const bool isTaken = console.m_IsAvailable ||
+			platform::ShowSystemConsole(console) ||
+			platform::HideSystemConsole(console) ||
+			!HasConsole();
 
 		return isTaken ? EXIT_SHARED_CONSOLE_TAKEN : EXIT_CLEAN;
 	}

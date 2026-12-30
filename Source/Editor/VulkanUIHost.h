@@ -21,7 +21,8 @@ struct SDL_Window;
 namespace editor
 {
 	inline constexpr u32 VULKAN_UI_FRAMES_IN_FLIGHT = 2;
-	static_assert(
+	static_assert
+	(
 		VULKAN_UI_FRAMES_IN_FLIGHT == ui::CANVAS_GPU_FRAME_SLOTS,
 		"the canvas tables keep one pending list per frame slot"
 	);

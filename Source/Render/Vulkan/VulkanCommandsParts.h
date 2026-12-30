@@ -51,7 +51,8 @@ namespace render
 		}
 
 		// The tracked layout of `texture` (a row of vk.m_Textures) after a barrier recorded into the open command buffer.
-		inline void SetTrackedLayout(
+		inline void SetTrackedLayout
+		(
 			render::vulkan::VulkanDevice& vk,
 			render::vulkan::VulkanTexture& texture,
 			VkImageLayout layout
@@ -83,20 +84,23 @@ namespace render
 			}
 
 			texture.m_FirstLayoutChange = static_cast<u32>(vk.m_RecordedLayoutChanges.size());
-			vk.m_RecordedLayoutChanges.push_back(
-			{
-				.m_TextureSlot = textureSlot,
-				.m_Image = texture.m_Image,
-				.m_TextureGeneration = texture.m_Generation,
-				.m_PreviousLayout = texture.m_Layout,
-			});
+			vk.m_RecordedLayoutChanges.push_back
+			(
+				{
+					.m_TextureSlot = textureSlot,
+					.m_Image = texture.m_Image,
+					.m_TextureGeneration = texture.m_Generation,
+					.m_PreviousLayout = texture.m_Layout,
+				}
+			);
 
 			texture.m_Layout = layout;
 		}
 
 		// Moves every subresource of the image to `layout`. `isDiscard`: the old contents are not needed (layout
 		// UNDEFINED as source).
-		inline void Transition(
+		inline void Transition
+		(
 			render::vulkan::VulkanDevice& vk,
 			render::vulkan::VulkanTexture& texture,
 			VkImageLayout layout,

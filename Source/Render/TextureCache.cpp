@@ -242,11 +242,43 @@ namespace
 
 		return true;
 	}
+
+	// Appends mip `level` of `ktx` to `texture`.
+	// False when the level does not have exactly the size this codec needs, or does not lie inside the data libktx loaded.
+	bool AppendLevel(ktxTexture2& ktx, u32 level, render::CompressedTexture& texture)
+	{
+		render::CompressedLevel info;
+		info.m_Width = std::max(1u, ktx.baseWidth >> level);
+		info.m_Height = std::max(1u, ktx.baseHeight >> level);
+		info.m_Size = render::TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
+		ktx_size_t offset = 0;
+		const ktx_error_code_e offsetFound = ktxTexture2_GetImageOffset(&ktx, level, 0, 0, &offset);
+
+		if (offsetFound != KTX_SUCCESS)
+		{
+			return false;
+		}
+
+		const ktx_size_t imageSize = ktxTexture2_GetImageSize(&ktx, level);
+		const bool isInside = offset <= ktx.dataSize && info.m_Size <= ktx.dataSize - offset;
+
+		if (imageSize != info.m_Size || !isInside)
+		{
+			return false;
+		}
+
+		info.m_Offset = texture.m_Data.size();
+		texture.m_Data.insert(texture.m_Data.end(), ktx.pData + offset, ktx.pData + offset + info.m_Size);
+		texture.m_Levels.push_back(info);
+
+		return true;
+	}
 } // namespace
 
 namespace render
 {
-	u64 MakeTextureCacheKey(
+	u64 MakeTextureCacheKey
+	(
 		const u8* rgba,
 		u32 width,
 		u32 height,
@@ -258,7 +290,8 @@ namespace render
 		return MakeTextureCacheKey(rgba, width, height, role, format, quality, TEXTURE_ENCODER_REVISION);
 	}
 
-	u64 MakeTextureCacheKey(
+	u64 MakeTextureCacheKey
+	(
 		const u8* rgba,
 		u32 width,
 		u32 height,
@@ -288,8 +321,13 @@ namespace render
 
 		for (const CompressedLevel& source : texture.m_Levels)
 		{
-			levels.push_back({ .m_Data = texture.m_Data.data() + source.m_Offset,
-				.m_Size = source.m_Size });
+			levels.push_back
+			(
+				{
+					.m_Data = texture.m_Data.data() + source.m_Offset,
+					.m_Size = source.m_Size,
+				}
+			);
 		}
 
 		const u8 role = static_cast<u8>(texture.m_Role);
@@ -320,15 +358,15 @@ namespace render
 		std::vector<u8> bytes;
 
 		if (!WriteKTX2
-			(
-				ToVKFormat(texture.m_Format),
-				texture.m_Width,
-				texture.m_Height,
-				levels,
-				GetTextureFormatInfo(texture.m_Format).m_BytesPerBlock,
-				keyValues,
-				bytes
-			))
+		(
+			ToVKFormat(texture.m_Format),
+			texture.m_Width,
+			texture.m_Height,
+			levels,
+			GetTextureFormatInfo(texture.m_Format).m_BytesPerBlock,
+			keyValues,
+			bytes
+		))
 		{
 			bytes.clear();
 		}
@@ -359,8 +397,14 @@ namespace render
 			return false;
 		}
 
-		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap && ktx->numDimensions == 2 &&
-			ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 && ktx->baseHeight > 0;
+		bool ok = ktx->supercompressionScheme == KTX_SS_NONE &&
+			!ktx->isArray &&
+			!ktx->isCubemap &&
+			ktx->numDimensions == 2 &&
+			ktx->numLayers == 1 &&
+			ktx->numFaces == 1 &&
+			ktx->baseWidth > 0 &&
+			ktx->baseHeight > 0;
 
 		if (ok)
 		{
@@ -395,30 +439,9 @@ namespace render
 			texture.m_Height = ktx->baseHeight;
 		}
 
-		// Every level must have exactly the size this codec needs and lie inside the data libktx loaded.
 		for (u32 level = 0; ok && level < ktx->numLevels; ++level)
 		{
-			CompressedLevel info;
-			info.m_Width = std::max(1u, ktx->baseWidth >> level);
-			info.m_Height = std::max(1u, ktx->baseHeight >> level);
-			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
-			ktx_size_t offset = 0;
-			const ktx_error_code_e offsetFound = ktxTexture2_GetImageOffset(ktx, level, 0, 0, &offset);
-			ok = offsetFound == KTX_SUCCESS;
-
-			if (ok)
-			{
-				const ktx_size_t imageSize = ktxTexture2_GetImageSize(ktx, level);
-				ok = imageSize == info.m_Size && offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
-			}
-
-			if (ok)
-			{
-				info.m_Offset = texture.m_Data.size();
-				texture.m_Data.insert(texture.m_Data.end(), ktx->pData + offset, ktx->pData + offset + info.m_Size);
-
-				texture.m_Levels.push_back(info);
-			}
+			ok = AppendLevel(*ktx, level, texture);
 		}
 
 		ktxTexture2_Destroy(ktx);
@@ -490,7 +513,8 @@ namespace render
 		return true;
 	}
 
-	bool LoadOrCompressTexture(
+	bool LoadOrCompressTexture
+	(
 		const std::string& cacheDirectory,
 		std::span<const u8> rgba,
 		u32 width,
@@ -562,7 +586,8 @@ namespace render
 		return true;
 	}
 
-	PreparedModelImage PrepareModelImage(
+	PreparedModelImage PrepareModelImage
+	(
 		const std::string& cacheDirectory,
 		const ModelImage& image,
 		TextureRole role,

@@ -203,7 +203,8 @@ namespace
 
 	// Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
 	// when set.
-	ProcessResult RunProcess(
+	ProcessResult RunProcess
+	(
 		const std::vector<std::string>& args,
 		const std::atomic<bool>& isCancelRequested,
 		const fs::path& outputPath,
@@ -275,18 +276,18 @@ namespace
 		{
 			LPSTARTUPINFOW info = &startup.StartupInfo;
 			created = CreateProcessW
-					  (
-						  nullptr,
-						  commandLine.data(),
-						  nullptr,
-						  nullptr,
-						  TRUE,
-						  flags,
-						  environment.empty() ? nullptr : environment.data(),
-						  nullptr,
-						  info,
-						  &process
-					  ) != FALSE;
+			(
+				nullptr,
+				commandLine.data(),
+				nullptr,
+				nullptr,
+				TRUE,
+				flags,
+				environment.empty() ? nullptr : environment.data(),
+				nullptr,
+				info,
+				&process
+			) != FALSE;
 		}
 
 		if (isAttributeListReady)
@@ -573,7 +574,8 @@ namespace
 		return std::chrono::duration<f32, std::milli>(CompileClock::now() - start).count();
 	}
 
-	static void CompileInProcess(
+	static void CompileInProcess
+	(
 		material::ShaderService& service,
 		CompileJob& job,
 		CompileOutcome& outcome,
@@ -612,7 +614,8 @@ namespace
 	}
 
 	// Reads what the DXC child left behind: the blob when it succeeded, else the error text.
-	static void ReadDXCProcessResult(
+	static void ReadDXCProcessResult
+	(
 		const std::string& dxcPath,
 		const CompileFiles& files,
 		const ProcessResult& processResult,
@@ -664,7 +667,8 @@ namespace
 		}
 	}
 
-	static void CompileWithDXCProcess(
+	static void CompileWithDXCProcess
+	(
 		material::ShaderService& service,
 		CompileJob& job,
 		const CompileFiles& files,
@@ -797,7 +801,8 @@ namespace
 	}
 
 	// When DXC turns out to be built without SPIR-V, glslang compiles this request, and later SPIR-V requests skip DXC.
-	static void RetryWithoutDXC(
+	static void RetryWithoutDXC
+	(
 		material::ShaderService& service,
 		CompileJob& job,
 		CompileOutcome& outcome,
@@ -1047,15 +1052,15 @@ namespace material
 		DWORD registryRootSize = sizeof(registryRoot);
 
 		if (RegGetValueW
-			(
-				HKEY_LOCAL_MACHINE,
-				L"SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots",
-				L"KitsRoot10",
-				RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
-				nullptr,
-				registryRoot,
-				&registryRootSize
-			) == ERROR_SUCCESS)
+		(
+			HKEY_LOCAL_MACHINE,
+			L"SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots",
+			L"KitsRoot10",
+			RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
+			nullptr,
+			registryRoot,
+			&registryRootSize
+		) == ERROR_SUCCESS)
 		{
 			roots.emplace_back(registryRoot);
 		}
@@ -1211,8 +1216,8 @@ namespace material
 		{
 			signerFolder =
 				hasDXCPath
-				? PathFromUTF8(service->m_DXCPath).parent_path()
-				: PathFromUTF8(desc.m_PackagedCompilerFolder);
+					? PathFromUTF8(service->m_DXCPath).parent_path()
+					: PathFromUTF8(desc.m_PackagedCompilerFolder);
 		}
 
 		if (!signerFolder.empty())
@@ -1383,7 +1388,8 @@ namespace material
 
 	// Called after a memory-cache miss: a packaged blob wins, else the disk copy.
 	// Null when there is nothing to publish. `isPackaged` tells which kind was found.
-	static SharedBlob LoadReusableBlob(
+	static SharedBlob LoadReusableBlob
+	(
 		material::ShaderService& service,
 		const material::ShaderRequest& request,
 		u64 hash,
@@ -1444,7 +1450,8 @@ namespace material
 
 	// Publishes `fresh`, supersedes the previous request of the key and fills the slot. Returns the job to run, or null
 	// when the memory cache answered the request.
-	static CompileJob* BeginCompileJob(
+	static CompileJob* BeginCompileJob
+	(
 		material::ShaderService& service,
 		const material::ShaderRequest& request,
 		u64 hash,
@@ -1558,7 +1565,8 @@ namespace material
 		}
 	}
 
-	bool QueryShader(
+	bool QueryShader
+	(
 		const material::ShaderService& service,
 		const material::ShaderKey& key,
 		material::ShaderTarget target,
@@ -1580,7 +1588,8 @@ namespace material
 		return true;
 	}
 
-	ShaderStatus QueryShaderStatus(
+	ShaderStatus QueryShaderStatus
+	(
 		const material::ShaderService& service,
 		const material::ShaderKey& key,
 		material::ShaderTarget target

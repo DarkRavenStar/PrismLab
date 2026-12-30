@@ -102,7 +102,11 @@ namespace render
 		constexpr i64 PIXEL_LIMIT = static_cast<i64>(MAX_DECODED_IMAGE_PIXELS);
 
 		// Each side first, so the product cannot overflow.
-		return isParsed && width > 0 && height > 0 && width <= PIXEL_LIMIT && height <= PIXEL_LIMIT &&
+		return isParsed &&
+			width > 0 &&
+			height > 0 &&
+			width <= PIXEL_LIMIT &&
+			height <= PIXEL_LIMIT &&
 			width * height <= PIXEL_LIMIT;
 	}
 
@@ -153,7 +157,8 @@ namespace render
 		}
 	}
 
-	bool DecodeEXRImage(
+	bool DecodeEXRImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,

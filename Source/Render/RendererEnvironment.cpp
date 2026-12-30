@@ -14,7 +14,8 @@ namespace
 {
 	constexpr u32 ENVIRONMENT_SAMPLER_COUNT = 2; // specular cube, BRDF table
 
-	[[nodiscard]] render::ShaderHandle LoadEnvironmentShader(
+	[[nodiscard]] render::ShaderHandle LoadEnvironmentShader
+	(
 		render::Device& device,
 		core::Allocator allocator,
 		const char* directory,
@@ -27,14 +28,14 @@ namespace
 		render::ShaderBlobBuffers blobs;
 
 		if (!render::ReadShaderBlobForBackend
-			(
-				directory,
-				"ForwardEnvironment",
-				entry,
-				render::UsesSPIRVShaders(device),
-				allocator,
-				blobs
-			))
+		(
+			directory,
+			"ForwardEnvironment",
+			entry,
+			render::UsesSPIRVShaders(device),
+			allocator,
+			blobs
+		))
 		{
 			CORE_LOG_WARNING("render: ForwardEnvironment.%s not found in %s", entry, directory);
 
@@ -44,16 +45,18 @@ namespace
 		const render::ShaderHandle shader = render::CreateShader
 		(
 			device,
-			{ .m_DebugName = entry,
-			  .m_Stage = stage,
-			  .m_EntryPoint = entry,
-			  .m_Spirv = blobs.m_Spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
-			  .m_Dxil = blobs.m_Dxil.data(),
-			  .m_DxilSize = static_cast<u32>(blobs.m_Dxil.size()),
-			  .m_StorageBufferCount = storageBufferCount,
-			  .m_UniformBufferCount = 1,
-			  .m_SamplerCount = samplerCount }
+			{
+				.m_DebugName = entry,
+				.m_Stage = stage,
+				.m_EntryPoint = entry,
+				.m_Spirv = blobs.m_Spirv.data(),
+				.m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
+				.m_Dxil = blobs.m_Dxil.data(),
+				.m_DxilSize = static_cast<u32>(blobs.m_Dxil.size()),
+				.m_StorageBufferCount = storageBufferCount,
+				.m_UniformBufferCount = 1,
+				.m_SamplerCount = samplerCount,
+			}
 		);
 
 		render::DestroyShaderBlobBuffers(allocator, blobs);
@@ -179,7 +182,8 @@ namespace
 		return mipCount > 0 ? static_cast<f32>(mipCount - 1) : 0.0f;
 	}
 
-	render::FrameConstantsFragment MakeEnvironmentConstants(
+	render::FrameConstantsFragment MakeEnvironmentConstants
+	(
 		const render::Renderer& renderer,
 		const render::ViewParameters& view
 	)
@@ -296,8 +300,9 @@ namespace render
 		// The backdrop's own, larger cube when the bake has one.
 		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] =
 		{
-			core::IsNullHandle(textures.m_BackgroundCube) ? textures.m_SpecularCube
-			: textures.m_BackgroundCube,
+			core::IsNullHandle(textures.m_BackgroundCube)
+				? textures.m_SpecularCube
+				: textures.m_BackgroundCube,
 			textures.m_BrdfLut,
 		};
 
@@ -313,8 +318,11 @@ namespace render
 		Device& device = *renderer.m_Device;
 		const EnvironmentTextures& textures = renderer.m_Environment.m_Textures;
 		const FrameConstantsFragment constants = MakeEnvironmentConstants(renderer, view);
-		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] = { textures.m_SpecularCube,
-			textures.m_BrdfLut };
+		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] =
+		{
+			textures.m_SpecularCube,
+			textures.m_BrdfLut,
+		};
 
 		PushFragmentUniforms(device, 0, &constants, sizeof constants);
 		BindFragmentTextures(device, 0, bindings, ENVIRONMENT_SAMPLER_COUNT);

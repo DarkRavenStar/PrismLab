@@ -86,7 +86,7 @@ namespace
 			{
 				return a.m_LeftCodepoint != b.m_LeftCodepoint
 					? a.m_LeftCodepoint < b.m_LeftCodepoint
-															  : a.m_RightCodepoint < b.m_RightCodepoint;
+					: a.m_RightCodepoint < b.m_RightCodepoint;
 			}
 		);
 
@@ -189,7 +189,8 @@ namespace
 	}
 
 	// Shades the pixels a glyph quad covers into `rgba` (width x height texels); the quad has finite corners and a size.
-	void ShadeQuadPixels(
+	void ShadeQuadPixels
+	(
 		const ui::MSDFAtlas& atlas,
 		const ui::TextUniforms& uniforms,
 		const ui::TextVertex& topLeft,
@@ -205,10 +206,12 @@ namespace
 		const f32 uvPerPixelY = (bottomRight.m_V - topLeft.m_V) / quadHeight;
 		const f32 screenRange = ui::ScreenPixelRange(uniforms, uvPerPixelX, uvPerPixelY);
 		const f32 fill[4] =
-		{ static_cast<f32>(topLeft.m_Color & 0xff) / BYTE_MAX,
-							  static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
-							  static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
-							  static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
+		{
+			static_cast<f32>(topLeft.m_Color & 0xff) / BYTE_MAX,
+			static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
+			static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
+			static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX,
+		};
 
 		// clamped as floats first: a corner far off the target must not overflow the i32 cast
 		const f32 maxCoordinate = static_cast<f32>(std::max(width, height));
@@ -297,7 +300,8 @@ namespace ui
 		const bool isOverlong = codepoint < SMALLEST_CODEPOINT_OF_LENGTH[length];
 		const bool isSurrogate = codepoint >= FIRST_SURROGATE && codepoint <= LAST_SURROGATE;
 
-		return isOverlong || isSurrogate || codepoint > LAST_CODEPOINT ? REPLACEMENT_CHARACTER
+		return isOverlong || isSurrogate || codepoint > LAST_CODEPOINT
+			? REPLACEMENT_CHARACTER
 			: codepoint;
 	}
 
@@ -399,7 +403,8 @@ namespace ui
 		return widthEm * pixelsPerEm;
 	}
 
-	u32 AppendTextQuads(
+	u32 AppendTextQuads
+	(
 		const ui::MSDFAtlas& atlas,
 		const char* utf8,
 		f32 pixelsPerEm,
@@ -442,41 +447,49 @@ namespace ui
 				const f32 u1 = (static_cast<f32>(glyph->m_AtlasX + glyph->m_AtlasWidth) + expandTexels) * inverseWidth;
 				const f32 v0 = (static_cast<f32>(glyph->m_AtlasY) - expandTexels) * inverseHeight;
 				const f32 v1 = (static_cast<f32>(glyph->m_AtlasY + glyph->m_AtlasHeight) + expandTexels) * inverseHeight;
-				vertices.push_back(
-				{
-					.x = left,
-					.y = top,
-					.m_U = u0,
-					.m_V = v0,
-					.m_Color = color,
-				});
+				vertices.push_back
+				(
+					{
+						.x = left,
+						.y = top,
+						.m_U = u0,
+						.m_V = v0,
+						.m_Color = color,
+					}
+				);
 
-				vertices.push_back(
-				{
-					.x = right,
-					.y = top,
-					.m_U = u1,
-					.m_V = v0,
-					.m_Color = color,
-				});
+				vertices.push_back
+				(
+					{
+						.x = right,
+						.y = top,
+						.m_U = u1,
+						.m_V = v0,
+						.m_Color = color,
+					}
+				);
 
-				vertices.push_back(
-				{
-					.x = right,
-					.y = bottom,
-					.m_U = u1,
-					.m_V = v1,
-					.m_Color = color,
-				});
+				vertices.push_back
+				(
+					{
+						.x = right,
+						.y = bottom,
+						.m_U = u1,
+						.m_V = v1,
+						.m_Color = color,
+					}
+				);
 
-				vertices.push_back(
-				{
-					.x = left,
-					.y = bottom,
-					.m_U = u0,
-					.m_V = v1,
-					.m_Color = color,
-				});
+				vertices.push_back
+				(
+					{
+						.x = left,
+						.y = bottom,
+						.m_U = u0,
+						.m_V = v1,
+						.m_Color = color,
+					}
+				);
 
 				++quadCount;
 			}
@@ -490,7 +503,8 @@ namespace ui
 
 	f32 MaxStyleReachEm(const ui::MSDFAtlas& atlas)
 	{
-		return atlas.m_PixelsPerEm > 0.0f ? HALF * atlas.m_FieldRangePixels / atlas.m_PixelsPerEm
+		return atlas.m_PixelsPerEm > 0.0f
+			? HALF * atlas.m_FieldRangePixels / atlas.m_PixelsPerEm
 			: 0.0f;
 	}
 
@@ -541,12 +555,12 @@ namespace ui
 		uniforms.m_ShadowSoftness = clamped.m_ShadowSoftness * uniforms.m_EmToField;
 		uniforms.m_ShadowOffsetU =
 			atlas.m_Width > 0
-			? clamped.m_ShadowOffsetX * atlas.m_PixelsPerEm / uniforms.m_AtlasWidth
-			: 0.0f;
+				? clamped.m_ShadowOffsetX * atlas.m_PixelsPerEm / uniforms.m_AtlasWidth
+				: 0.0f;
 		uniforms.m_ShadowOffsetV =
 			atlas.m_Height > 0
-			? clamped.m_ShadowOffsetY * atlas.m_PixelsPerEm / uniforms.m_AtlasHeight
-			: 0.0f;
+				? clamped.m_ShadowOffsetY * atlas.m_PixelsPerEm / uniforms.m_AtlasHeight
+				: 0.0f;
 		std::memcpy(uniforms.m_OutlineColor, clamped.m_OutlineColor, sizeof uniforms.m_OutlineColor);
 
 		std::memcpy(uniforms.m_ShadowColor, clamped.m_ShadowColor, sizeof uniforms.m_ShadowColor);
@@ -615,7 +629,8 @@ namespace ui
 		}
 	}
 
-	void ShadeMSDFPixel(
+	void ShadeMSDFPixel
+	(
 		const ui::MSDFAtlas& atlas,
 		const TextUniforms& uniforms,
 		f32 u,
@@ -669,7 +684,8 @@ namespace ui
 		out[3] = alpha;
 	}
 
-	void RasterizeTextQuads(
+	void RasterizeTextQuads
+	(
 		const ui::MSDFAtlas& atlas,
 		const TextStyle& style,
 		const std::vector<TextVertex>& vertices,

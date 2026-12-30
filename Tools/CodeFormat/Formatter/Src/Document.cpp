@@ -81,7 +81,8 @@ namespace codeformat
 
 			const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
 
-			if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
+			if (j == INVALID_INDEX ||
+				r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
 				r.m_OldTokens->m_Types[j] != lexed.m_Types[index])
 			{
 				return false;
@@ -174,10 +175,13 @@ namespace codeformat
 
 		scratch.Clear();
 		scratch.Reserve(64);
-		ResyncState resync{ &tokens,
+		ResyncState resync
+		{
+			&tokens,
 			restartToken,
 			offset + static_cast<u32>(insert.size()),
-			delta };
+			delta,
+		};
 
 		TokenizeFrom(text, startOffset, startLine, atLineStart, scratch, &StopWhenResynced, &resync);
 

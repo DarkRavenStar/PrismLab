@@ -412,7 +412,8 @@ namespace codeformat
 		};
 
 		// A line at indent 0: either a root `Key: scalar` entry or the start of a one-level `Key:` block.
-		bool ParseRootLine(
+		bool ParseRootLine
+		(
 			std::string_view key,
 			std::string_view value,
 			u32 lineNumber,
@@ -453,7 +454,8 @@ namespace codeformat
 		}
 
 		// An indented `Child: scalar` line under the current `Key:` block.
-		bool ParseChildLine(
+		bool ParseChildLine
+		(
 			std::size_t actualIndent,
 			std::string_view key,
 			std::string_view value,
@@ -502,7 +504,8 @@ namespace codeformat
 		}
 
 		// One YAML line: blank lines are skipped, anything else is a root key or an indented child key.
-		bool ParseYamlLine(
+		bool ParseYamlLine
+		(
 			std::string_view rawLine,
 			u32 lineNumber,
 			YamlParseState& state,

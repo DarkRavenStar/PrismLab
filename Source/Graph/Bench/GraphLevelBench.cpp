@@ -213,7 +213,8 @@ namespace
 		}
 	}
 
-	void RunParallel(
+	void RunParallel
+	(
 		jobs::JobSystem& system,
 		const graph::NodeLevels& levels,
 		const std::vector<u32>& inputOf,
@@ -235,7 +236,8 @@ namespace
 	}
 
 	// Same levels as ForEachNodeByLevel, but a level that is too narrow to fill two jobs runs here without a ParallelFor call.
-	void RunHybrid(
+	void RunHybrid
+	(
 		jobs::JobSystem& system,
 		const graph::NodeLevels& levels,
 		const std::vector<u32>& inputOf,
@@ -278,7 +280,8 @@ namespace
 		}
 	}
 
-	void RunShape(
+	void RunShape
+	(
 		const Shape& shape,
 		u32 nodeCount,
 		u32 repeat,

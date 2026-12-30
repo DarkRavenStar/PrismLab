@@ -26,7 +26,8 @@ namespace prismlint
 		}
 	} // namespace
 
-	bool PrepareAnonymousNamespaceCheck(
+	bool PrepareAnonymousNamespaceCheck
+	(
 		const std::filesystem::path& root,
 		const std::string& passName,
 		AnonymousNamespaceCheck& check,
@@ -87,7 +88,8 @@ namespace prismlint
 
 		// Reads the `Exclude:` of `config`; an unreadable file counts as none (codeformat skips a searched one), a file that does
 		// not parse sets m_Error.
-		std::shared_ptr<const ConfigExcludes> LoadExcludes(
+		std::shared_ptr<const ConfigExcludes> LoadExcludes
+		(
 			const std::filesystem::path& config,
 			const std::filesystem::path& root
 		)
@@ -175,7 +177,8 @@ namespace prismlint
 							.emplace
 							(
 								config,
-								config.empty() ? std::make_shared<const ConfigExcludes>()
+								config.empty()
+									? std::make_shared<const ConfigExcludes>()
 									: LoadExcludes(config, check.m_Root)
 							)
 							.first;
@@ -426,7 +429,8 @@ namespace prismlint
 		}
 	} // namespace
 
-	bool HasMovableAnonymousNamespace(
+	bool HasMovableAnonymousNamespace
+	(
 		const AnonymousNamespaceCheck& check,
 		std::string_view relativePath,
 		std::string_view bytes,

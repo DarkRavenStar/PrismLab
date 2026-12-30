@@ -55,7 +55,8 @@ namespace
 		std::string m_URI;
 	};
 
-	platform::PlatformStatus ReadMockContent(
+	platform::PlatformStatus ReadMockContent
+	(
 		const char* uri,
 		void* userData,
 		platform::ContentURIAppendFn append,
@@ -368,11 +369,13 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 		mock.m_Content.push_back(static_cast<char>(i));
 	}
 
-	platform::SetContentURIHandler(
-	{
-		.m_Read = ReadMockContent,
-		.m_UserData = &mock,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Read = ReadMockContent,
+			.m_UserData = &mock,
+		}
+	);
 
 	std::string text = "stale";
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::OK);
@@ -415,11 +418,13 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 	const ReadHandlerRestore restore;
 	MockContent mock;
 	mock.m_Content = "partial content";
-	platform::SetContentURIHandler(
-	{
-		.m_Read = ReadMockContent,
-		.m_UserData = &mock,
-	});
+	platform::SetContentURIHandler
+	(
+		{
+			.m_Read = ReadMockContent,
+			.m_UserData = &mock,
+		}
+	);
 
 	for (const platform::PlatformStatus status : {
 			 platform::PlatformStatus::NOT_FOUND,
@@ -445,26 +450,28 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 TEST_CASE("ReadWholeFile std::vector and std::string report OUT_OF_MEMORY when the allocation throws")
 {
 	const ReadHandlerRestore restore;
-	platform::SetContentURIHandler({
-		.m_Read =
-			[](const char*, void*, platform::ContentURIAppendFn append, void* destination)
+	platform::SetContentURIHandler
+	(
 		{
-			// Below std::vector::max_size() and std::string::max_size() on 64-bit platforms, so resize throws
-			// std::bad_alloc instead of failing the max_size() check.
-			constexpr u64 HUGE_ALLOCATION_BYTES = u64{ 1 } << 61;
-			const u8 placeholder = 0;
-
-			const bool isAppended = append(destination, &placeholder, HUGE_ALLOCATION_BYTES);
-
-			if (!isAppended)
+			.m_Read = [](const char*, void*, platform::ContentURIAppendFn append, void* destination)
 			{
-				return platform::PlatformStatus::OUT_OF_MEMORY;
-			}
+				// Below std::vector::max_size() and std::string::max_size() on 64-bit platforms, so resize throws
+				// std::bad_alloc instead of failing the max_size() check.
+				constexpr u64 HUGE_ALLOCATION_BYTES = u64{ 1 } << 61;
+				const u8 placeholder = 0;
 
-			return platform::PlatformStatus::OK;
-		},
-		.m_UserData = nullptr,
-	});
+				const bool isAppended = append(destination, &placeholder, HUGE_ALLOCATION_BYTES);
+
+				if (!isAppended)
+				{
+					return platform::PlatformStatus::OUT_OF_MEMORY;
+				}
+
+				return platform::PlatformStatus::OK;
+			},
+			.m_UserData = nullptr,
+		}
+	);
 
 	std::vector<u8> bytes = { 1, 2, 3 };
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OUT_OF_MEMORY);

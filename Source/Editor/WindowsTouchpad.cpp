@@ -29,7 +29,8 @@ namespace
 			return editor::WheelDevice::TOUCHPAD;
 		}
 
-		return source.deviceType == IMDT_MOUSE ? editor::WheelDevice::MOUSE
+		return source.deviceType == IMDT_MOUSE
+			? editor::WheelDevice::MOUSE
 			: editor::WheelDevice::UNKNOWN;
 	}
 
@@ -39,9 +40,9 @@ namespace
 		{
 			const editor::WheelEvent event
 			{
-				.m_Message =
-					message->message == WM_MOUSEHWHEEL ? editor::WheelMessage::HORIZONTAL
-				: editor::WheelMessage::VERTICAL,
+				.m_Message = message->message == WM_MOUSEHWHEEL
+					? editor::WheelMessage::HORIZONTAL
+					: editor::WheelMessage::VERTICAL,
 				.m_Device = CurrentMessageDevice(),
 				.m_Delta = GET_WHEEL_DELTA_WPARAM(message->wParam),
 				.m_HasControlFlag = (GET_KEYSTATE_WPARAM(message->wParam) & MK_CONTROL) != 0,

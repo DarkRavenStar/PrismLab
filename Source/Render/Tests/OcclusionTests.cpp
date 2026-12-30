@@ -88,7 +88,7 @@ TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 	CHECK
 	(
 		(r::HizLevelExtent(1280, r::HizLevelCount(1280, 720) - 1) == 1 &&
-		 r::HizLevelExtent(720, r::HizLevelCount(1280, 720) - 1) == 1)
+			r::HizLevelExtent(720, r::HizLevelCount(1280, 720) - 1) == 1)
 	);
 
 	CHECK(r::HizLevelCount(100000, 100000) == r::HIZ_MAX_LEVELS);
@@ -184,7 +184,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	CHECK
 	(
 		(centered.m_MinX + centered.m_MaxX == static_cast<i32>(WIDTH) - 1 ||
-		 centered.m_MinX + centered.m_MaxX == static_cast<i32>(WIDTH))
+			centered.m_MinX + centered.m_MaxX == static_cast<i32>(WIDTH))
 	);
 
 	CHECK((centered.m_MaxX - centered.m_MinX > 4 && centered.m_MaxX - centered.m_MinX < 40));
@@ -246,25 +246,25 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	// A box that reaches the camera plane cannot be bounded; behind the camera likewise.
 	CHECK(!r::ProjectSphere
 	(
-			   camera,
-			   {
-			   	{ 0.0f, 0.0f, -0.5f },
-			   	1.0f,
-			   },
-			   WIDTH,
-			   HEIGHT
+		camera,
+		{
+			{ 0.0f, 0.0f, -0.5f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
 	)
 			   .m_IsValid);
 
 	CHECK(!r::ProjectSphere
 	(
-			   camera,
-			   {
-			   	{ 0.0f, 0.0f, 5.0f },
-			   	1.0f,
-			   },
-			   WIDTH,
-			   HEIGHT
+		camera,
+		{
+			{ 0.0f, 0.0f, 5.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
 	)
 			   .m_IsValid);
 

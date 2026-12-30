@@ -233,7 +233,8 @@ namespace
 		return false;
 	}
 
-	bool RenderOnGPU(
+	bool RenderOnGPU
+	(
 		render::Device& device,
 		render::MSDFTextRenderer& renderer,
 		const ui::MSDFAtlas& atlas,
@@ -347,14 +348,14 @@ int main(int argc, char** argv)
 		jobs::JobSystem jobSystem(ATLAS_WORKERS);
 
 		if (!ui::BuildMSDFAtlas
-			(
-				fontBytes.data(),
-				fontBytes.size(),
-				ui::FontSettings{},
-				&jobSystem,
-				atlas,
-				core::HeapAllocator()
-			))
+		(
+			fontBytes.data(),
+			fontBytes.size(),
+			ui::FontSettings{},
+			&jobSystem,
+			atlas,
+			core::HeapAllocator()
+		))
 		{
 			std::printf("FAIL: atlas generation\n");
 

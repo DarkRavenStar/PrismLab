@@ -26,7 +26,8 @@ namespace
 		const std::size_t layoutParentCount = layout.m_Parents.size();
 		const std::size_t stepCount = history.m_Steps.size();
 
-		if (layoutParentCount != stepCount || layout.m_Current != history.m_Current ||
+		if (layoutParentCount != stepCount ||
+			layout.m_Current != history.m_Current ||
 			layout.m_Saved != history.m_Saved)
 		{
 			return false;

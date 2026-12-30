@@ -102,7 +102,8 @@ namespace
 		}
 	}
 
-	bool AccumulateReferenceOverlap(
+	bool AccumulateReferenceOverlap
+	(
 		const rg::FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
 		const std::vector<i32>& lastPass,
@@ -125,8 +126,11 @@ namespace
 			}
 
 			const bool isSame = other == slot;
-			const bool isCross = !isSame && lastPass[other] < compiledPass && plan.m_IsPlaced[other] != 0 &&
-				plan.m_Offsets[other] < end && begin < plan.m_Offsets[other] + slotBytes[other];
+			const bool isCross = !isSame &&
+				lastPass[other] < compiledPass &&
+				plan.m_IsPlaced[other] != 0 &&
+				plan.m_Offsets[other] < end &&
+				begin < plan.m_Offsets[other] + slotBytes[other];
 
 			if (isSame || isCross)
 			{
@@ -139,7 +143,8 @@ namespace
 		return hasOverlap;
 	}
 
-	void GatherReferencePassBarriers(
+	void GatherReferencePassBarriers
+	(
 		const rg::FrameGraph& graph,
 		const rg::FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
@@ -168,7 +173,8 @@ namespace
 
 			const rg::FrameGraphTextureRecord& tex = graph.m_Textures[tr.m_Resource];
 
-			if (tex.m_PoolSlot < 0 || static_cast<size_t>(tex.m_PoolSlot) >= slotBytes.size() ||
+			if (tex.m_PoolSlot < 0 ||
+				static_cast<size_t>(tex.m_PoolSlot) >= slotBytes.size() ||
 				tex.m_FirstCompiledPass != static_cast<i32>(compiledPass))
 			{
 				continue;
@@ -197,17 +203,20 @@ namespace
 		if (aliasBefore.m_Stages != rg::PipelineStageFlags::NONE &&
 			aliasAfter.m_Stages != rg::PipelineStageFlags::NONE)
 		{
-			expected.push_back(
-			{
-				.m_CompiledPass = compiledPass,
-				.m_Before = aliasBefore,
-				.m_After = aliasAfter,
-			});
+			expected.push_back
+			(
+				{
+					.m_CompiledPass = compiledPass,
+					.m_Before = aliasBefore,
+					.m_After = aliasAfter,
+				}
+			);
 		}
 	}
 
 	// Brute-force reference for PlanAliasingBarriers: scans every slot in [0, slotCount) for each first-use transition.
-	std::vector<rg::FrameGraphAliasBarrier> ComputeReferenceAliasBarriers(
+	std::vector<rg::FrameGraphAliasBarrier> ComputeReferenceAliasBarriers
+	(
 		const rg::FrameGraph& graph,
 		const rg::FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes
@@ -262,7 +271,8 @@ namespace
 	{
 		for (const rg::FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
-			if (barrier.m_IsBuffer == isBuffer && barrier.m_Resource == resource &&
+			if (barrier.m_IsBuffer == isBuffer &&
+				barrier.m_Resource == resource &&
 				barrier.m_FromCompiledPass == fromPass &&
 				barrier.m_ToCompiledPass == toPass &&
 				barrier.m_Hazard == rg::FrameGraphHazard::READ_AFTER_WRITE)
@@ -300,7 +310,8 @@ namespace
 		return false;
 	}
 
-	bool PassesHaveBufferHazard(
+	bool PassesHaveBufferHazard
+	(
 		const rg::FrameGraph& graph,
 		const rg::FrameGraphPassRecord& earlier,
 		const rg::FrameGraphPassRecord& later
@@ -334,7 +345,8 @@ namespace
 		return false;
 	}
 
-	void CheckPassReadAfterWrite(
+	void CheckPassReadAfterWrite
+	(
 		const rg::FrameGraph& graph,
 		const rg::FrameGraphPassRecord& pass,
 		const std::vector<i32>& lastTextureWriter,
@@ -521,7 +533,8 @@ namespace
 		}
 	}
 
-	void CheckAliasingPlanAndBarriers(
+	void CheckAliasingPlanAndBarriers
+	(
 		const rg::FrameGraph& graph,
 		const rg::FrameGraphPool& pool,
 		const rg::FrameGraphAliasingPlan& plan,
@@ -543,8 +556,9 @@ namespace
 
 			const size_t slot = static_cast<size_t>(record.m_PoolSlot);
 			firstPass[slot] =
-				firstPass[slot] < 0 ? record.m_FirstCompiledPass
-				: std::min(firstPass[slot], record.m_FirstCompiledPass);
+				firstPass[slot] < 0
+					? record.m_FirstCompiledPass
+					: std::min(firstPass[slot], record.m_FirstCompiledPass);
 
 			lastPass[slot] = std::max(lastPass[slot], record.m_LastCompiledPass);
 		}
@@ -879,8 +893,8 @@ namespace
 			const bool isNewTransient = pick(2) == 0;
 			spec.m_Write =
 				isNewTransient
-				? static_cast<u32>(model.m_Textures.size())
-				: pick(static_cast<u32>(model.m_Textures.size()));
+					? static_cast<u32>(model.m_Textures.size())
+					: pick(static_cast<u32>(model.m_Textures.size()));
 
 			spec.m_Reads = PickDistinctReads(random, readable, COMBINED_MAX_READS, spec.m_Write);
 			const rg::TextureFormat format = PickTextureFormat(pick(COMBINED_FORMAT_COUNT));

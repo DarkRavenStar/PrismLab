@@ -78,9 +78,11 @@ namespace
 		(
 			preview.m_Instances,
 			preview.m_Meshes,
-			{ .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
-			  .m_Material = preview.m_Material,
-			  .m_WorldFromLocal = ShapeTransform(preview.m_Shape, preview.m_Yaw) }
+			{
+				.m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
+				.m_Material = preview.m_Material,
+				.m_WorldFromLocal = ShapeTransform(preview.m_Shape, preview.m_Yaw),
+			}
 		);
 
 		UpdateCamera(preview);
@@ -89,7 +91,8 @@ namespace
 
 namespace render
 {
-	bool CreateMaterialPreview(
+	bool CreateMaterialPreview
+	(
 		render::MaterialPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,

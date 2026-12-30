@@ -24,7 +24,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+			return tokens.m_Types[i] == TokenType::PUNCTUATION
+				? source.m_Text[tokens.m_Offsets[i]]
 				: '\0';
 		}
 
@@ -32,7 +33,7 @@ namespace codeformat
 		{
 			return tokens.m_Types[i] == TokenType::IDENTIFIER
 				? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
-															  : std::string_view();
+				: std::string_view();
 		}
 
 		u32 EndOf(const TokenTable& tokens, u32 i)
@@ -67,8 +68,15 @@ namespace codeformat
 
 	// `X x = {` / `return {` followed by a multi-line list  ->  the `{` moves to its own line at the statement's indentation
 	// (Allman for initializers, see Docs/Style, long designated initializers). One-line lists stay where they are.
-	void
-	BraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void BraceOwnLinePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 		std::string text;
@@ -88,8 +96,10 @@ namespace codeformat
 			const u32 before = m_Open - 1;
 			const char punctuationBefore = PunctuationAt(source, tokens, before);
 			const char punctuationBeforeThat = before > 0 ? PunctuationAt(source, tokens, before - 1) : '\0';
-			const bool isComparison = punctuationBeforeThat == '=' || punctuationBeforeThat == '!' ||
-				punctuationBeforeThat == '<' || punctuationBeforeThat == '>';
+			const bool isComparison = punctuationBeforeThat == '=' ||
+				punctuationBeforeThat == '!' ||
+				punctuationBeforeThat == '<' ||
+				punctuationBeforeThat == '>';
 			const bool isAfterEquals = punctuationBefore == '=' && !isComparison;
 
 			const bool isAfterReturn = WordAt(source, tokens, before) == "return";
@@ -101,7 +111,8 @@ namespace codeformat
 
 			const u32 m_Close = query.FindPartnerBracket(m_Open);
 
-			if (m_Close == INVALID_INDEX || tokens.m_Lines[m_Close] == tokens.m_Lines[m_Open] ||
+			if (m_Close == INVALID_INDEX ||
+				tokens.m_Lines[m_Close] == tokens.m_Lines[m_Open] ||
 				tokens.m_EndLines[before] != tokens.m_Lines[m_Open])
 			{
 				continue; // one-line list, or the brace is already on its own line (idempotent)
@@ -123,7 +134,8 @@ namespace codeformat
 		// `requires(T t) { a; b; }` on one line: `{` goes on its own line at the indentation of the line that holds `requires`,
 		// each statement on its own line one indent in, `}` on its own line (a `;` after it stays). A body with a comment, a
 		// directive or a last token other than `;` is left alone, so nothing is moved that this pass cannot lay out safely.
-		void ExpandOneLineRequiresBody(
+		void ExpandOneLineRequiresBody
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 keyword,
@@ -190,8 +202,15 @@ namespace codeformat
 	// The `{` of a requires-expression's body goes on its own line, like every block of the standard (Allman); clang-format has
 	// no option for this brace. Only the `requires(...) {` form is changed: a body written on one line is also expanded to one
 	// statement per line. Macros, strings and ordinary requires clauses are left alone.
-	void
-	RequiresBraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void RequiresBraceOwnLinePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 		const std::string unit = DetectIndentUnit(source);
@@ -289,7 +308,8 @@ namespace codeformat
 		class InitializerExpander
 		{
 		public:
-			InitializerExpander(
+			InitializerExpander
+			(
 				const SourceText& source,
 				const TokenTable& tokens,
 				const StructureQuery& query,
@@ -658,7 +678,8 @@ namespace codeformat
 	// per line with a trailing comma; with m_ExpandNestedLists, so does any list that has a braced list as an element. A
 	// matrixSize x matrixSize matrix becomes one row per line; a list that holds a list that expands is expanded too. Nested
 	// short lists stay on their field's line (see Docs/Style).
-	void ExpandInitializerPass(
+	void ExpandInitializerPass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,
@@ -752,8 +773,15 @@ namespace codeformat
 
 	// A blank line after the closing brace of an if/else/for/while/switch/try block when another statement follows in the
 	// same scope. "Unrelated" cannot be known from tokens, so every control block counts.
-	void
-	BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void BlankBetweenBlocksPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 tokenCount = tokens.Count();
 		const u32 count = scope.last == INVALID_INDEX ? tokenCount : scope.last;
@@ -817,8 +845,16 @@ namespace codeformat
 			const char c = PunctuationAt(source, tokens, next);
 			const std::string_view w = WordAt(source, tokens, next);
 
-			if (c == '}' || c == ')' || c == ']' || c == ',' || c == ';' || w == "else" || w == "catch" || w == "case" ||
-				w == "default" || tokens.m_Types[next] == TokenType::PREPROCESSOR)
+			if (c == '}' ||
+				c == ')' ||
+				c == ']' ||
+				c == ',' ||
+				c == ';' ||
+				w == "else" ||
+				w == "catch" ||
+				w == "case" ||
+				w == "default" ||
+				tokens.m_Types[next] == TokenType::PREPROCESSOR)
 			{
 				continue; // end of scope, a continuation, or a label
 			}
@@ -890,7 +926,8 @@ namespace codeformat
 
 		// Finds the first token of the initializer name whose `)` or `}` is at `end` (`ns::Base<int>(x)` gives `ns`). false when
 		// the tokens there are not an initializer.
-		bool FindInitializerName(
+		bool FindInitializerName
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -959,7 +996,8 @@ namespace codeformat
 		// of the brace are not a constructor initializer list. Each initializer is `Name(...)` or `Name{...}`, possibly
 		// qualified or with template arguments, and the list starts with a single `:` after the `)` of the parameter list.
 		// `colon` receives the token index of that `:`.
-		u32 CountInitializers(
+		u32 CountInitializers
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -1016,7 +1054,8 @@ namespace codeformat
 		}
 
 		// Rewrites the text between two tokens when it is not `wanted` already.
-		void SetGap(
+		void SetGap
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 left,
@@ -1037,8 +1076,15 @@ namespace codeformat
 	// A constructor with an initializer list and an empty body: two or more initializers put `{` and `}` on lines of their
 	// own at the constructor's indentation, exactly one initializer puts ` {}` on the initializer's line.
 	// A body with anything inside, a comment included, is left alone, and so is an `{}` that does not follow an initializer list.
-	void
-	ConstructorEmptyBodyPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void ConstructorEmptyBodyPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 		std::string lineStart;
@@ -1161,7 +1207,8 @@ namespace codeformat
 
 		// Fixes the spaces around the `##` at `at` in the directive held by token `index`; returns the position of the last
 		// blank after it, so the caller continues behind the operator.
-		std::size_t SpaceTokenPaste(
+		std::size_t SpaceTokenPaste
+		(
 			const TokenTable& tokens,
 			u32 index,
 			std::string_view directive,
@@ -1263,8 +1310,15 @@ namespace codeformat
 	// `left##right` and `left ##  right` in a preprocessor line become `left ## right`: clang-format writes
 	// the operator without spaces. Strings, character literals and comments are skipped; `#` (stringify) is not touched; a
 	// `##` that starts or ends a continuation line keeps the line break and only the other side gets its space.
-	void
-	TokenPasteSpacesPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void TokenPasteSpacesPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 
@@ -1422,7 +1476,8 @@ namespace codeformat
 		}
 
 		// The source from `begin` to `end` with up to `width` leading blanks taken off every line whose blanks are only layout.
-		std::string Dedent(
+		std::string Dedent
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			std::size_t begin,
@@ -1575,7 +1630,8 @@ namespace codeformat
 
 		// Whether the identifier at `i`, written directly in a namespace body, looks like a name that body declares. There is no
 		// parser here, so a doubtful case counts as declared: the cost is a block that stays where it is.
-		bool LooksLikeDeclaredName(
+		bool LooksLikeDeclaredName
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 i,
@@ -1614,8 +1670,12 @@ namespace codeformat
 
 			const std::string_view previousWord = WordOrNone(source, tokens, previous);
 
-			if (previousWord == "struct" || previousWord == "class" || previousWord == "union" || previousWord == "enum" ||
-				previousWord == "concept" || previousWord == "namespace")
+			if (previousWord == "struct" ||
+				previousWord == "class" ||
+				previousWord == "union" ||
+				previousWord == "enum" ||
+				previousWord == "concept" ||
+				previousWord == "namespace")
 			{
 				return true;
 			}
@@ -1682,7 +1742,8 @@ namespace codeformat
 
 		// Whether the block can leave its place without leaving an `#if` branch: no directive between the outer namespace and
 		// the block (it could be a guard, or a macro the block needs), and every conditional inside the block closes inside it.
-		bool IsFreeOfOutsideDirectives(
+		bool IsFreeOfOutsideDirectives
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 outerKeyword,
@@ -1731,7 +1792,8 @@ namespace codeformat
 		}
 
 		// Whether the block between the tokens `blockKeyword` and `close` looks up one of `names` where it is written.
-		bool UsesAnyName(
+		bool UsesAnyName
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 blockKeyword,
@@ -1780,8 +1842,9 @@ namespace codeformat
 
 			const u32 tokenCount = tokens.Count();
 
-			while (last + 1 < tokenCount && tokens.m_Types[last + 1] == TokenType::LINE_COMMENT &&
-				   tokens.m_Lines[last + 1] == tokens.m_EndLines[close])
+			while (last + 1 < tokenCount &&
+				tokens.m_Types[last + 1] == TokenType::LINE_COMMENT &&
+				tokens.m_Lines[last + 1] == tokens.m_EndLines[close])
 			{
 				++last;
 			}
@@ -2112,8 +2175,15 @@ namespace codeformat
 	//
 	// Limits:
 	//   - Names a header declares in that namespace cannot be seen here: the compiler reports those.
-	void
-	MoveAnonymousNamespacePass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void MoveAnonymousNamespacePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		AnonymousNamespaceMover(source, tokens, scope, edits).Run();
 	}
@@ -2256,7 +2326,8 @@ namespace codeformat
 		}
 
 		// The top-level commas between `open` (`<`) and `close` (`>`): not inside brackets and not inside a nested argument list.
-		std::vector<u32> TopLevelCommas(
+		std::vector<u32> TopLevelCommas
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -2313,7 +2384,8 @@ namespace codeformat
 		class TemplateArgsLayout
 		{
 		public:
-			TemplateArgsLayout(
+			TemplateArgsLayout
+			(
 				const SourceText& source,
 				const TokenTable& tokens,
 				const StructureQuery& query,
@@ -2337,7 +2409,11 @@ namespace codeformat
 
 				const bool isEmptyWord = word.empty();
 
-				if (isEmptyWord || word == "template" || word == "operator" || word == "return" || word == "case" ||
+				if (isEmptyWord ||
+					word == "template" ||
+					word == "operator" ||
+					word == "return" ||
+					word == "case" ||
 					m_Tokens.m_EndLines[name] != m_Tokens.m_Lines[open])
 				{
 					// not directly after a name on its line (also true once the pass has run: idempotent)
@@ -2395,7 +2471,8 @@ namespace codeformat
 
 			// Shape A, the lines after the `<`: every line from the first argument to the `>` keeps the part of its indent past
 			// the `>` line's indent and takes `bracketIndent` as its base. false when a line is indented less than the `>`.
-			bool CollectShiftedLines(
+			bool CollectShiftedLines
+			(
 				const TemplateList& list,
 				std::string_view closeIndent,
 				const std::string& bracketIndent,
@@ -2416,13 +2493,16 @@ namespace codeformat
 						return false;
 					}
 
-					lineEdits.push_back(
-					{
-						i,
-						i == list.m_Close ? bracketIndent
-						: bracketIndent +
-						std::string(indent.substr(closeIndent.size())),
-					});
+					lineEdits.push_back
+					(
+						{
+							i,
+							i == list.m_Close
+								? bracketIndent
+								: bracketIndent +
+									std::string(indent.substr(closeIndent.size())),
+						}
+					);
 				}
 
 				return true;
@@ -2451,7 +2531,7 @@ namespace codeformat
 				(
 					list.m_IsAfterAssign
 						? LineIndent(m_Source, m_Tokens.m_Offsets[list.m_First - 1])
-										 : LineIndent(m_Source, m_Tokens.m_Offsets[open])
+						: LineIndent(m_Source, m_Tokens.m_Offsets[open])
 				);
 
 				const std::string bracketIndent = base + m_BracketIndentUnit;
@@ -2589,8 +2669,15 @@ namespace codeformat
 	//      the arguments are laid out one per line.
 	// In both, `<` and `>` stand TEMPLATE_BRACKET_INDENTS indents in from the statement and the arguments TEMPLATE_ARGUMENT_INDENTS.
 	// A list that fits on one line elsewhere, and any list with a comment inside, stay as they are.
-	void
-	TemplateArgsOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void TemplateArgsOwnLinePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 		TemplateArgsLayout layout(source, tokens, query, edits);
@@ -2636,7 +2723,11 @@ namespace codeformat
 		{
 			const std::string_view word = WordAt(source, tokens, start);
 
-			return word == "case" || word == "default" || word == "public" || word == "private" || word == "protected" ||
+			return word == "case" ||
+				word == "default" ||
+				word == "public" ||
+				word == "private" ||
+				word == "protected" ||
 				(colon == start + 1 && tokens.m_Types[start] == TokenType::IDENTIFIER);
 		}
 
@@ -2748,8 +2839,16 @@ namespace codeformat
 	{
 		bool IsTypeDefinitionWord(std::string_view word)
 		{
-			return word == "struct" || word == "class" || word == "union" || word == "enum" || word == "typedef" ||
-				word == "template" || word == "namespace" || word == "using" || word == "extern" || word == "static_assert";
+			return word == "struct" ||
+				word == "class" ||
+				word == "union" ||
+				word == "enum" ||
+				word == "typedef" ||
+				word == "template" ||
+				word == "namespace" ||
+				word == "using" ||
+				word == "extern" ||
+				word == "static_assert";
 		}
 
 		// Is the `{` at `open` the body of a class, struct, union, enum or namespace (so its statements are declarations)?
@@ -2809,8 +2908,15 @@ namespace codeformat
 	// initializer) gets a blank line after it when another statement follows in the same block. A blank line that is
 	// already there stays, none is ever removed, none is added before `}`. Declarations in a class or
 	// namespace, and type definitions, are not statements in this sense.
-	void
-	BlankLineGroupsPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void BlankLineGroupsPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 tokenCount = tokens.Count();
 		const u32 count = scope.last == INVALID_INDEX ? tokenCount : scope.last;
@@ -2835,7 +2941,8 @@ namespace codeformat
 			const char lastBeforeSemicolon = PunctuationAt(source, tokens, span.m_Semicolon - 1);
 			const bool isTypeDefinition = IsTypeDefinitionWord(WordAt(source, tokens, span.m_First));
 
-			if ((lastBeforeSemicolon != ')' && lastBeforeSemicolon != '}') || isTypeDefinition ||
+			if ((lastBeforeSemicolon != ')' && lastBeforeSemicolon != '}') ||
+				isTypeDefinition ||
 				tokens.m_Lines[span.m_First] == tokens.m_EndLines[span.m_Semicolon])
 			{
 				continue;
@@ -2858,7 +2965,8 @@ namespace codeformat
 				++next;
 			}
 
-			if (next >= tokenCount || tokens.m_Lines[next] <= tokens.m_EndLines[lastOnLine] ||
+			if (next >= tokenCount ||
+				tokens.m_Lines[next] <= tokens.m_EndLines[lastOnLine] ||
 				tokens.m_Lines[next] - tokens.m_EndLines[lastOnLine] >= 2)
 			{
 				// end of file, another statement on the same line, or a blank line is already there
@@ -2940,7 +3048,8 @@ namespace codeformat
 	// The closing `quote` of a literal on `line`, searched from `from`; npos when the line ends first. The `\` at `lastText` of
 	// a line that ends in a backslash is the line splice, not an escape; when the backslash before it is left unpaired
 	// (`"abc\\` + newline), it escapes the next line's first character after splicing, which `escapeFirst` reports.
-	static std::size_t FindClosingQuote(
+	static std::size_t FindClosingQuote
+	(
 		std::string_view line,
 		std::size_t from,
 		char quote,
@@ -3198,7 +3307,7 @@ namespace codeformat
 
 			const bool isNotCode = startsInside ||
 				(firstText != std::string_view::npos &&
-				 (line[firstText] == '#' || lineStartText == "//" || lineStartText == "/*"));
+					(line[firstText] == '#' || lineStartText == "//" || lineStartText == "/*"));
 
 			if (firstText != std::string_view::npos && firstText > 0 && !isNotCode)
 			{
@@ -3301,8 +3410,15 @@ namespace codeformat
 
 	// `name = a +` / `b +` / `c;`  ->  `name =` / `a +` / `b +` / `c;` with the operands one indent in. Only a right
 	// hand side that wraps at an operator moves; a call, list or lambda that opens on the `=` line keeps its place.
-	void
-	AssignmentRhsOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void AssignmentRhsOwnLinePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 		const std::string unit = DetectIndentUnit(source);
@@ -3448,8 +3564,15 @@ namespace codeformat
 	// opening bracket and before a closing bracket, comma or member access, else one space.
 	std::string_view JoinedGap(char before, char after)
 	{
-		const bool isTight = before == '(' || before == '[' || before == '.' || after == ')' || after == ']' || after == ',' ||
-			after == ';' || after == '.' || (before == '{' && after == '}');
+		const bool isTight = before == '(' ||
+			before == '[' ||
+			before == '.' ||
+			after == ')' ||
+			after == ']' ||
+			after == ',' ||
+			after == ';' ||
+			after == '.' ||
+			(before == '{' && after == '}');
 
 		return isTight ? std::string_view() : std::string_view(" ");
 	}
@@ -3462,7 +3585,9 @@ namespace codeformat
 			const u32 comment = span.m_Semicolon + 1;
 			const u32 tokenCount = tokens.Count();
 
-			if (span.m_Semicolon < scopeFirst || span.m_Semicolon >= scopeEnd || comment >= tokenCount ||
+			if (span.m_Semicolon < scopeFirst ||
+				span.m_Semicolon >= scopeEnd ||
+				comment >= tokenCount ||
 				tokens.m_Types[comment] != TokenType::LINE_COMMENT ||
 				tokens.m_Lines[comment] != tokens.m_EndLines[span.m_Semicolon])
 			{
@@ -3488,7 +3613,8 @@ namespace codeformat
 
 		// An annotation macro in front of the declaration (`META_PROPERTY(skip)` on its own line) stays on its own line: only
 		// what follows it is joined, but the comment goes above the annotation. Returns the first token that is joined.
-		u32 SkipAnnotationMacros(
+		u32 SkipAnnotationMacros
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -3501,7 +3627,8 @@ namespace codeformat
 			{
 				const u32 close = query.FindPartnerBracket(joinFirst + 1);
 
-				if (close == INVALID_INDEX || close + 1 >= span.m_Semicolon ||
+				if (close == INVALID_INDEX ||
+					close + 1 >= span.m_Semicolon ||
 					tokens.m_Lines[close + 1] <= tokens.m_EndLines[close])
 				{
 					break;
@@ -3515,7 +3642,8 @@ namespace codeformat
 
 		// Adds the width of the gap behind token `i` as it would be after joining the statement. false when the gap is a line break
 		// that must stay: a template angle or a comparison (`<`, `>`) next to it.
-		bool AddJoinedGapColumns(
+		bool AddJoinedGapColumns
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const FormatOptions& options,
@@ -3541,7 +3669,9 @@ namespace codeformat
 			const char next = PunctuationAt(source, tokens, i + 1);
 			// A template type on one line (`std::vector<f32>`) wrapped before its variable name may rejoin;
 			// an own-line template angle or comparison (`<`, `>`) stays untouched.
-			const bool isTemplateTypeBreak = c == '>' && i > joinFirst && tokens.m_Lines[i - 1] == tokens.m_Lines[i] &&
+			const bool isTemplateTypeBreak = c == '>' &&
+				i > joinFirst &&
+				tokens.m_Lines[i - 1] == tokens.m_Lines[i] &&
 				tokens.m_Types[i + 1] == TokenType::IDENTIFIER;
 			columns += static_cast<u32>(JoinedGap(c, next).size());
 
@@ -3551,7 +3681,8 @@ namespace codeformat
 		// Measures the statement joined onto one line, from `columns` (its indent): tokens and their gaps, a line break counting
 		// as the joined gap. false when the statement holds a comment, a directive, a brace that is not a plain list, a token that
 		// spans lines or a break that must stay.
-		bool MeasureJoinedStatement(
+		bool MeasureJoinedStatement
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -3606,7 +3737,8 @@ namespace codeformat
 
 		// Puts `commentText` on a line above the statement, joins the lines of the statement from `joinFirst` and drops the old
 		// trailing comment.
-		void WriteCommentAbove(
+		void WriteCommentAbove
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StatementSpan& span,
@@ -3645,7 +3777,8 @@ namespace codeformat
 
 		// Moves the trailing `//` comment of one statement above it when the comment makes the line too long and the joined
 		// statement alone fits.
-		void MoveCommentAbove(
+		void MoveCommentAbove
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -3719,7 +3852,8 @@ namespace codeformat
 	//   - A braceless `if` / `else` / `for` / `while` with its body on the next line.
 	//   - A statement that does not fit one line even without the comment.
 	//   - Anything inside a macro.
-	void TrailingCommentAbovePass(
+	void TrailingCommentAbovePass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,

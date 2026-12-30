@@ -88,7 +88,8 @@ namespace
 
 	// ------------------------------------------------------------------------------------------------ library systems
 	// The parallel cull, key build and radix sort are library code (Source/Render/RenderSystems.h); the bench times them.
-	void CullParallel(
+	void CullParallel
+	(
 		jobs::JobSystem& jobSystem,
 		const render::InstanceTable& table,
 		const render::CullView& view,
@@ -99,7 +100,8 @@ namespace
 		render::CullSystem({ .m_Jobs = &jobSystem }, table, view, scratch, visibleRows);
 	}
 
-	void BuildDrawItemsParallel(
+	void BuildDrawItemsParallel
+	(
 		jobs::JobSystem& jobSystem,
 		const render::InstanceTable& table,
 		const render::MaterialTable& materials,
@@ -169,9 +171,15 @@ namespace
 
 	bool SameColumns(const render::InstanceTable& a, const render::InstanceTable& b)
 	{
-		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
-			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
-			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material && a.m_FreeRows == b.m_FreeRows &&
+		return a.m_BoundsX == b.m_BoundsX &&
+			a.m_BoundsY == b.m_BoundsY &&
+			a.m_BoundsZ == b.m_BoundsZ &&
+			a.m_BoundsRadius == b.m_BoundsRadius &&
+			a.m_PassMask == b.m_PassMask &&
+			a.m_Mesh == b.m_Mesh &&
+			a.m_MeshGeneration == b.m_MeshGeneration &&
+			a.m_Material == b.m_Material &&
+			a.m_FreeRows == b.m_FreeRows &&
 			a.m_DirtyRows.m_BlockVersions == b.m_DirtyRows.m_BlockVersions && // the stamps, not only how many
 			a.m_DirtyRows.m_Version == b.m_DirtyRows.m_Version &&
 			std::memcmp

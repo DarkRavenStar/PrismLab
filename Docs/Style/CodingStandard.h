@@ -525,11 +525,11 @@ inline constexpr Matrix4 IDENTITY_MATRIX =
 struct NodeTable;
 u32 AddNode(NodeTable& nodes, u32 kindIndex);
 
-// [func.params] A declaration that does not fit in 128 columns has this form.
+// [func.params] A declaration or definition that does not fit in 128 columns has this form.
 //   "(" on its own line below the name.
 //   One parameter per line.
 //   ")" on its own line.
-//   A declaration that fits stays on one line.
+//   One that fits stays on one line.
 //   Default arguments only in the declaration.
 // Checked by: clang-format, codeformat (paren-own-line).
 Color BlendColorsInLinearSpace

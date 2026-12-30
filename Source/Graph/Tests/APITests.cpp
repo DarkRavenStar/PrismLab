@@ -97,7 +97,8 @@ namespace
 		return graph::FindSocket(g, node, graph::Direction::INPUT, slot);
 	}
 
-	graph::Error Link(
+	graph::Error Link
+	(
 		graph::Graph& g,
 		graph::NodeHandle from,
 		graph::NodeHandle to,
@@ -168,7 +169,10 @@ namespace
 			const graph::SocketRecord& x = a.sockets[i];
 			const graph::SocketRecord& y = b.sockets[i];
 
-			if (x.m_Socket != y.m_Socket || x.m_Node != y.m_Node || x.m_Type != y.m_Type || x.m_Direction != y.m_Direction ||
+			if (x.m_Socket != y.m_Socket ||
+				x.m_Node != y.m_Node ||
+				x.m_Type != y.m_Type ||
+				x.m_Direction != y.m_Direction ||
 				x.m_Position != y.m_Position)
 			{
 				return false;
@@ -307,7 +311,8 @@ namespace
 
 	// Damages the second socket record of the newest change (a node change) in several ways. Each time the change must be
 	// refused with the tables as they were. The payload is intact again afterwards.
-	void CheckDamagedNodeReviveIsRefused(
+	void CheckDamagedNodeReviveIsRefused
+	(
 		graph::Graph& g,
 		undo::ApplyDirection direction,
 		graph::NodeHandle liveNode,
@@ -376,8 +381,10 @@ TEST_CASE("AddNodeAndQuery")
 	REQUIRE(graph::FindSocketRecord(g, In(g, node, 1), &socket) == graph::Error::NONE);
 	CHECK
 	(
-		(socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == graph::Direction::INPUT &&
-		 socket.m_Position == 1)
+		(socket.m_Node == node &&
+			socket.m_Type == VEC3 &&
+			socket.m_Direction == graph::Direction::INPUT &&
+			socket.m_Position == 1)
 	);
 
 	REQUIRE(graph::FindSocketRecord(g, Out(g, node), &socket) == graph::Error::NONE);
@@ -1146,7 +1153,7 @@ TEST_CASE("ARecordedGraphChangeNamesItsRow")
 	CHECK
 	(
 		(history.m_Changes.back().m_TargetIndex == first.m_Index &&
-		 history.m_Changes.back().m_TargetGeneration == first.m_Generation)
+			history.m_Changes.back().m_TargetGeneration == first.m_Generation)
 	);
 }
 
@@ -1345,7 +1352,8 @@ namespace
 	}
 
 	// Kahn's algorithm over the live rows with the ready nodes taken smallest slot first: the order the library documents.
-	std::vector<u32> ReferenceTopologicalOrder(
+	std::vector<u32> ReferenceTopologicalOrder
+	(
 		const graph::Graph& g,
 		const std::vector<u32>& nodeSlots,
 		const std::vector<u32>& linkSlots
@@ -1399,7 +1407,8 @@ namespace
 	};
 
 	// Validate reports the wrong-direction links by link slot, then the inputs that hold two links by socket slot.
-	std::vector<ExpectedIssue> ReferenceIssues(
+	std::vector<ExpectedIssue> ReferenceIssues
+	(
 		const graph::Graph& g,
 		const std::vector<u32>& socketSlots,
 		const std::vector<u32>& linkSlots

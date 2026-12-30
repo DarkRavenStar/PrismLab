@@ -83,8 +83,10 @@ namespace render
 				core::FreeHandle
 				(
 					table.m_Pool,
-					{ .m_Index = i,
-						.m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
+					{
+						.m_Index = i,
+						.m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i),
+					}
 				);
 			}
 		}
@@ -250,9 +252,11 @@ namespace render
 
 			if (isShadowCaster)
 			{
-				out.m_ShadowCaster = { .m_Index = i,
-					.m_Generation =
-					core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
+				out.m_ShadowCaster =
+				{
+					.m_Index = i,
+					.m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i),
+				};
 			}
 		}
 

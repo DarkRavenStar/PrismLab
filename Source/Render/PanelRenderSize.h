@@ -54,7 +54,8 @@ namespace render
 
 	// Call once per frame with the panel's size in pixels (0 = unknown: the first call then takes the default size, later
 	// calls keep the current one). The first known size is taken at once. True when the current size changed.
-	inline bool UpdatePanelRenderSize(
+	inline bool UpdatePanelRenderSize
+	(
 		PanelRenderSizeTracker& tracker,
 		u32 requestedWidth,
 		u32 requestedHeight,
@@ -92,7 +93,7 @@ namespace render
 
 			if (isUnchanged ||
 				(widthChange < tracker.m_HysteresisPixels &&
-				heightChange < tracker.m_HysteresisPixels))
+					heightChange < tracker.m_HysteresisPixels))
 			{
 				ClearPendingPanelRenderSize(tracker);
 

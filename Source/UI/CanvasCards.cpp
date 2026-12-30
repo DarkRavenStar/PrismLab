@@ -33,7 +33,8 @@ namespace
 	constexpr f32 ZOOMED_OUT_TITLE_LINE_SPACING = 1.1f;
 	constexpr u32 ZOOMED_OUT_TITLE_MAX_LINES = 4;
 
-	void DrawSocketShape(
+	void DrawSocketShape
+	(
 		const ui::Painter& painter,
 		ImVec2 center,
 		f32 radius,
@@ -190,7 +191,8 @@ namespace
 	}
 
 	// The component's name at the left, its value at the right.
-	void DrawVectorValueField(
+	void DrawVectorValueField
+	(
 		const ui::Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
@@ -229,7 +231,8 @@ namespace
 	}
 
 	// A fill bar for values in 0..1 and the centred number.
-	void DrawNumberValueField(
+	void DrawNumberValueField
+	(
 		const ui::Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
@@ -278,7 +281,8 @@ namespace
 
 	// One inline value field of an unlinked input (`component` picks the field of a vector); highlighted while hovered or
 	// edited.
-	void DrawValueField(
+	void DrawValueField
+	(
 		const ui::Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
@@ -579,7 +583,8 @@ namespace
 		(
 			a,
 			b,
-			isBypassed ? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
+			isBypassed
+				? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
 				: ui::ThemeColor(ui::ColorRole::NODE_BODY),
 			rounding
 		);
@@ -788,8 +793,9 @@ namespace
 		}
 
 		const u32 titleColor =
-			card.m_IsBypassed ? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 150)
-			: ui::ThemeColor(ui::ColorRole::TEXT);
+			card.m_IsBypassed
+				? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 150)
+				: ui::ThemeColor(ui::ColorRole::TEXT);
 
 		const f32 blockHeight = pixels + lineHeight * static_cast<f32>(lineCount - 1);
 		f32 y = (clip.y + clip.w - blockHeight) * 0.5f;
@@ -882,7 +888,8 @@ namespace
 	}
 
 	// The label of an input socket with its clipped text and value fields.
-	void DrawInputSocketRow(
+	void DrawInputSocketRow
+	(
 		const ui::Painter& painter,
 		const CardLayout& card,
 		const ui::SocketRow& socket,
@@ -948,7 +955,8 @@ namespace
 	}
 
 	// One socket row of a card: the link glow, the socket shape, then the label (and value fields of an input).
-	void DrawCardSocketRow(
+	void DrawCardSocketRow
+	(
 		const ui::Painter& painter,
 		const CardLayout& card,
 		const ui::SocketRow& socket,
@@ -993,8 +1001,9 @@ namespace
 
 		const f32 labelY = socketScreenPosition.y - ui::FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
 		const u32 labelColor =
-			isDimmed ? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 100)
-			: ui::ThemeColor(ui::ColorRole::TEXT);
+			isDimmed
+				? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 100)
+				: ui::ThemeColor(ui::ColorRole::TEXT);
 
 		if (isOutput)
 		{
@@ -1063,7 +1072,8 @@ namespace
 	// The card at low zoom: a coloured block under a title bar, plus the title (drawn larger when it would be too small to
 	// read). No shadow, chevron, badge, sockets, labels, values or preview. A socket pin (2 * SOCKET_RADIUS) is under
 	// CANVAS_LOD_MIN_READABLE_PIXELS wide on screen at every zoom that uses this, so the sockets go too.
-	void DrawLowZoomCard(
+	void DrawLowZoomCard
+	(
 		const ui::Painter& painter,
 		const CardLayout& card,
 		const ui::NodeRow& node,
@@ -1079,7 +1089,8 @@ namespace
 		(
 			a,
 			b,
-			card.m_IsBypassed ? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
+			card.m_IsBypassed
+				? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
 				: ui::ThemeColor(ui::ColorRole::NODE_BODY)
 		);
 
@@ -1148,7 +1159,8 @@ namespace
 	}
 
 	// The low-zoom card: on the CPU its glow, blocks and drop targets, then the title; the GPU tables hold everything but the title.
-	void DrawLowZoomCardContents(
+	void DrawLowZoomCardContents
+	(
 		const ui::Painter& painter,
 		const CardLayout& card,
 		const ui::NodeRow& node,

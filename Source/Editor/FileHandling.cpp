@@ -352,7 +352,8 @@ namespace editor
 
 	u32 ValidAutosaveInterval(u32 seconds)
 	{
-		return seconds == AUTOSAVE_OFF ? AUTOSAVE_OFF
+		return seconds == AUTOSAVE_OFF
+			? AUTOSAVE_OFF
 			: std::max(seconds, MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
 	}
 
@@ -397,7 +398,8 @@ namespace editor
 		state.m_WrittenPath = path;
 	}
 
-	std::string AutosaveFilePath(
+	std::string AutosaveFilePath
+	(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,
@@ -436,7 +438,8 @@ namespace editor
 		return path;
 	}
 
-	std::string FreeAutosaveFilePath(
+	std::string FreeAutosaveFilePath
+	(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,

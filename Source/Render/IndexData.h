@@ -33,7 +33,8 @@ namespace render
 
 	constexpr u32 IndexBytes(IndexType type)
 	{
-		return type == IndexType::UINT16 ? static_cast<u32>(sizeof(u16))
+		return type == IndexType::UINT16
+			? static_cast<u32>(sizeof(u16))
 			: static_cast<u32>(sizeof(u32));
 	}
 

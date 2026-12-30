@@ -304,7 +304,8 @@ namespace
 		slot = render::vulkan::VulkanFrameSlot{};
 	}
 
-	VkSampler CreateSampler(
+	VkSampler CreateSampler
+	(
 		render::vulkan::VulkanDevice& vk,
 		VkFilter filter,
 		VkSamplerMipmapMode mipmap,
@@ -400,7 +401,8 @@ namespace
 	}
 
 	// Fills the enabled feature chain: the baseline plus the features of the tiers that are on (a disabled tier behaves like a device without it).
-	void BuildEnabledFeatures(
+	void BuildEnabledFeatures
+	(
 		render::vulkan::FeatureChain& enabled,
 		const render::vulkan::FeatureChain& supported,
 		u32 tiers,
@@ -449,7 +451,8 @@ namespace
 	}
 
 	// vkCreateDevice with the graphics queue and, when its tier is on, the async-compute queue.
-	bool CreateLogicalDevice(
+	bool CreateLogicalDevice
+	(
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::FeatureChain& enabled,
 		const render::vulkan::QueueChoice& queues,
@@ -500,8 +503,7 @@ namespace
 			.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
 			.pQueueCreateInfos = queueInfos,
 			.enabledExtensionCount = enabledExtensionCount,
-			.ppEnabledExtensionNames =
-			enabledExtensionCount > 0 ? enabledDeviceExtensions : nullptr,
+			.ppEnabledExtensionNames = enabledExtensionCount > 0 ? enabledDeviceExtensions : nullptr,
 		};
 
 		return vkCreateDevice(vk.m_PhysicalDevice, &deviceInfo, vk.m_AllocationCallbacks, &vk.m_Device) == VK_SUCCESS;
@@ -556,7 +558,8 @@ namespace
 	}
 
 	// The graphics commands of a frame slot, and its compute commands when async compute is used.
-	bool CreateSlotCommands(
+	bool CreateSlotCommands
+	(
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::QueueChoice& queues,
 		render::vulkan::VulkanFrameSlot& slot,
@@ -580,7 +583,8 @@ namespace
 
 	// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
 	// Creates the cache pool and every frame slot's commands, descriptor pool and rings; returns the failure reason, or nullptr.
-	const char* CreateFramePools(
+	const char* CreateFramePools
+	(
 		render::Device& device,
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::QueueChoice& queues,
@@ -590,12 +594,12 @@ namespace
 		CORE_ASSERT(device.m_FrameSlotCount <= render::FRAME_SLOT_COUNT);
 
 		if (!CreateDescriptorPool
-			(
-				vk,
-				render::vulkan::CACHED_DESCRIPTOR_SETS,
-				VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-				&vk.m_CachePool
-			))
+		(
+			vk,
+			render::vulkan::CACHED_DESCRIPTOR_SETS,
+			VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+			&vk.m_CachePool
+		))
 		{
 			return "descriptor pool creation failed";
 		}
@@ -751,7 +755,8 @@ namespace render
 	namespace vulkan
 	{
 		// Creates logical device, queues, allocator, frame pools, caches, heap and default resources; returns failure reason or nullptr.
-		static const char* InitializeVulkanDeviceObjects(
+		static const char* InitializeVulkanDeviceObjects
+		(
 			render::Device& device,
 			render::vulkan::VulkanDevice& vk,
 			const render::DeviceDesc& desc,

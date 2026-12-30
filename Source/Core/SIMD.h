@@ -193,8 +193,8 @@ namespace core::simd
 		{
 			_mm_or_ps
 			(
-			_mm_and_ps(mask.m_Native, whenTrue.m_Native),
-			_mm_andnot_ps(mask.m_Native, whenFalse.m_Native)
+				_mm_and_ps(mask.m_Native, whenTrue.m_Native),
+				_mm_andnot_ps(mask.m_Native, whenFalse.m_Native)
 			),
 		};
 #endif
@@ -293,10 +293,13 @@ namespace core::simd
 
 	inline Float4 And(Float4 a, Float4 b)
 	{
-		return { vreinterpretq_f32_u32
+		return
+		{
+			vreinterpretq_f32_u32
 			(
-			vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
-			) };
+				vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
+			),
+		};
 	}
 
 	inline u32 MoveMask(Float4 mask)

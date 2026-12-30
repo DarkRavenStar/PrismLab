@@ -271,7 +271,8 @@ namespace
 	// The same moves in chunks of source rows on the job system, after the same zero-fill of the scratch. Destinations
 	// newRow[row] are unique, so chunks write disjoint slots of out.
 	template <typename T>
-	void PermuteChunked(
+	void PermuteChunked
+	(
 		std::vector<T>& column,
 		std::vector<T>& out,
 		const std::vector<u32>& newRow,
@@ -339,7 +340,8 @@ namespace
 	// compared with `expected` outside the timed region and isSame turns false on the first difference. `prepare` runs before
 	// every run, outside the timed region.
 	template <typename T, typename Prepare, typename Function>
-	f64 MeasurePermute(
+	f64 MeasurePermute
+	(
 		u32 repeat,
 		const std::vector<T>& output,
 		const std::vector<T>& expected,
@@ -371,7 +373,8 @@ namespace
 	// One element size over every row count, chunk size and worker count; prints the rows of the table. Returns true when a
 	// run wrote other columns than the expected ones.
 	template <typename T>
-	[[nodiscard]] bool RunElementSize(
+	[[nodiscard]] bool RunElementSize
+	(
 		const Options& options,
 		const std::vector<std::unique_ptr<jobs::JobSystem>>& jobSystems,
 		std::vector<Measurement>& results
@@ -481,15 +484,17 @@ namespace
 					}
 
 					std::printf(" %2uw %10.4f ms %7s |", options.m_Workers[workerIndex], chunkedMs, speedUpText);
-					results.push_back(
-					{
-						.m_RowCount = rowCount,
-						.m_ElementBytes = elementBytes,
-						.m_RowsPerChunk = rowsPerChunk,
-						.m_WorkerCount = options.m_Workers[workerIndex],
-						.m_SequentialMs = sequentialMs,
-						.m_ChunkedMs = chunkedMs,
-					});
+					results.push_back
+					(
+						{
+							.m_RowCount = rowCount,
+							.m_ElementBytes = elementBytes,
+							.m_RowsPerChunk = rowsPerChunk,
+							.m_WorkerCount = options.m_Workers[workerIndex],
+							.m_SequentialMs = sequentialMs,
+							.m_ChunkedMs = chunkedMs,
+						}
+					);
 				}
 
 				std::printf(" %s\n", isSame ? "same" : "FAIL");

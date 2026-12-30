@@ -192,7 +192,8 @@ namespace
 	};
 
 	// --import-mtlx: imports the file into `description`, compiles it and writes the HLSL when asked.
-	[[nodiscard]] ImportResult ImportAndCompile(
+	[[nodiscard]] ImportResult ImportAndCompile
+	(
 		const Arguments& arguments,
 		const material::NodeCatalog& catalogue,
 		material::MaterialDescription& description
@@ -253,7 +254,8 @@ namespace
 	}
 
 	// --export-mtlx: writes `description` as MaterialX. False on failure.
-	bool ExportDescription(
+	bool ExportDescription
+	(
 		const Arguments& arguments,
 		const material::NodeCatalog& catalogue,
 		const material::MaterialDescription& description

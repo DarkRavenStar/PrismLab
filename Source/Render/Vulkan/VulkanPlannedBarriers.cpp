@@ -22,14 +22,22 @@ namespace
 	{
 		constexpr StageBit STAGE_BITS[] =
 		{
-			{ .m_Stage = render::PipelineStageFlags::DRAW_INDIRECT,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT },
-			{ .m_Stage = render::PipelineStageFlags::VERTEX_INPUT,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT },
-			{ .m_Stage = render::PipelineStageFlags::VERTEX_SHADER,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT },
-			{ .m_Stage = render::PipelineStageFlags::FRAGMENT_SHADER,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT },
+			{
+				.m_Stage = render::PipelineStageFlags::DRAW_INDIRECT,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::VERTEX_INPUT,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::VERTEX_SHADER,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::FRAGMENT_SHADER,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+			},
 			{
 				.m_Stage = render::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
 				.m_Vulkan = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
@@ -42,12 +50,18 @@ namespace
 				.m_Stage = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
 				.m_Vulkan = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 			},
-			{ .m_Stage = render::PipelineStageFlags::COMPUTE_SHADER,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
-			{ .m_Stage = render::PipelineStageFlags::COPY,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_COPY_BIT },
-			{ .m_Stage = render::PipelineStageFlags::ALL_COMMANDS,
-				.m_Vulkan = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT },
+			{
+				.m_Stage = render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::COPY,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_COPY_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::ALL_COMMANDS,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+			},
 		};
 
 		VkPipelineStageFlags2 result = VK_PIPELINE_STAGE_2_NONE;
@@ -70,23 +84,39 @@ namespace
 	{
 		constexpr AccessBit ACCESS_BITS[] =
 		{
-			{ .m_Access = render::AccessFlags::INDIRECT_COMMAND_READ,
-				.m_Vulkan = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT },
+			{
+				.m_Access = render::AccessFlags::INDIRECT_COMMAND_READ,
+				.m_Vulkan = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+			},
 			{ .m_Access = render::AccessFlags::INDEX_READ, .m_Vulkan = VK_ACCESS_2_INDEX_READ_BIT },
-			{ .m_Access = render::AccessFlags::VERTEX_ATTRIBUTE_READ,
-				.m_Vulkan = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT },
-			{ .m_Access = render::AccessFlags::UNIFORM_READ,
-				.m_Vulkan = VK_ACCESS_2_UNIFORM_READ_BIT },
-			{ .m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
-				.m_Vulkan = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT },
-			{ .m_Access = render::AccessFlags::SHADER_STORAGE_READ,
-				.m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_READ_BIT },
-			{ .m_Access = render::AccessFlags::SHADER_STORAGE_WRITE,
-				.m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT },
-			{ .m_Access = render::AccessFlags::COLOR_ATTACHMENT_READ,
-				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT },
-			{ .m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE,
-				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT },
+			{
+				.m_Access = render::AccessFlags::VERTEX_ATTRIBUTE_READ,
+				.m_Vulkan = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::UNIFORM_READ,
+				.m_Vulkan = VK_ACCESS_2_UNIFORM_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
+				.m_Vulkan = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::SHADER_STORAGE_READ,
+				.m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::SHADER_STORAGE_WRITE,
+				.m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::COLOR_ATTACHMENT_READ,
+				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE,
+				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+			},
 			{
 				.m_Access = render::AccessFlags::DEPTH_ATTACHMENT_READ,
 				.m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
@@ -95,14 +125,22 @@ namespace
 				.m_Access = render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
 				.m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
 			},
-			{ .m_Access = render::AccessFlags::TRANSFER_READ,
-				.m_Vulkan = VK_ACCESS_2_TRANSFER_READ_BIT },
-			{ .m_Access = render::AccessFlags::TRANSFER_WRITE,
-				.m_Vulkan = VK_ACCESS_2_TRANSFER_WRITE_BIT },
-			{ .m_Access = render::AccessFlags::MEMORY_READ,
-				.m_Vulkan = VK_ACCESS_2_MEMORY_READ_BIT },
-			{ .m_Access = render::AccessFlags::MEMORY_WRITE,
-				.m_Vulkan = VK_ACCESS_2_MEMORY_WRITE_BIT },
+			{
+				.m_Access = render::AccessFlags::TRANSFER_READ,
+				.m_Vulkan = VK_ACCESS_2_TRANSFER_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::TRANSFER_WRITE,
+				.m_Vulkan = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::MEMORY_READ,
+				.m_Vulkan = VK_ACCESS_2_MEMORY_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::MEMORY_WRITE,
+				.m_Vulkan = VK_ACCESS_2_MEMORY_WRITE_BIT,
+			},
 		};
 
 		VkAccessFlags2 result = VK_ACCESS_2_NONE;
@@ -126,8 +164,9 @@ namespace
 			case render::TextureLayout::COLOR_ATTACHMENT: return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			case render::TextureLayout::DEPTH_ATTACHMENT: return VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 			case render::TextureLayout::SHADER_READ:
-				return texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL ? VK_IMAGE_LAYOUT_GENERAL
-																		  : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				return texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL
+					? VK_IMAGE_LAYOUT_GENERAL
+					: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			case render::TextureLayout::STORAGE: return VK_IMAGE_LAYOUT_GENERAL;
 			case render::TextureLayout::TRANSFER_SOURCE: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 			case render::TextureLayout::TRANSFER_DESTINATION: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -165,7 +204,8 @@ namespace render
 		};
 
 		// Plans the image barrier of a texture row; false when the row names no live texture.
-		static bool PlanTextureBarrier(
+		static bool PlanTextureBarrier
+		(
 			render::Device& device,
 			const ResourceTransition& transition,
 			const TransitionScope& scope
@@ -174,8 +214,8 @@ namespace render
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			render::vulkan::VulkanTexture* texture =
 				core::IsNullHandle(transition.m_Texture)
-				? nullptr
-				: FindTexture(device, transition.m_Texture);
+					? nullptr
+					: FindTexture(device, transition.m_Texture);
 
 			if (texture == nullptr)
 			{
@@ -194,27 +234,29 @@ namespace render
 
 			const VkImageLayout newLayout = ToVulkanLayout(transition.m_After.m_Layout, *texture);
 
-			vk.m_PlannedImageBarriers.push_back(
-			{
-				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-				.srcStageMask = scope.m_SrcStages,
-				.srcAccessMask = scope.m_SrcAccess,
-				.dstStageMask = scope.m_DstStages,
-				.dstAccessMask = scope.m_DstAccess,
-				.oldLayout = oldLayout,
-				.newLayout = newLayout,
-				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = texture->m_Image,
-				.subresourceRange =
+			vk.m_PlannedImageBarriers.push_back
+			(
 				{
-					.aspectMask = texture->m_Aspect,
-					.baseMipLevel = 0,
-					.levelCount = VK_REMAINING_MIP_LEVELS,
-					.baseArrayLayer = 0,
-					.layerCount = VK_REMAINING_ARRAY_LAYERS,
-				},
-			});
+					.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+					.srcStageMask = scope.m_SrcStages,
+					.srcAccessMask = scope.m_SrcAccess,
+					.dstStageMask = scope.m_DstStages,
+					.dstAccessMask = scope.m_DstAccess,
+					.oldLayout = oldLayout,
+					.newLayout = newLayout,
+					.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.image = texture->m_Image,
+					.subresourceRange =
+					{
+						.aspectMask = texture->m_Aspect,
+						.baseMipLevel = 0,
+						.levelCount = VK_REMAINING_MIP_LEVELS,
+						.baseArrayLayer = 0,
+						.layerCount = VK_REMAINING_ARRAY_LAYERS,
+					},
+				}
+			);
 
 			SetTrackedLayout(vk, *texture, newLayout);
 
@@ -228,7 +270,8 @@ namespace render
 		}
 
 		// Plans the buffer barrier of a buffer row; returns true if the row named a buffer handle.
-		static bool PlanBufferBarrier(
+		static bool PlanBufferBarrier
+		(
 			render::Device& device,
 			const ResourceTransition& transition,
 			const TransitionScope& scope
@@ -244,19 +287,21 @@ namespace render
 
 			if (buffer != nullptr)
 			{
-				vk.m_PlannedBufferBarriers.push_back(
-				{
-					.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-					.srcStageMask = scope.m_SrcStages,
-					.srcAccessMask = scope.m_SrcAccess,
-					.dstStageMask = scope.m_DstStages,
-					.dstAccessMask = scope.m_DstAccess,
-					.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-					.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-					.buffer = buffer->m_Buffer,
-					.offset = 0,
-					.size = VK_WHOLE_SIZE,
-				});
+				vk.m_PlannedBufferBarriers.push_back
+				(
+					{
+						.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+						.srcStageMask = scope.m_SrcStages,
+						.srcAccessMask = scope.m_SrcAccess,
+						.dstStageMask = scope.m_DstStages,
+						.dstAccessMask = scope.m_DstAccess,
+						.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+						.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+						.buffer = buffer->m_Buffer,
+						.offset = 0,
+						.size = VK_WHOLE_SIZE,
+					}
+				);
 			}
 
 			return true;
@@ -271,14 +316,16 @@ namespace render
 				return;
 			}
 
-			vk.m_PlannedMemoryBarriers.push_back(
-			{
-				.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-				.srcStageMask = scope.m_SrcStages,
-				.srcAccessMask = scope.m_SrcAccess,
-				.dstStageMask = scope.m_DstStages,
-				.dstAccessMask = scope.m_DstAccess,
-			});
+			vk.m_PlannedMemoryBarriers.push_back
+			(
+				{
+					.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+					.srcStageMask = scope.m_SrcStages,
+					.srcAccessMask = scope.m_SrcAccess,
+					.dstStageMask = scope.m_DstStages,
+					.dstAccessMask = scope.m_DstAccess,
+				}
+			);
 		}
 
 		// An image barrier with no source stage waits for the planned memory barriers' destination stages (or everything).
@@ -297,8 +344,8 @@ namespace render
 				{
 					imageBarrier.srcStageMask =
 						aliasDstStages != VK_PIPELINE_STAGE_2_NONE
-						? aliasDstStages
-						: VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+							? aliasDstStages
+							: VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 				}
 			}
 		}

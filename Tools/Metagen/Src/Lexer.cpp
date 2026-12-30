@@ -239,8 +239,11 @@ namespace metagen
 				const void* newline = std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
 
 				const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
-				const bool isCommentTagStart = m_CommentTags && !m_HasTokenOnLine &&
-					lineEnd - position >= COMMENT_TAG_OPENER_LENGTH && position[2] == '[' && position[3] == '[';
+				const bool isCommentTagStart = m_CommentTags &&
+					!m_HasTokenOnLine &&
+					lineEnd - position >= COMMENT_TAG_OPENER_LENGTH &&
+					position[2] == '[' &&
+					position[3] == '[';
 
 				m_Cursor.m_Position = lineEnd;
 
@@ -389,7 +392,8 @@ namespace metagen
 
 				if (!rawString.m_IsTerminated)
 				{
-					Fail(rawString.m_IsMalformed ? "malformed raw string literal"
+					Fail(rawString.m_IsMalformed
+						? "malformed raw string literal"
 						: "unterminated raw string literal");
 
 					return true;

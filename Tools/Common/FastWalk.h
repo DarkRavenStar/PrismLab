@@ -127,7 +127,8 @@ namespace toolscommon
 
 		// Lists one directory: its files into `files`, its folders as tasks into `folders`. A linked folder (symlink, junction)
 		// is not entered, like std::filesystem's recursive iterator.
-		inline bool ListDirectory(
+		inline bool ListDirectory
+		(
 			const WalkTask& task,
 			std::vector<WalkedEntry>& files,
 			std::vector<WalkTask>& folders,
@@ -172,9 +173,11 @@ namespace toolscommon
 					{
 						folders.push_back
 						(
-							{ task.m_Top,
-							task.m_Prefix + utf8 + "/",
-							task.m_Directory + L"\\" + std::wstring(name) }
+							{
+								task.m_Top,
+								task.m_Prefix + utf8 + "/",
+								task.m_Directory + L"\\" + std::wstring(name),
+							}
 						);
 					}
 
@@ -208,7 +211,8 @@ namespace toolscommon
 			return true;
 		}
 #else
-		inline bool ListDirectory(
+		inline bool ListDirectory
+		(
 			const WalkTask& task,
 			std::vector<WalkedEntry>& files,
 			std::vector<WalkTask>& folders,
@@ -242,18 +246,17 @@ namespace toolscommon
 				std::error_code sizeCode;
 				std::error_code timeCode;
 				const std::uintmax_t size = it->file_size(sizeCode);
-				const auto time = it->last_write_time(timeCode).time_since_epoch();
+				const auto time =
+					std::chrono::duration_cast<std::chrono::nanoseconds>(it->last_write_time(timeCode).time_since_epoch());
+
 				files.push_back
 				(
-					{ task.m_Top,
-					  task.m_Prefix + name,
-					  sizeCode ? 0 : static_cast<std::uint64_t>(size),
-					  timeCode
-						  ? 0
-						  : static_cast<std::uint64_t>
-					(
-					std::chrono::duration_cast<std::chrono::nanoseconds>(time).count()
-					) }
+					{
+						task.m_Top,
+						task.m_Prefix + name,
+						sizeCode ? 0 : static_cast<std::uint64_t>(size),
+						timeCode ? 0 : static_cast<std::uint64_t>(time.count()),
+					}
 				);
 			}
 
@@ -346,7 +349,8 @@ namespace toolscommon
 	// Lists the regular files below root/tops[i] for every i (a top is a UTF-8 path below the root with forward slashes, "" for the
 	// root itself; it must exist) into `entries`, in no particular order. `workers` 0: as many as WALK_WORKERS_MAX and the cores
 	// allow. False with `error` set when a folder cannot be listed.
-	inline bool WalkFolders(
+	inline bool WalkFolders
+	(
 		const std::filesystem::path& root,
 		const std::vector<std::string>& tops,
 		unsigned workers,
@@ -385,8 +389,8 @@ namespace toolscommon
 
 		const unsigned count =
 			workers != 0
-			? workers
-			: std::min(WALK_WORKERS_MAX, std::max(1u, std::thread::hardware_concurrency()));
+				? workers
+				: std::min(WALK_WORKERS_MAX, std::max(1u, std::thread::hardware_concurrency()));
 
 		std::vector<std::vector<WalkedEntry>> found(count);
 		std::vector<std::thread> threads;

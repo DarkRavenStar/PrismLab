@@ -65,22 +65,25 @@ namespace
 	{
 		if (workspace.m_Probe != nullptr)
 		{
-			workspace.m_Probe->m_ResetButtonRects.push_back(
-			{
-				.m_Socket = socket,
-				.m_Rect =
+			workspace.m_Probe->m_ResetButtonRects.push_back
+			(
 				{
-					.min = editor::FromImVec2(ImGui::GetItemRectMin()),
-					.max = editor::FromImVec2(ImGui::GetItemRectMax()),
-				},
-			});
+					.m_Socket = socket,
+					.m_Rect =
+					{
+						.min = editor::FromImVec2(ImGui::GetItemRectMin()),
+						.max = editor::FromImVec2(ImGui::GetItemRectMax()),
+					},
+				}
+			);
 		}
 	}
 
 	// Records the Inspector field just drawn: in the widget table under its call and label (`widgetName`,
 	// "Workspace/DragFloat/##f") and under the socket's name, "Workspace/Inspector/<socket name>" (a vector component after
 	// the first as "Workspace/Inspector/<socket name>:<component>"), and for the probe of a test that asked for this socket.
-	void RecordInspectorSocket(
+	void RecordInspectorSocket
+	(
 		editor::Workspace& workspace,
 		const char* widgetName,
 		const char* socketName,
@@ -99,7 +102,8 @@ namespace
 			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Inspector/%s:%u", socketName, component);
 		}
 
-		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_InspectorSocket == socket &&
+		if (workspace.m_Probe != nullptr &&
+			workspace.m_Probe->m_InspectorSocket == socket &&
 			workspace.m_Probe->m_InspectorComponent == component)
 		{
 			workspace.m_Probe->m_InspectorSocketRect =
@@ -111,7 +115,8 @@ namespace
 	}
 
 	// The context menu of one component field: reset the component, or the whole input; what it chooses goes into `reset`.
-	void DrawComponentContextMenu(
+	void DrawComponentContextMenu
+	(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		u32 socketIndex,
@@ -166,8 +171,9 @@ namespace
 			ImGui::SetNextItemWidth(fieldWidth);
 			ImGui::PushID(static_cast<int>(component));
 			f32 value = socket.m_Vector[component];
-			const char* format = ui::IsShownByThreeDecimals(static_cast<f64>(value)) ? COMPONENT_FIELD_FORMATS[component]
-																					 : COMPONENT_FULL_FORMATS[component];
+			const char* format = ui::IsShownByThreeDecimals(static_cast<f64>(value))
+				? COMPONENT_FIELD_FORMATS[component]
+				: COMPONENT_FULL_FORMATS[component];
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 			const bool isDragged = ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, format);
 
@@ -263,7 +269,8 @@ namespace
 		);
 	}
 
-	void DrawInspectorSocket(
+	void DrawInspectorSocket
+	(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		u32 socketIndex,
@@ -370,7 +377,8 @@ namespace
 		ImGui::Dummy(ImVec2(w, ui::Scaled(TITLE_BAND_SPACE)));
 	}
 
-	static void DrawNodeSettingsSection(
+	static void DrawNodeSettingsSection
+	(
 		editor::Workspace& workspace,
 		const ui::NodeRow& row,
 		u32 node,
@@ -449,7 +457,8 @@ namespace
 		ImGui::PopID();
 	}
 
-	static void DrawInspectorInputs(
+	static void DrawInspectorInputs
+	(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		const ui::NodeRow& row,
@@ -515,7 +524,8 @@ namespace
 		}
 	}
 
-	static void DrawInspectorOutputs(
+	static void DrawInspectorOutputs
+	(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		const ui::NodeRow& row,
@@ -683,7 +693,8 @@ namespace editor
 		ImGui::End();
 	}
 
-	void RefreshResettableInputs(
+	void RefreshResettableInputs
+	(
 		const editor::IDocument& document,
 		u32 documentSerial,
 		const ui::GraphView& view,

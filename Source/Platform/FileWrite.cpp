@@ -336,7 +336,7 @@ namespace
 
 		return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND
 			? platform::PlatformStatus::NOT_FOUND
-																			  : platform::PlatformStatus::PERMISSION_DENIED;
+			: platform::PlatformStatus::PERMISSION_DENIED;
 	}
 
 	// Opens `path` so that no other program can open it for writing until the handle is closed; it can still be read and

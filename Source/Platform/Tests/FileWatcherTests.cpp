@@ -32,15 +32,15 @@ namespace
 		core::Allocator m_Parent = core::HeapAllocator();
 	};
 
-	const core::AllocatorFunctions FAILING_WATCHER_ALLOCATOR_FUNCTIONS{
+	const core::AllocatorFunctions FAILING_WATCHER_ALLOCATOR_FUNCTIONS
+	{
 		.m_Allocate = [](void* context, u64 size, u64 alignment) -> void*
 		{
 			auto& state = *static_cast<FailingWatcherAllocator*>(context);
 
 			return state.m_Fail ? nullptr : core::Allocate(state.m_Parent, size, alignment);
 		},
-		.m_Resize =
-			[](void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
+		.m_Resize = [](void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
 		{
 			auto& state = *static_cast<FailingWatcherAllocator*>(context);
 
@@ -51,8 +51,7 @@ namespace
 
 			return core::Resize(state.m_Parent, memory, oldSize, newSize, alignment);
 		},
-		.m_Free =
-			[](void* context, void* memory, u64 size, u64 alignment)
+		.m_Free = [](void* context, void* memory, u64 size, u64 alignment)
 		{
 			core::Free(static_cast<FailingWatcherAllocator*>(context)->m_Parent, memory, size, alignment);
 		},

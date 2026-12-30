@@ -149,25 +149,25 @@ namespace
 			MakeRow(ui::InspectorWidget::CHECKBOX, "m_IsOn", types.m_Bool, offsetof(Probe, m_IsOn)),
 			MakeRow
 			(
-			ui::InspectorWidget::DRAG_FLOAT,
-			"m_Ratio",
-			types.m_Float,
-			offsetof(Probe, m_Ratio)
+				ui::InspectorWidget::DRAG_FLOAT,
+				"m_Ratio",
+				types.m_Float,
+				offsetof(Probe, m_Ratio)
 			),
 			MakeRow
 			(
-			ui::InspectorWidget::DRAG_INT,
-			"m_Count",
-			types.m_Integer,
-			offsetof(Probe, m_Count)
+				ui::InspectorWidget::DRAG_INT,
+				"m_Count",
+				types.m_Integer,
+				offsetof(Probe, m_Count)
 			),
 			MakeRow(ui::InspectorWidget::COMBO, "m_Mode", types.m_Mode, offsetof(Probe, m_Mode)),
 			MakeRow
 			(
-			ui::InspectorWidget::DRAG_FLOAT_ARRAY,
-			"m_Values",
-			types.m_Float,
-			offsetof(Probe, m_Values)
+				ui::InspectorWidget::DRAG_FLOAT_ARRAY,
+				"m_Values",
+				types.m_Float,
+				offsetof(Probe, m_Values)
 			),
 		};
 
@@ -363,24 +363,24 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 	{
 		MakeRow
 		(
-		ui::InspectorWidget::READ_ONLY_TEXT,
-		"m_Path",
-		stringType,
-		offsetInProbe(&probe.m_Path)
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Path",
+			stringType,
+			offsetInProbe(&probe.m_Path)
 		),
 		MakeRow
 		(
-		ui::InspectorWidget::READ_ONLY_TEXT,
-		"m_Names",
-		stringType,
-		offsetInProbe(&probe.m_Names)
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Names",
+			stringType,
+			offsetInProbe(&probe.m_Names)
 		),
 		MakeRow
 		(
-		ui::InspectorWidget::READ_ONLY_TEXT,
-		"m_Other",
-		otherType,
-		offsetInProbe(&probe.m_Other)
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Other",
+			otherType,
+			offsetInProbe(&probe.m_Other)
 		),
 	};
 

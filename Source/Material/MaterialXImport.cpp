@@ -234,7 +234,8 @@ namespace
 			hasAttributeMark = node.m_Name.find("attr_") != std::string::npos;
 		}
 
-		if (isHelperName && hasAttributeMark &&
+		if (isHelperName &&
+			hasAttributeMark &&
 			(category == "texcoord" || category == "normal" || category == "viewdirection" || category == "position"))
 		{
 			node.m_ImportRole = ImportRole::ATTRIBUTE_HELPER;
@@ -268,7 +269,7 @@ namespace
 			node.m_ImportRole = ImportRole::SURFACE;
 			node.m_Variant = isOwnSurface        ? SurfaceVariant::OPEN_PBR
 				: category == "standard_surface" ? SurfaceVariant::STANDARD
-												 : SurfaceVariant::GLTF;
+				: SurfaceVariant::GLTF;
 			node.m_Type = surfaceType;
 
 			return;
@@ -287,8 +288,10 @@ namespace
 		{
 			const material::mtlx::NodeTypeMapping mapping = material::mtlx::MappingFor(importer.m_Catalogue, nodeType);
 
-			if (mapping.m_Form == material::mtlx::Form::NONE || mapping.m_Form == material::mtlx::Form::SURFACE ||
-				mapping.m_Form == material::mtlx::Form::OUTPUT || category != mapping.m_Category)
+			if (mapping.m_Form == material::mtlx::Form::NONE ||
+				mapping.m_Form == material::mtlx::Form::SURFACE ||
+				mapping.m_Form == material::mtlx::Form::OUTPUT ||
+				category != mapping.m_Category)
 			{
 				continue;
 			}
@@ -527,7 +530,8 @@ namespace
 
 	// Values here are linear Rec.709: sRGB-encoded colours are decoded; a colour in any other space is used as written, with
 	// a warning.
-	void DecodeColor(
+	void DecodeColor
+	(
 		Importer& importer,
 		const Node& consumer,
 		std::string_view inputName,
@@ -568,8 +572,9 @@ namespace
 		const u32 count = ComponentsOfTypeName(type);
 		material::Vec4 value;
 		const std::string_view valueText = material::mtlx::AttributeOr(input, "value");
-		const bool isRead = type == "boolean" ? material::mtlx::ParseBoolean(valueText, value.x)
-											  : material::mtlx::ParseValue(valueText, count, value);
+		const bool isRead = type == "boolean"
+			? material::mtlx::ParseBoolean(valueText, value.x)
+			: material::mtlx::ParseValue(valueText, count, value);
 
 		if (count == 0 || !isRead)
 		{
@@ -606,7 +611,8 @@ namespace
 	);
 
 	// A node with one output calls it "out": another name in the file is a mistake there, and the one output is read.
-	void WarnOfUnknownOutput(
+	void WarnOfUnknownOutput
+	(
 		Importer& importer,
 		const Node& consumer,
 		std::string_view inputName,
@@ -628,7 +634,8 @@ namespace
 	}
 
 	// Follows a resolved connection to what feeds the input: a link to a description node, a value (through a convert), or none.
-	Source SourceOfNode(
+	Source SourceOfNode
+	(
 		Importer& importer,
 		const Node& consumer,
 		std::string_view inputName,
@@ -728,7 +735,8 @@ namespace
 		}
 	}
 
-	Source ReadInputFromElement(
+	Source ReadInputFromElement
+	(
 		Importer& importer,
 		const Node& consumer,
 		u32 inputElement,
@@ -849,13 +857,15 @@ namespace
 
 	void AddLinkDescription(Importer& importer, u32 fromNode, u32 fromOutput, u32 toNode, u32 toInput)
 	{
-		importer.m_Description.m_Links.push_back(
-		{
-			.m_FromNode = fromNode,
-			.m_FromOutput = fromOutput,
-			.m_ToNode = toNode,
-			.m_ToInput = toInput,
-		});
+		importer.m_Description.m_Links.push_back
+		(
+			{
+				.m_FromNode = fromNode,
+				.m_FromOutput = fromOutput,
+				.m_ToNode = toNode,
+				.m_ToInput = toInput,
+			}
+		);
 	}
 
 	// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
@@ -882,12 +892,14 @@ namespace
 				return;
 			}
 
-			importer.m_Description.m_Values.push_back(
-			{
-				.m_Node = toNode,
-				.m_Input = input,
-				.m_Value = value,
-			});
+			importer.m_Description.m_Values.push_back
+			(
+				{
+					.m_Node = toNode,
+					.m_Input = input,
+					.m_Value = value,
+				}
+			);
 
 			// such an input has no value of its own here: unlinked, it reads the mesh
 			if (catalogue.m_Sockets.m_DefaultType[socket] == material::DefaultType::ATTRIBUTE)
@@ -920,7 +932,8 @@ namespace
 			AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
 		}
 		else if ((from == material::SocketType::COLOR || from == material::SocketType::VEC3) &&
-				 type == material::SocketType::FLOAT && importer.m_SeparateType != material::INVALID_TYPE)
+			type == material::SocketType::FLOAT &&
+			importer.m_SeparateType != material::INVALID_TYPE)
 		{
 			// PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
 			const u32 separate = AddDescriptionNode(importer, importer.m_SeparateType, {}, false);
@@ -1211,7 +1224,8 @@ namespace
 	{
 		const u32 element = FindInputElement(importer, node.m_Element, "file");
 
-		return element == NONE ? std::string_view()
+		return element == NONE
+			? std::string_view()
 			: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 	}
 
@@ -1370,8 +1384,8 @@ namespace
 			const u32 element = FindInputElement(importer, node.m_Element, mode);
 			const std::string_view value =
 				element == NONE
-				? std::string_view()
-				: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
+					? std::string_view()
+					: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 
 			const bool hasValue = !value.empty();
 
@@ -1388,8 +1402,8 @@ namespace
 		const u32 filter = FindInputElement(importer, node.m_Element, "filtertype");
 		const std::string_view filterValue =
 			filter == NONE
-			? std::string_view()
-			: material::mtlx::AttributeOr(ElementOf(importer, filter), "value");
+				? std::string_view()
+				: material::mtlx::AttributeOr(ElementOf(importer, filter), "value");
 
 		const bool hasFilterValue = !filterValue.empty();
 
@@ -1479,7 +1493,8 @@ namespace
 
 	// The opacity gltf_pbr makes of `alpha`, following its node graph: OPAQUE ignores it, MASK compares it with the
 	// cutoff, BLEND takes it as it is. PrismLab has no cutoff, so a mask that cannot be decided here keeps alpha.
-	Source GLTFOpacity(
+	Source GLTFOpacity
+	(
 		Importer& importer,
 		const Source& alpha,
 		const Source& mode,
@@ -1692,7 +1707,8 @@ namespace
 	}
 
 	// Reads input `name` of `node` and records it as used; the inputs left over are reported by WarnUnusedSurfaceInputs.
-	Source ReadTracked(
+	Source ReadTracked
+	(
 		Importer& importer,
 		const Node& node,
 		std::vector<std::string>& used,
@@ -1710,7 +1726,8 @@ namespace
 		return ValueSource(value.x, value.y, value.z, 3);
 	}
 
-	void ApplySurfaceOpacity(
+	void ApplySurfaceOpacity
+	(
 		Importer& importer,
 		const Node& node,
 		const Plan& plan,
@@ -1718,21 +1735,22 @@ namespace
 		std::vector<std::string>& used
 	)
 	{
-		Source opacity = ReadTracked
-		(
-			importer,
-			node,
-			used,
-			plan.m_Opacity,
-			plan.m_IsOpacityColor ? ColorDefaultSource(
-			{
-				.x = 1,
-				.y = 1,
-				.z = 1,
-				.w = 0,
-			})
-								  : ValueSource(1.0f)
-		);
+		Source defaultOpacity = ValueSource(1.0f);
+
+		if (plan.m_IsOpacityColor)
+		{
+			defaultOpacity = ColorDefaultSource
+			(
+				{
+					.x = 1,
+					.y = 1,
+					.z = 1,
+					.w = 0,
+				}
+			);
+		}
+
+		Source opacity = ReadTracked(importer, node, used, plan.m_Opacity, defaultOpacity);
 
 		if (node.m_Variant == SurfaceVariant::GLTF)
 		{
@@ -1754,7 +1772,8 @@ namespace
 	}
 
 	// Inputs of the shader that PrismLab's subset does not have: reported unless they are switched off.
-	void WarnUnusedSurfaceInputs(
+	void WarnUnusedSurfaceInputs
+	(
 		Importer& importer,
 		const Node& node,
 		const std::string& label,
@@ -1850,8 +1869,8 @@ namespace
 		const u32 space = FindInputElement(importer, node.m_Element, "space");
 		const std::string_view value =
 			space == NONE
-			? std::string_view()
-			: material::mtlx::AttributeOr(ElementOf(importer, space), "value");
+				? std::string_view()
+				: material::mtlx::AttributeOr(ElementOf(importer, space), "value");
 
 		const bool isValueEmpty = value.empty();
 
@@ -1891,7 +1910,8 @@ namespace
 		}
 	}
 
-	void ImportClamp(
+	void ImportClamp
+	(
 		Importer& importer,
 		const Node& node,
 		const material::mtlx::NodeTypeMapping& mapping,
@@ -2009,7 +2029,8 @@ namespace
 	}
 
 	// Gives the targets of the links leaving `from` their depth and queues those whose last incoming link was this one.
-	void ReleaseOutgoingLinks(
+	void ReleaseOutgoingLinks
+	(
 		u32 from,
 		u32 count,
 		const std::vector<u32>& firstOut,
@@ -2254,11 +2275,11 @@ namespace
 		const u32 count = static_cast<u32>(description.m_Nodes.size());
 
 		if (std::all_of
-			(
-				importer.m_HasPosition.begin(),
-				importer.m_HasPosition.end(),
-				[](auto isSet) { return isSet; }
-			))
+		(
+			importer.m_HasPosition.begin(),
+			importer.m_HasPosition.end(),
+			[](auto isSet) { return isSet; }
+		))
 		{
 			return; // the file placed every node: nothing to compute
 		}
@@ -2431,7 +2452,7 @@ namespace
 
 		const bool isViewFlip = count == 1
 			? std::fabs(value.x - material::mtlx::VIEW_FLIP) < VALUE_TOLERANCE
-										   : IsGrey(value, material::mtlx::VIEW_FLIP);
+			: IsGrey(value, material::mtlx::VIEW_FLIP);
 
 		if (!isViewFlip)
 		{
@@ -2708,7 +2729,8 @@ namespace
 		{
 			Node& node = importer.m_Nodes[index];
 			// Another material that a (faulty) connection reaches must not add a second MaterialOutput.
-			const bool isImported = node.m_ImportRole == ImportRole::MAPPED || node.m_ImportRole == ImportRole::SURFACE ||
+			const bool isImported = node.m_ImportRole == ImportRole::MAPPED ||
+				node.m_ImportRole == ImportRole::SURFACE ||
 				(node.m_ImportRole == ImportRole::MATERIAL && index == chosen);
 
 			if (!node.m_IsIncluded || !isImported)
@@ -2797,7 +2819,8 @@ namespace
 namespace material
 {
 
-	bool ImportMaterialX(
+	bool ImportMaterialX
+	(
 		std::string_view text,
 		const material::NodeCatalog& catalogue,
 		const ImportOptions& options,

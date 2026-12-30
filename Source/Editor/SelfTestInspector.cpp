@@ -52,7 +52,8 @@ namespace
 	}
 
 	// Double-click the factor field, type `text`, then press `lastKey`.
-	void TypeIntoMixFactor(
+	void TypeIntoMixFactor
+	(
 		editor::self_test::TestContext& context,
 		i32 caseFrame,
 		f32 widthFraction,
@@ -387,7 +388,7 @@ namespace editor::self_test
 			{
 				const char* type = CASE == InspectorInputCase::INTEGER ? "Integer"
 					: CASE == InspectorInputCase::BOOLEAN              ? "Boolean Math"
-																	   : "Vector Math";
+					: "Vector Math";
 				context.m_Case.m_Node = workspace.m_Document->AddNode(editor::FindNodeType(type), { .x = 800.0f, .y = 800.0f });
 			}
 
@@ -400,8 +401,9 @@ namespace editor::self_test
 			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
 			const ui::SocketRow socket = workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket];
 
-			if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-						  CASE == InspectorInputCase::VECTOR_Z)
+			if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+				CASE == InspectorInputCase::VECTOR_Y ||
+				CASE == InspectorInputCase::VECTOR_Z)
 			{
 				context.m_Case.m_Value = socket.m_Vector[InspectorComponent<CASE>()];
 			}
@@ -441,8 +443,9 @@ namespace editor::self_test
 		const ui::SocketRow socket = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 value = socket.m_Value;
 
-		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-					  CASE == InspectorInputCase::VECTOR_Z)
+		if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+			CASE == InspectorInputCase::VECTOR_Y ||
+			CASE == InspectorInputCase::VECTOR_Z)
 		{
 			value = socket.m_Vector[InspectorComponent<CASE>()];
 		}
@@ -456,8 +459,9 @@ namespace editor::self_test
 		const ui::SocketRow restored = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 restoredValue = restored.m_Value;
 
-		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-					  CASE == InspectorInputCase::VECTOR_Z)
+		if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+			CASE == InspectorInputCase::VECTOR_Y ||
+			CASE == InspectorInputCase::VECTOR_Z)
 		{
 			restoredValue = restored.m_Vector[InspectorComponent<CASE>()];
 		}

@@ -14,7 +14,9 @@ namespace
 	// True for a view this importer has to decode: compressed, with the compressed bytes loaded and no uncompressed ones.
 	bool IsDecodeNeeded(const cgltf_buffer_view& view)
 	{
-		return view.has_meshopt_compression && view.data == nullptr && view.buffer->data == nullptr &&
+		return view.has_meshopt_compression &&
+			view.data == nullptr &&
+			view.buffer->data == nullptr &&
 			view.meshopt_compression.buffer->data != nullptr;
 	}
 
@@ -25,8 +27,11 @@ namespace
 		const cgltf_meshopt_compression& compression = view.meshopt_compression;
 		const cgltf_size totalBytes = compression.buffer->size;
 
-		return compression.offset <= totalBytes && compression.size <= totalBytes - compression.offset &&
-			compression.stride != 0 && compression.count != 0 && view.size % compression.stride == 0 &&
+		return compression.offset <= totalBytes &&
+			compression.size <= totalBytes - compression.offset &&
+			compression.stride != 0 &&
+			compression.count != 0 &&
+			view.size % compression.stride == 0 &&
 			view.size / compression.stride == compression.count;
 	}
 

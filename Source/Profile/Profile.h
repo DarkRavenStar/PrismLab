@@ -194,17 +194,17 @@ namespace profile
 		explicit TracyZone(const char* name, bool isActive = true)
 #if defined(PROFILE_TRACY) && !defined(PROFILE_DISABLE)
 			: m_Zone
-			  (
-				  __LINE__,
-				  __FILE__,
-				  sizeof(__FILE__) - 1,
-				  "profile::TracyZone",
-				  sizeof("profile::TracyZone") - 1,
-				  name,
-				  IsZoneSent(isActive) ? std::strlen(name) : 0,
-				  -1,
-				  IsZoneSent(isActive)
-			  )
+			(
+				__LINE__,
+				__FILE__,
+				sizeof(__FILE__) - 1,
+				"profile::TracyZone",
+				sizeof("profile::TracyZone") - 1,
+				name,
+				IsZoneSent(isActive) ? std::strlen(name) : 0,
+				-1,
+				IsZoneSent(isActive)
+			)
 #endif
 		{
 #if !defined(PROFILE_TRACY) || defined(PROFILE_DISABLE)

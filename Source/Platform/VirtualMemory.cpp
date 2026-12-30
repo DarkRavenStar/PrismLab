@@ -101,7 +101,8 @@ namespace platform
 
 		void* address = static_cast<u8*>(region.m_Base) + offsetBytes;
 
-		return core::CommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
+		return core::CommitVirtualMemory(address, sizeBytes)
+			? PlatformStatus::OK
 			: PlatformStatus::OUT_OF_MEMORY;
 	}
 
@@ -114,7 +115,8 @@ namespace platform
 
 		void* address = static_cast<u8*>(region.m_Base) + offsetBytes;
 
-		return core::DecommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
+		return core::DecommitVirtualMemory(address, sizeBytes)
+			? PlatformStatus::OK
 			: PlatformStatus::IO_ERROR;
 	}
 
@@ -236,7 +238,9 @@ namespace platform
 
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
 	{
-		if (path == nullptr || file.m_Data != nullptr || file.m_NativeHandles[0] != nullptr ||
+		if (path == nullptr ||
+			file.m_Data != nullptr ||
+			file.m_NativeHandles[0] != nullptr ||
 			file.m_NativeHandles[1] != nullptr)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;

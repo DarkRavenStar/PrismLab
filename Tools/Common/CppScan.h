@@ -220,7 +220,8 @@ namespace toolscommon
 			if (isIdentifierByte || c == '.')
 			{
 				// exponent signs: 1e+3, 0x1p-2
-				if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') && position + 1 < end &&
+				if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') &&
+					position + 1 < end &&
 					(position[1] == '+' || position[1] == '-'))
 				{
 					++position;

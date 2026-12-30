@@ -580,7 +580,8 @@ namespace prismlint
 			{
 				value.m_Type = TOMLType::String;
 
-				return c == '"' ? ParseBasicString(value.m_String)
+				return c == '"'
+					? ParseBasicString(value.m_String)
 					: ParseLiteralString(value.m_String);
 			}
 

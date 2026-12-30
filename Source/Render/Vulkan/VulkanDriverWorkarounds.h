@@ -35,7 +35,8 @@ namespace render::vulkan
 	{
 		DriverWorkarounds workarounds;
 		workarounds.m_ShouldReplaceFramePools = vendorID == VENDOR_ID_QUALCOMM &&
-			driverVersion >= RESET_POOL_LEAK_FIRST_DRIVER && driverVersion < RESET_POOL_LEAK_FIXED_DRIVER;
+			driverVersion >= RESET_POOL_LEAK_FIRST_DRIVER &&
+			driverVersion < RESET_POOL_LEAK_FIXED_DRIVER;
 
 		return workarounds;
 	}

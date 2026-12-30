@@ -279,19 +279,23 @@ namespace
 			const u32 layerStart = i - i % LAYER_WIDTH;
 			const u32 column = i % LAYER_WIDTH;
 			const u32 secondColumn = (column * SECOND_SOURCE_STRIDE + SECOND_SOURCE_OFFSET) % LAYER_WIDTH;
-			edges.push_back(
-			{
-				.m_FromNode = layerStart - LAYER_WIDTH + column,
-				.m_ToNode = i,
-				.m_InputPosition = 0,
-			});
+			edges.push_back
+			(
+				{
+					.m_FromNode = layerStart - LAYER_WIDTH + column,
+					.m_ToNode = i,
+					.m_InputPosition = 0,
+				}
+			);
 
-			edges.push_back(
-			{
-				.m_FromNode = layerStart - LAYER_WIDTH + secondColumn,
-				.m_ToNode = i,
-				.m_InputPosition = 1,
-			});
+			edges.push_back
+			(
+				{
+					.m_FromNode = layerStart - LAYER_WIDTH + secondColumn,
+					.m_ToNode = i,
+					.m_InputPosition = 1,
+				}
+			);
 		}
 
 		return edges;
@@ -668,7 +672,9 @@ int main(int argc, char** argv)
 		}
 	}
 
-	const bool isOnlyValid = !only || std::strcmp(only, "operations") == 0 || std::strcmp(only, "listing") == 0 ||
+	const bool isOnlyValid = !only ||
+		std::strcmp(only, "operations") == 0 ||
+		std::strcmp(only, "listing") == 0 ||
 		std::strcmp(only, "adjacency") == 0;
 
 	if (!isOnlyValid)

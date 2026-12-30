@@ -333,7 +333,8 @@ namespace
 		return mismatches;
 	}
 
-	std::vector<mat::Vec4> ReferenceImage(
+	std::vector<mat::Vec4> ReferenceImage
+	(
 		const mat::IR& ir,
 		const std::vector<mat::Vec4>& parameters,
 		u32 width,

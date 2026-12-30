@@ -20,13 +20,15 @@ namespace
 		ui::GraphView View() const
 		{
 			return
-			{ .m_Nodes = std::span<const ui::NodeRow>(m_Nodes),
-					 .m_Sockets = std::span<const ui::SocketRow>(m_Sockets),
-					 .m_Links = std::span<const ui::LinkRow>(m_Links),
-					 .m_Frames = std::span<const ui::FrameRow>(m_Frames),
-					 .m_TypeCompatibility = {},
-					 .m_TypeCount = 0,
-					 .m_Revision = 0 };
+			{
+				.m_Nodes = std::span<const ui::NodeRow>(m_Nodes),
+				.m_Sockets = std::span<const ui::SocketRow>(m_Sockets),
+				.m_Links = std::span<const ui::LinkRow>(m_Links),
+				.m_Frames = std::span<const ui::FrameRow>(m_Frames),
+				.m_TypeCompatibility = {},
+				.m_TypeCount = 0,
+				.m_Revision = 0,
+			};
 		}
 	};
 

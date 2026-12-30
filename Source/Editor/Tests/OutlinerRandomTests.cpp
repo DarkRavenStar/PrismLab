@@ -81,7 +81,8 @@ namespace
 		}
 	}
 
-	void AppendNode(
+	void AppendNode
+	(
 		scene::SceneTables& scene,
 		const std::vector<std::vector<u32>>& children,
 		u32 row,

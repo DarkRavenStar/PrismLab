@@ -61,7 +61,8 @@ namespace
 
 	bool IsSettable(const reflect::FieldInfo& field)
 	{
-		return field.m_Container == reflect::ContainerType::NONE && field.m_Type != nullptr &&
+		return field.m_Container == reflect::ContainerType::NONE &&
+			field.m_Type != nullptr &&
 			(field.m_Flags & reflect::field_flags::TRANSIENT) == 0;
 	}
 
@@ -74,7 +75,8 @@ namespace
 
 	// Walks `path` (kebab-case segments) from `type` at `object`. Null field when a segment does not exist, or the walk ends on
 	// a struct or an unsupported container.
-	FoundField ResolvePath(
+	FoundField ResolvePath
+	(
 		const reflect::TypeInfo& type,
 		void* object,
 		std::span<const std::string_view> path,
@@ -331,10 +333,12 @@ namespace
 			(
 				conversion,
 				"is outside [" +
-					(conversion.m_HasMinimum ? std::to_string(conversion.m_Minimum)
-					: std::string("-inf")) +
+					(conversion.m_HasMinimum
+						? std::to_string(conversion.m_Minimum)
+						: std::string("-inf")) +
 					", " +
-					(conversion.m_HasMaximum ? std::to_string(conversion.m_Maximum)
+					(conversion.m_HasMaximum
+						? std::to_string(conversion.m_Maximum)
 						: std::string("inf")) +
 					"]"
 			);
@@ -698,7 +702,8 @@ namespace
 
 	// Takes the value of a flag written without "=": a bool flag reads the next argument only when it is a bool word and
 	// otherwise means true; any other flag needs the next argument. `i` moves on when the next argument is used.
-	bool TakeFlagValue(
+	bool TakeFlagValue
+	(
 		reflect::TypeCode typeCode,
 		int argc,
 		const char* const* argv,
@@ -745,7 +750,8 @@ namespace
 
 	// Handles one "--name[=value]" flag (without the dashes): `i` moves on when the value is the next argument.
 	// On failure writes the message to `error`.
-	bool ParseFlag(
+	bool ParseFlag
+	(
 		const reflect::Registry& registry,
 		int argc,
 		const char* const* argv,
@@ -857,7 +863,8 @@ namespace reflect
 		return name;
 	}
 
-	CommandLineResult ParseCommandLine(
+	CommandLineResult ParseCommandLine
+	(
 		const Registry& registry,
 		int argc,
 		const char* const* argv,

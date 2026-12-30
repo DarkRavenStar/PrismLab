@@ -17,7 +17,8 @@ namespace reflect
 		struct VectorOperationsImplementation
 		{
 			using ContainerTraits = typename Vector::value_type;
-			static_assert(
+			static_assert
+			(
 				!std::is_same_v<ContainerTraits, bool>,
 				"std::vector<bool> has no contiguous storage: use std::vector<u8>"
 			);
@@ -38,11 +39,13 @@ namespace reflect
 			}
 
 			static constexpr VectorOperations OPERATIONS =
-			{ &ElementCount,
-															 &Data,
-															 &Resize,
-															 static_cast<u32>(sizeof(ContainerTraits
-				)) };
+			{
+				&ElementCount,
+				&Data,
+				&Resize,
+				static_cast<u32>(sizeof(ContainerTraits
+				)),
+			};
 		};
 	} // namespace detail
 

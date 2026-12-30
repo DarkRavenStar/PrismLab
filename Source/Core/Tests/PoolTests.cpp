@@ -97,13 +97,11 @@ TEST_CASE("PoolOutOfMemoryFromItsAllocatorGivesAnEmptyPool")
 		{
 			return nullptr;
 		},
-		.m_Resize =
-			[](void*, void*, u64, u64, u64)
+		.m_Resize = [](void*, void*, u64, u64, u64)
 		{
 			return false;
 		},
-		.m_Free =
-			[](void*, void*, u64, u64)
+		.m_Free = [](void*, void*, u64, u64)
 		{
 		},
 	};

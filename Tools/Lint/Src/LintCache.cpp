@@ -245,7 +245,8 @@ namespace prismlint
 		return stamp;
 	}
 
-	void EncodeRecord(
+	void EncodeRecord
+	(
 		std::string& out,
 		std::string_view path,
 		const FileStamp& stamp,
@@ -457,7 +458,8 @@ namespace prismlint
 		return isReaderStillOk && isAtEnd;
 	}
 
-	bool LintCache::Save(
+	bool LintCache::Save
+	(
 		const std::filesystem::path& file,
 		const CacheIdentity& identity,
 		const std::vector<std::string_view>& records

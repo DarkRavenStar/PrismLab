@@ -169,7 +169,9 @@ namespace
 
 		const bool isDrawStreamDue = panel.m_IsDrawStreamStale && !isPictureShown;
 
-		if (panel.m_IsRunning || panel.m_FrameCount == 0 || isDrawStreamDue ||
+		if (panel.m_IsRunning ||
+			panel.m_FrameCount == 0 ||
+			isDrawStreamDue ||
 			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
 			StepStressFrame(panel);
@@ -316,7 +318,8 @@ namespace
 			"instances %u   visible %u (%.1f%%)\ndraws %u   CPU %.3f ms   (cull %.3f, sort %.3f, stream %.3f)",
 			stats.m_InstancesTotal,
 			stats.m_InstancesVisible,
-			stats.m_InstancesTotal ? 100.0 * stats.m_InstancesVisible / stats.m_InstancesTotal
+			stats.m_InstancesTotal
+				? 100.0 * stats.m_InstancesVisible / stats.m_InstancesTotal
 				: 0.0,
 			stats.m_DrawCalls,
 			static_cast<double>(stats.m_CpuMs),

@@ -17,7 +17,8 @@ namespace
 	// The bundled PBR example and the empty material each need cached shaders.
 	constexpr int PREVIEW_SCENE_COUNT = 2;
 
-	bool QueryAndStoreShader(
+	bool QueryAndStoreShader
+	(
 		material::ShaderService& service,
 		const char* cacheDirectory,
 		const material::ShaderRequest& request,

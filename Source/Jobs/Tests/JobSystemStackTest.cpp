@@ -46,11 +46,13 @@ namespace
 int main()
 {
 	Result result;
-	jobs::JobSystem system(
-	{
-		.m_WorkerThreadCount = 1,
-		.m_BlockingThreadCount = 1,
-	});
+	jobs::JobSystem system
+	(
+		{
+			.m_WorkerThreadCount = 1,
+			.m_BlockingThreadCount = 1,
+		}
+	);
 
 	result.m_System = &system;
 	jobs::Submit

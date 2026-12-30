@@ -105,8 +105,11 @@ namespace
 
 	render::StressDesc MakeStressDesc(const render_tool::FormatOptions& options)
 	{
-		render::StressDesc desc = { .m_InstanceCount = options.m_InstanceCount,
-			.m_MeshCount = options.m_MeshCount };
+		render::StressDesc desc =
+		{
+			.m_InstanceCount = options.m_InstanceCount,
+			.m_MeshCount = options.m_MeshCount,
+		};
 
 		if (options.m_MaterialVariants != 0)
 		{
@@ -206,7 +209,8 @@ namespace
 	}
 
 	// The scene of the GPU stress run: the stress lattice, or with --models copies of those models (showcase). 0 = ok.
-	int MakeSceneForRun(
+	int MakeSceneForRun
+	(
 		const render_tool::FormatOptions& options,
 		render::Device& device,
 		jobs::JobSystem& jobSystem,
@@ -277,7 +281,8 @@ namespace
 	}
 
 	// Averages the factor x factor block that becomes pixel (x, y), channel by channel, into `out`.
-	void DownsamplePixel(
+	void DownsamplePixel
+	(
 		std::vector<u8>& out,
 		const std::vector<u8>& source,
 		size_t sourceRowBytes,
@@ -394,7 +399,8 @@ namespace
 	};
 
 	// --env: image based lighting and the backdrop. False (after reporting it) when the environment cannot be used.
-	bool SetupStressEnvironment(
+	bool SetupStressEnvironment
+	(
 		const render_tool::FormatOptions& options,
 		jobs::JobSystem& jobSystem,
 		render::Renderer& renderer
@@ -443,7 +449,8 @@ namespace
 	}
 
 	// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
-	void SetupStressParticles(
+	void SetupStressParticles
+	(
 		const render_tool::FormatOptions& options,
 		const render::StressDesc& desc,
 		render::Device& device,
@@ -457,13 +464,13 @@ namespace
 			render::MakeStressParticleDesc(desc.m_InstanceCount, desc.m_Spacing, options.m_ParticleCount);
 
 		if (!render::CreateParticles
-			(
-				particles,
-				device,
-				particleDesc,
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
-				renderer.m_SampleCount // drawn inside the renderer's forward pass
-			))
+		(
+			particles,
+			device,
+			particleDesc,
+			options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
+			renderer.m_SampleCount // drawn inside the renderer's forward pass
+		))
 		{
 			std::fprintf(stderr, "PrismLabRender: particle shaders not found\n");
 		}
@@ -474,7 +481,8 @@ namespace
 	}
 
 	// Renders the stress scene for the requested frames, collecting the timings after the warm-up into `run`.
-	bool RunStressFrames(
+	bool RunStressFrames
+	(
 		const render_tool::FormatOptions& options,
 		const render::StressDesc& desc,
 		f32 aspect,
@@ -566,7 +574,8 @@ namespace
 	}
 
 	// The run's summary lines: the last frame's counters, then the medians and 95th percentiles of the measured frames.
-	void PrintStressReport(
+	void PrintStressReport
+	(
 		const render_tool::FormatOptions& options,
 		const render::Device& device,
 		const render::Renderer& renderer,
@@ -672,7 +681,8 @@ namespace
 	}
 
 	// True when the run has no --env, or its environment was set up (SetupStressEnvironment).
-	bool IsStressEnvironmentUsed(
+	bool IsStressEnvironmentUsed
+	(
 		const render_tool::FormatOptions& options,
 		jobs::JobSystem& jobSystem,
 		render::Renderer& renderer
@@ -730,7 +740,8 @@ namespace
 	}
 
 	// Prints how many particles were alive in the last frame and frees the fountain, when the run had one.
-	void ReportAndDestroyParticles(
+	void ReportAndDestroyParticles
+	(
 		const render_tool::FormatOptions& options,
 		render::Renderer& renderer,
 		render::ParticleSystem& particles
@@ -814,15 +825,15 @@ namespace
 		render::Renderer renderer;
 
 		if (!render::CreateRenderer
-			(
-				renderer,
-				device,
-				options.m_Width * options.m_Supersample,
-				options.m_Height * options.m_Supersample,
-				blobs,
-				{ .m_Jobs = &jobSystem },
-				options.m_SampleCount
-			))
+		(
+			renderer,
+			device,
+			options.m_Width * options.m_Supersample,
+			options.m_Height * options.m_Supersample,
+			blobs,
+			{ .m_Jobs = &jobSystem },
+			options.m_SampleCount
+		))
 		{
 			render::DestroyStressScene(scene);
 			render::DestroyDevice(device);

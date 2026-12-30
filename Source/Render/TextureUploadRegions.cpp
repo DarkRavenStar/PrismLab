@@ -7,7 +7,8 @@
 
 namespace render
 {
-	void PlanTextureUploadRegions(
+	void PlanTextureUploadRegions
+	(
 		u32 width,
 		u32 height,
 		TextureFormat format,
@@ -34,10 +35,15 @@ namespace render
 			const u32 firstRow = blockRow * info.m_BlockHeight;
 			// The last band ends at the bottom edge, which need not be a whole block (a 4x2 BC7 mip is one block row).
 			const u32 rowCount = std::min(bandBlockRows * info.m_BlockHeight, height - firstRow);
-			regions.push_back({ .m_FirstRow = firstRow,
-								.m_RowCount = rowCount,
-								.m_SourceOffset = static_cast<u64>(blockRow) * rowBytes,
-								.m_Bytes = static_cast<u32>(bandBlockRows * rowBytes) });
+			regions.push_back
+			(
+				{
+					.m_FirstRow = firstRow,
+					.m_RowCount = rowCount,
+					.m_SourceOffset = static_cast<u64>(blockRow) * rowBytes,
+					.m_Bytes = static_cast<u32>(bandBlockRows * rowBytes),
+				}
+			);
 		}
 	}
 } // namespace render

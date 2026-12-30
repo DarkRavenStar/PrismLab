@@ -147,7 +147,8 @@ namespace
 
 	// The walk meets a '}' at `closing`: a list is part of the statement (skipped by moving `j` to its '{'), a block or an unpaired
 	// '}' ends it, and a brace nobody classified yet is reported in `neededBrace`.
-	WalkStep StepBackOverClosingBrace(
+	WalkStep StepBackOverClosingBrace
+	(
 		const StructureQuery& q,
 		const LocalQueryMemo& memo,
 		u32 closing,
@@ -183,7 +184,8 @@ namespace
 	}
 
 	// One punctuation token of the backward walk over the statement before a '{'.
-	WalkStep StepBackOverPunctuation(
+	WalkStep StepBackOverPunctuation
+	(
 		const StructureQuery& q,
 		const LocalQueryMemo& memo,
 		u32 t,

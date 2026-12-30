@@ -141,7 +141,9 @@ namespace ui
 			}
 
 			// LayOutText reads *backend->m_Atlas, so a backend without an atlas cannot be used.
-			const bool isUsable = backend != nullptr && backend->m_Atlas != nullptr && backend->m_BeginCallback != nullptr &&
+			const bool isUsable = backend != nullptr &&
+				backend->m_Atlas != nullptr &&
+				backend->m_BeginCallback != nullptr &&
 				backend->m_EndCallback != nullptr;
 
 			return isUsable ? backend : nullptr;

@@ -17,8 +17,11 @@ namespace
 
 	void WriteBindlessTexture(render::vulkan::VulkanDevice& vk, const render::vulkan::VulkanTexture& texture)
 	{
-		const VkDescriptorImageInfo image = { .imageView = texture.m_View,
-			.imageLayout = texture.m_RestingLayout };
+		const VkDescriptorImageInfo image =
+		{
+			.imageView = texture.m_View,
+			.imageLayout = texture.m_RestingLayout,
+		};
 
 		const VkDescriptorImageInfo sampler =
 		{
@@ -63,13 +66,15 @@ namespace
 			return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		}
 
-		return isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
+		return isDepth
+			? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
 			: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	}
 
 	// The same sampler choice as the SDL GPU backend (DeviceResources.cpp), plus clamp-linear for targets SDL leaves
 	// without one.
-	static render::vulkan::SamplerType ChooseTextureSamplerType(
+	static render::vulkan::SamplerType ChooseTextureSamplerType
+	(
 		const render::TextureDesc& desc,
 		bool isDepth,
 		bool isCube,
@@ -112,7 +117,8 @@ namespace
 	}
 
 	// Finishes a texture whose image exists: views, sampler kind, resting layout, bindless slot.
-	bool FinishTexture(
+	bool FinishTexture
+	(
 		render::Device& device,
 		render::TextureHandle handle,
 		const render::TextureDesc& desc,
@@ -129,7 +135,8 @@ namespace
 		texture.m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		// a multisampled texture is an attachment only (MakeImageInfo gives it no sampled usage): no bindless slot either
 		const bool isMultisampled = desc.m_SampleCount > render::SINGLE_SAMPLE;
-		const bool isSampled = !desc.m_IsTransient && !isMultisampled &&
+		const bool isSampled = !desc.m_IsTransient &&
+			!isMultisampled &&
 			(desc.m_IsSampledOnly ||
 				(isDepth ? desc.m_IsSampledDepth : desc.m_Format != render::TextureFormat::RGBA32F));
 
@@ -236,8 +243,8 @@ namespace render
 
 			const OffsetAllocator::Allocation slot =
 				(isStorage && vk.m_BufferIndices != nullptr)
-				? vk.m_BufferIndices->allocate(1)
-				: OffsetAllocator::Allocation{};
+					? vk.m_BufferIndices->allocate(1)
+					: OffsetAllocator::Allocation{};
 
 			if (vk.m_BufferIndices != nullptr && isStorage && slot.offset != OffsetAllocator::Allocation::NO_SPACE)
 			{
@@ -311,7 +318,8 @@ namespace render
 
 			if (desc.m_IsTransient)
 			{
-				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+				usage = isDepth
+					? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
 					: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 				usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 			}
@@ -349,22 +357,24 @@ namespace render
 			const bool isShared = desc.m_IsComputeWritable && vk.m_QueueFamilyCount > 1;
 
 			return
-			{ .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-					 .flags = isCube
-					 	? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
-					 	: 0u,
-					 .imageType = VK_IMAGE_TYPE_2D,
-					 .format = render::vulkan::ToVulkanFormat(desc.m_Format),
-					 .extent = { desc.m_Width, desc.m_Height, 1 },
-					 .mipLevels = std::max(1u, desc.m_MipLevels),
-					 .arrayLayers = isCube ? 6u : 1u,
-					 .samples = ToVulkanSampleCount(desc.m_SampleCount),
-					 .tiling = VK_IMAGE_TILING_OPTIMAL,
-					 .usage = usage,
-					 .sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
-					 .queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
-					 .pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
-					 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
+			{
+				.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+				.flags = isCube
+					? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
+					: 0u,
+				.imageType = VK_IMAGE_TYPE_2D,
+				.format = render::vulkan::ToVulkanFormat(desc.m_Format),
+				.extent = { desc.m_Width, desc.m_Height, 1 },
+				.mipLevels = std::max(1u, desc.m_MipLevels),
+				.arrayLayers = isCube ? 6u : 1u,
+				.samples = ToVulkanSampleCount(desc.m_SampleCount),
+				.tiling = VK_IMAGE_TILING_OPTIMAL,
+				.usage = usage,
+				.sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+				.queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
+				.pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
+				.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+			};
 		}
 
 		void AddPendingLayoutTexture(render::vulkan::VulkanDevice& vk, u32 slot)
@@ -413,7 +423,8 @@ namespace render
 			return true;
 		}
 
-		bool CreateVulkanAliasedTexture(
+		bool CreateVulkanAliasedTexture
+		(
 			render::Device& device,
 			render::TextureHandle handle,
 			const render::TextureDesc& desc,
@@ -469,7 +480,8 @@ namespace render
 			item.m_TextureSlotMetadata = texture.m_BindlessMetadata;
 			item.m_Allocation = texture.m_IsAliased ? nullptr : texture.m_Allocation;
 			item.m_Views[0] = texture.m_View;
-			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView
+			item.m_Views[1] = texture.m_AttachmentView != texture.m_View
+				? texture.m_AttachmentView
 				: VK_NULL_HANDLE;
 			DestroyOrDefer(vk, item);
 			core::RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
@@ -502,15 +514,15 @@ namespace render
 				.magFilter = toFilter(desc.m_MagFilter),
 				.minFilter = toFilter(desc.m_MinFilter),
 				.mipmapMode = desc.m_MipFilter == SamplerFilterMode::NEAREST
-				? VK_SAMPLER_MIPMAP_MODE_NEAREST
-																			 : VK_SAMPLER_MIPMAP_MODE_LINEAR,
+					? VK_SAMPLER_MIPMAP_MODE_NEAREST
+					: VK_SAMPLER_MIPMAP_MODE_LINEAR,
 				.addressModeU = toAddress(desc.m_AddressU),
 				.addressModeV = toAddress(desc.m_AddressV),
 				.addressModeW = toAddress(desc.m_AddressW),
 				.compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
-				.compareOp =
-				desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
-				: VK_COMPARE_OP_NEVER,
+				.compareOp = desc.m_IsComparison
+					? VK_COMPARE_OP_LESS_OR_EQUAL
+					: VK_COMPARE_OP_NEVER,
 				.maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f,
 			};
 

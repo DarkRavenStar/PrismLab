@@ -75,7 +75,8 @@ namespace
 
 	// Encodes one mip level into `destination` with the block codec, the block rows as parallel jobs. False when a row failed
 	// to encode or the caller canceled meanwhile.
-	bool EncodeLevelBlocks(
+	bool EncodeLevelBlocks
+	(
 		render::TextureEncoderContexts& encoderContexts,
 		u32 encoderSlotCount,
 		const render::CompressOptions& options,
@@ -131,8 +132,10 @@ namespace
 	// four-channel data.
 	u32 UseOfSlot(u32 slot)
 	{
-		if (slot == render::PBR_SLOT_BASE_COLOR || slot == render::PBR_SLOT_EMISSIVE ||
-			slot == render::PBR_SLOT_SPECULAR_COLOR || slot == render::PBR_SLOT_SHEEN)
+		if (slot == render::PBR_SLOT_BASE_COLOR ||
+			slot == render::PBR_SLOT_EMISSIVE ||
+			slot == render::PBR_SLOT_SPECULAR_COLOR ||
+			slot == render::PBR_SLOT_SHEEN)
 		{
 			return USE_COLOR;
 		}
@@ -184,7 +187,9 @@ namespace render
 
 	bool CanBlockCompress(u32 width, u32 height)
 	{
-		return width >= TEXTURE_BLOCK_DIMENSION && height >= TEXTURE_BLOCK_DIMENSION && width % TEXTURE_BLOCK_DIMENSION == 0 &&
+		return width >= TEXTURE_BLOCK_DIMENSION &&
+			height >= TEXTURE_BLOCK_DIMENSION &&
+			width % TEXTURE_BLOCK_DIMENSION == 0 &&
 			height % TEXTURE_BLOCK_DIMENSION == 0;
 	}
 
@@ -311,7 +316,8 @@ namespace render
 		return chain;
 	}
 
-	bool CompressTexture(
+	bool CompressTexture
+	(
 		std::span<const u8> rgba,
 		u32 width,
 		u32 height,

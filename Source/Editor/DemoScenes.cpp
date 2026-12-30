@@ -76,8 +76,13 @@ namespace
 
 		if (outputSocket != ui::INVALID_INDEX && inputSocket != ui::INVALID_INDEX)
 		{
-			document.Rows().m_Links.push_back({ .m_FromSocket = outputSocket,
-				.m_ToSocket = inputSocket });
+			document.Rows().m_Links.push_back
+			(
+				{
+					.m_FromSocket = outputSocket,
+					.m_ToSocket = inputSocket,
+				}
+			);
 		}
 	}
 
@@ -158,7 +163,8 @@ namespace
 	}
 
 	// Gives the grid node at (row, column) up to two inputs linked from random nodes of the previous column.
-	void LinkNodeInputsFromPreviousColumn(
+	void LinkNodeInputsFromPreviousColumn
+	(
 		editor::MockGraphRows& rows,
 		const std::vector<u32>& grid,
 		Lcg& random,
@@ -218,8 +224,10 @@ namespace
 			const u32 firstColumn = 1 + (f % 3) * 6;
 			const u32 firstRow = (f / 3) * 5;
 			const ui::Vec2 position =
-			{ .x = static_cast<f32>(firstColumn) * columnSpacing - 30.0f,
-										.y = static_cast<f32>(firstRow) * rowSpacing - 60.0f };
+			{
+				.x = static_cast<f32>(firstColumn) * columnSpacing - 30.0f,
+				.y = static_cast<f32>(firstRow) * rowSpacing - 60.0f,
+			};
 
 			document.AddFrame
 			(
@@ -276,8 +284,10 @@ namespace
 				const u32 node = document->AddNode
 				(
 					nodeType,
-					{ .x = static_cast<f32>(c) * COLUMN_SPACING,
-					.y = static_cast<f32>(r) * ROW_SPACING + jitterY }
+					{
+						.x = static_cast<f32>(c) * COLUMN_SPACING,
+						.y = static_cast<f32>(r) * ROW_SPACING + jitterY,
+					}
 				);
 
 				document->Rows().m_Nodes[node].m_Flags |= flags;

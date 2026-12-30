@@ -76,7 +76,8 @@ namespace
 	// One row of dots. The dots lie on pixel centres with a half size of 0.9 / 1.3 px, so AddRectFilled draws them anti-aliased
 	// (a fringe around the rectangle: 8 vertices and 18 indices a dot), which PrimRect would not. Writing those triangles is
 	// most of the cost of the grid (about 13 ns a dot); copying a recorded dot's triangles is slower.
-	void WriteGridRow(
+	void WriteGridRow
+	(
 		ImDrawList& drawList,
 		const GridLine& row,
 		const GridLine* columns,
@@ -331,7 +332,8 @@ namespace
 		painter.m_DrawList = drawList;
 		painter.m_State = &frame.m_State;
 		painter.m_Graph = &frame.m_Graph;
-		painter.m_Fonts = frame.m_Options.m_Context ? &ui::GetFonts(*frame.m_Options.m_Context)
+		painter.m_Fonts = frame.m_Options.m_Context
+			? &ui::GetFonts(*frame.m_Options.m_Context)
 			: &ui::GetFonts();
 
 		painter.m_Origin = canvasState.m_ScreenOrigin;
@@ -662,7 +664,8 @@ namespace
 		const bool isIdleOverCanvas = frame.m_Hovered && canvasState.m_DragType == ui::DragType::NONE;
 
 		// The cursor over a value field says it can be edited, with or without tooltips.
-		if (isIdleOverCanvas && canvasState.m_HoveredSocket == ui::INVALID_INDEX &&
+		if (isIdleOverCanvas &&
+			canvasState.m_HoveredSocket == ui::INVALID_INDEX &&
 			canvasState.m_HoveredValueSocket != ui::INVALID_INDEX)
 		{
 			const ui::SocketType type = frame.m_Graph.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;

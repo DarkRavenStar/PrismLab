@@ -113,7 +113,8 @@ namespace
 
 	// The content:// form of ReadInto: the registered handler supplies the bytes. `destination` is already empty.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	platform::PlatformStatus ReadContentURIInto(
+	platform::PlatformStatus ReadContentURIInto
+	(
 		const char* uri,
 		Destination& destination,
 		ResizeFunction Resize,
@@ -197,7 +198,8 @@ namespace
 
 	// Reads a file of known `size` in one call. OUT_OF_MEMORY when the destination cannot hold it, IO_ERROR on a short read.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	platform::PlatformStatus ReadSizedFile(
+	platform::PlatformStatus ReadSizedFile
+	(
 		std::FILE* file,
 		Destination& destination,
 		u64 size,
@@ -259,7 +261,8 @@ namespace
 	// its storage. One body for the three destination types, so the read loop exists once.
 	// A file or content above `maximumBytes` ends with OUT_OF_MEMORY and an empty destination.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	platform::PlatformStatus ReadInto(
+	platform::PlatformStatus ReadInto
+	(
 		const char* path,
 		Destination& destination,
 		u64 maximumBytes,

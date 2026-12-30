@@ -263,7 +263,8 @@ float3 NormalizeMapped(float3 mapped, float3 geometricNormal)
 
 // Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv. Used
 // where the vertex tangent cannot be (CanUseVertexTangent); glTF says to do this when a file has no tangents.
-float3 PerturbedNormal(
+float3 PerturbedNormal
+(
 	float3 geometricNormal,
 	float3 worldPosition,
 	float2 uv,
@@ -311,7 +312,8 @@ float3 PerturbedNormal(
 // The same with the tangent frame of the vertices (MikkTSpace or the file's TANGENT attribute): bitangent = cross(normal, tangent) * sign.
 // On a back face the normal arrives flipped; the frame flips with it (tangent, bitangent and normal all negated, as the glTF sample
 // viewer does): the bitangent is built from the flipped normal and the original tangent, the tangent itself is negated.
-float3 PerturbedNormalFromTangent(
+float3 PerturbedNormalFromTangent
+(
 	float3 geometricNormal,
 	float4 worldTangent,
 	bool isBackFacing,
@@ -341,8 +343,11 @@ float3 PerturbedNormalFromTangent(
 bool CanUseVertexTangent(uint slot, float4 worldTangent)
 {
 	const float4 matrixRows = g_Material.uvMatrix[slot];
-	const bool isPlain = (asuint(g_Material.clearcoat.w) & (1u << slot)) == 0 && abs(matrixRows.x - 1.0) < 1e-4 &&
-		abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+	const bool isPlain = (asuint(g_Material.clearcoat.w) & (1u << slot)) == 0 &&
+		abs(matrixRows.x - 1.0) < 1e-4 &&
+		abs(matrixRows.w - 1.0) < 1e-4 &&
+		abs(matrixRows.y) < 1e-4 &&
+		abs(matrixRows.z) < 1e-4;
 
 	return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
 }

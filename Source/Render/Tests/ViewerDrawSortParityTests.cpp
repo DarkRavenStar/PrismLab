@@ -151,7 +151,8 @@ namespace
 	}
 
 	// The batches of `items` after std::sort by key then position, with their instances appended to `instances`.
-	std::vector<render::ViewerDrawBatch> BatchReference(
+	std::vector<render::ViewerDrawBatch> BatchReference
+	(
 		std::vector<ReferenceItem> items,
 		const std::vector<render::ViewerDraw>& draws,
 		bool isShadow,
@@ -180,18 +181,21 @@ namespace
 			}
 
 			const ReferenceItem& item = items[i];
-			batches.push_back({
-				.m_FirstIndex = item.m_FirstIndex,
-				.m_IndexCount = item.m_IndexCount,
-				.m_BaseVertex = item.m_BaseVertex,
-				.m_Material = draws[item.m_Draw].m_Material,
-				.m_InstanceCount = 1,
-				.m_Order = item.m_Position,
-				.m_Variant = isShadow
-					? render::ViewerPipelineVariant::SINGLE_SIDED
-									  : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags & OPAQUE_KEY_VARIANT_MASK),
-				.m_IsMasked = (item.m_KeyFlags & (isShadow ? SHADOW_KEY_MASKED : OPAQUE_KEY_MASKED)) != 0,
-			});
+			batches.push_back
+			(
+				{
+					.m_FirstIndex = item.m_FirstIndex,
+					.m_IndexCount = item.m_IndexCount,
+					.m_BaseVertex = item.m_BaseVertex,
+					.m_Material = draws[item.m_Draw].m_Material,
+					.m_InstanceCount = 1,
+					.m_Order = item.m_Position,
+					.m_Variant = isShadow
+						? render::ViewerPipelineVariant::SINGLE_SIDED
+						: static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags & OPAQUE_KEY_VARIANT_MASK),
+					.m_IsMasked = (item.m_KeyFlags & (isShadow ? SHADOW_KEY_MASKED : OPAQUE_KEY_MASKED)) != 0,
+				}
+			);
 
 			firstItems.push_back(i);
 		}
@@ -236,9 +240,15 @@ namespace
 
 	bool IsSameBatch(const render::ViewerDrawBatch& a, const render::ViewerDrawBatch& b)
 	{
-		return a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex &&
-			a.m_Material == b.m_Material && a.m_FirstInstance == b.m_FirstInstance && a.m_InstanceCount == b.m_InstanceCount &&
-			a.m_Order == b.m_Order && a.m_Variant == b.m_Variant && a.m_IsMasked == b.m_IsMasked;
+		return a.m_FirstIndex == b.m_FirstIndex &&
+			a.m_IndexCount == b.m_IndexCount &&
+			a.m_BaseVertex == b.m_BaseVertex &&
+			a.m_Material == b.m_Material &&
+			a.m_FirstInstance == b.m_FirstInstance &&
+			a.m_InstanceCount == b.m_InstanceCount &&
+			a.m_Order == b.m_Order &&
+			a.m_Variant == b.m_Variant &&
+			a.m_IsMasked == b.m_IsMasked;
 	}
 
 	// How wide the random index ranges and base vertices are.
@@ -283,13 +293,17 @@ namespace
 			// Narrow: a few base vertices of both signs, independent of the mesh, so the base vertex decides many orders.
 			constexpr i32 BASE_VERTEX_STEP = 1000;
 			const i32 signedStep = static_cast<i32>(random() % 5) - 2;
-			draw.m_BaseVertex = range == KeyRange::FULL ? static_cast<i32>(random())
+			draw.m_BaseVertex = range == KeyRange::FULL
+				? static_cast<i32>(random())
 				: signedStep * BASE_VERTEX_STEP;
 			draw.m_Material = random() % materialCount;
 			draw.m_IsVisible = random() % 10 != 0;
-			draw.m_WorldCenter = { .x = static_cast<f32>(random() % 5),
+			draw.m_WorldCenter =
+			{
+				.x = static_cast<f32>(random() % 5),
 				.y = static_cast<f32>(random() % 5),
-				.z = 1.0f };
+				.z = 1.0f,
+			};
 
 			if (random() % 3 == 0)
 			{
@@ -351,23 +365,27 @@ namespace
 			const render::ViewerDraw& draw = draws[i];
 			const render::ViewerMaterial& material = materials[draw.m_Material];
 
-			if (!draw.m_IsVisible || draw.m_IndexCount == 0 || material.m_AlphaMode == render::AlphaMode::BLEND ||
+			if (!draw.m_IsVisible ||
+				draw.m_IndexCount == 0 ||
+				material.m_AlphaMode == render::AlphaMode::BLEND ||
 				material.m_IsTransmissive)
 			{
 				continue;
 			}
 
 			const bool isMasked = material.m_AlphaMode == render::AlphaMode::MASK;
-			shadowItems.push_back(
-			{
-				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
-				.m_Material = isMasked ? draw.m_Material : 0u,
-				.m_FirstIndex = draw.m_FirstIndex,
-				.m_IndexCount = draw.m_IndexCount,
-				.m_BaseVertex = draw.m_BaseVertex,
-				.m_Position = i,
-				.m_Draw = i,
-			});
+			shadowItems.push_back
+			(
+				{
+					.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
+					.m_Material = isMasked ? draw.m_Material : 0u,
+					.m_FirstIndex = draw.m_FirstIndex,
+					.m_IndexCount = draw.m_IndexCount,
+					.m_BaseVertex = draw.m_BaseVertex,
+					.m_Position = i,
+					.m_Draw = i,
+				}
+			);
 		}
 
 		std::vector<ReferenceItem> opaqueItems;
@@ -377,28 +395,31 @@ namespace
 			const u32 drawIndex = lists.m_OpaqueDraws[position];
 			const render::ViewerDraw& draw = draws[drawIndex];
 			const render::ViewerMaterial& material = materials[draw.m_Material];
-			const render::ViewerPipelineVariant variant = material.m_IsDoubleSided
-				? render::ViewerPipelineVariant::DOUBLE_SIDED
-				: core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
-				? render::ViewerPipelineVariant::MIRRORED
-																		: render::ViewerPipelineVariant::SINGLE_SIDED;
+			const render::ViewerPipelineVariant variant = material.m_IsDoubleSided ? render::ViewerPipelineVariant::DOUBLE_SIDED
+				: core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f            ? render::ViewerPipelineVariant::MIRRORED
+				: render::ViewerPipelineVariant::SINGLE_SIDED;
 
 			const render::ViewerIndexRange range = usesDrawRanges
 				? lists.m_DrawRanges[drawIndex]
-				: render::ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
-					.m_IndexCount = draw.m_IndexCount };
+				: render::ViewerIndexRange
+				{
+					.m_FirstIndex = draw.m_FirstIndex,
+					.m_IndexCount = draw.m_IndexCount,
+				};
 
-			opaqueItems.push_back({
-				.m_KeyFlags =
-					static_cast<u32>(variant) |
-				(material.m_AlphaMode == render::AlphaMode::MASK ? OPAQUE_KEY_MASKED : 0u),
-				.m_Material = draw.m_Material,
-				.m_FirstIndex = range.m_FirstIndex,
-				.m_IndexCount = range.m_IndexCount,
-				.m_BaseVertex = draw.m_BaseVertex,
-				.m_Position = position,
-				.m_Draw = drawIndex,
-			});
+			opaqueItems.push_back
+			(
+				{
+					.m_KeyFlags = static_cast<u32>(variant) |
+					(material.m_AlphaMode == render::AlphaMode::MASK ? OPAQUE_KEY_MASKED : 0u),
+					.m_Material = draw.m_Material,
+					.m_FirstIndex = range.m_FirstIndex,
+					.m_IndexCount = range.m_IndexCount,
+					.m_BaseVertex = draw.m_BaseVertex,
+					.m_Position = position,
+					.m_Draw = drawIndex,
+				}
+			);
 		}
 
 		std::vector<u32> instances;

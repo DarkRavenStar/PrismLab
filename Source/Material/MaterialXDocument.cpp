@@ -71,7 +71,8 @@ namespace
 	// Marks in `isRepeated` (one entry per child, in document order) each child whose name an earlier child has.
 	// Sorts once, so a parent with many children costs n log n, not n squared.
 	// `named` is scratch the caller reuses.
-	void MarkRepeatedNames(
+	void MarkRepeatedNames
+	(
 		const std::vector<pugi::xml_node>& children,
 		std::vector<NamedChild>& named,
 		std::vector<u8>& isRepeated
@@ -140,7 +141,8 @@ namespace
 	}
 
 	// Reports `child` of `node` when the library skips it, otherwise queues it for the walk.
-	void WalkOrReportChild(
+	void WalkOrReportChild
+	(
 		const pugi::xml_node& node,
 		const pugi::xml_node& child,
 		bool isRepeated,
@@ -219,7 +221,8 @@ namespace
 	}
 
 	// Reports one line of a validation message while fewer than VALIDATION_LINE_LIMIT lines were reported.
-	void ReportValidationLine(
+	void ReportValidationLine
+	(
 		std::string_view line,
 		u32 lineCount,
 		material::Severity severity,
@@ -294,7 +297,8 @@ namespace
 	// standard definitions (stdlib_defs.mtlx, compiled in by Source/Material/CMakeLists.txt), so standard nodes are checked
 	// against their nodedefs and names such as the geometric property Nworld resolve. The copy keeps the definitions out of
 	// the document that is written or copied into the table. Throws like every library call; the callers catch.
-	void Validate(
+	void Validate
+	(
 		const mx::ConstDocumentPtr& document,
 		material::Severity severity,
 		const char* prefix,
@@ -333,8 +337,13 @@ namespace
 
 			for (const std::string& name : element->getAttributeNames())
 			{
-				row.m_Attributes.push_back({ .m_Name = name,
-					.m_Value = element->getAttribute(name) });
+				row.m_Attributes.push_back
+				(
+					{
+						.m_Name = name,
+						.m_Value = element->getAttribute(name),
+					}
+				);
 			}
 
 			document.m_Elements.push_back(std::move(row));
@@ -542,11 +551,13 @@ namespace material::mtlx
 		Document document;
 		Element root;
 		root.m_Category = "materialx";
-		root.m_Attributes.push_back(
-		{
-			.m_Name = "version",
-			.m_Value = std::to_string(MATERIALX_MAJOR_VERSION) + "." + std::to_string(MATERIALX_MINOR_VERSION),
-		});
+		root.m_Attributes.push_back
+		(
+			{
+				.m_Name = "version",
+				.m_Value = std::to_string(MATERIALX_MAJOR_VERSION) + "." + std::to_string(MATERIALX_MINOR_VERSION),
+			}
+		);
 
 		document.m_Elements.push_back(std::move(root));
 		document.m_Root = 0;

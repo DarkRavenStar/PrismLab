@@ -228,9 +228,11 @@ namespace render
 					PackVertex
 					(
 						vertices[vertex],
-						hasSecondUv ? primitive.m_SecondUv.data() + vertex * MODEL_SECOND_UV_FLOATS
+						hasSecondUv
+							? primitive.m_SecondUv.data() + vertex * MODEL_SECOND_UV_FLOATS
 							: nullptr,
-						hasTangents ? primitive.m_Tangents.data() + vertex * MODEL_TANGENT_FLOATS
+						hasTangents
+							? primitive.m_Tangents.data() + vertex * MODEL_TANGENT_FLOATS
 							: nullptr
 					)
 				);
@@ -333,7 +335,8 @@ namespace render
 				packed.m_Vertices.push_back(PackVertex
 				(
 					vertices[v],
-					hasSecondUv ? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS
+					hasSecondUv
+						? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS
 						: nullptr,
 					hasTangents ? primitive.m_Tangents.data() + v * MODEL_TANGENT_FLOATS : nullptr
 				));

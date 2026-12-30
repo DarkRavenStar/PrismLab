@@ -118,7 +118,8 @@ namespace ui
 		grid.m_Area = area;
 		const f32 width = std::max(area.max.x - area.min.x, 1.0f);
 		const f32 height = std::max(area.max.y - area.min.y, 1.0f);
-		grid.m_CellsPerPixel = Vec2{
+		grid.m_CellsPerPixel = Vec2
+		{
 			.x = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / width,
 			.y = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / height,
 		};
@@ -210,7 +211,8 @@ namespace ui
 		grid.m_Area = area;
 		const f32 width = std::max(area.max.x - area.min.x, 1.0f);
 		const f32 height = std::max(area.max.y - area.min.y, 1.0f);
-		grid.m_CellsPerUnit = Vec2{
+		grid.m_CellsPerUnit = Vec2
+		{
 			.x = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / width,
 			.y = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / height,
 		};

@@ -337,18 +337,21 @@ namespace render
 
 		for (const render::FrameGraphDiagnostic& d : graph.m_Diagnostics)
 		{
-			view.m_Diagnostics.push_back(
-			{
-				.m_Code = d.m_Code,
-				.m_PassName = d.m_PassName,
-				.m_TextureName = d.m_TextureName,
-				.m_Message = d.m_Message,
-			});
+			view.m_Diagnostics.push_back
+			(
+				{
+					.m_Code = d.m_Code,
+					.m_PassName = d.m_PassName,
+					.m_TextureName = d.m_TextureName,
+					.m_Message = d.m_Message,
+				}
+			);
 		}
 	}
 
 	// The debug names of the textures in `list`, appended to `names`.
-	static void AppendTextureNames(
+	static void AppendTextureNames
+	(
 		const render::FrameGraph& graph,
 		const core::Array<render::FrameGraphTexture>& list,
 		std::vector<std::string>& names
@@ -364,7 +367,8 @@ namespace render
 	}
 
 	// The debug names of the buffers in `rows`, appended to `names`.
-	static void AppendBufferNames(
+	static void AppendBufferNames
+	(
 		const render::FrameGraph& graph,
 		std::span<const render::FrameGraphBuffer> rows,
 		std::vector<std::string>& names
@@ -379,7 +383,8 @@ namespace render
 		}
 	}
 
-	static FrameGraphDebugPass BuildDebugPass(
+	static FrameGraphDebugPass BuildDebugPass
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphPassRecord& passRecord,
 		core::Array<render::FrameGraphTexture>& list
@@ -445,33 +450,38 @@ namespace render
 	{
 		for (const render::FrameGraphBufferRecord& bufferRecord : graph.m_Buffers)
 		{
-			view.m_Buffers.push_back(
-			{
-				.m_Name = bufferRecord.m_Desc.m_DebugName,
-				.m_Size = bufferRecord.m_Desc.m_Size,
-				.m_HasContent = bufferRecord.m_HasContent,
-				.m_FirstCompiledPass = bufferRecord.m_FirstCompiledPass,
-				.m_LastCompiledPass = bufferRecord.m_LastCompiledPass,
-			});
+			view.m_Buffers.push_back
+			(
+				{
+					.m_Name = bufferRecord.m_Desc.m_DebugName,
+					.m_Size = bufferRecord.m_Desc.m_Size,
+					.m_HasContent = bufferRecord.m_HasContent,
+					.m_FirstCompiledPass = bufferRecord.m_FirstCompiledPass,
+					.m_LastCompiledPass = bufferRecord.m_LastCompiledPass,
+				}
+			);
 		}
 
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
 			const std::string& name = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
-														 : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
-			view.m_Barriers.push_back(
-			{
-				.m_ResourceName = name,
-				.m_IsBuffer = barrier.m_IsBuffer,
-				.m_FromCompiledPass = barrier.m_FromCompiledPass,
-				.m_ToCompiledPass = barrier.m_ToCompiledPass,
-				.m_Hazard = barrier.m_Hazard,
-			});
+				: graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
+			view.m_Barriers.push_back
+			(
+				{
+					.m_ResourceName = name,
+					.m_IsBuffer = barrier.m_IsBuffer,
+					.m_FromCompiledPass = barrier.m_FromCompiledPass,
+					.m_ToCompiledPass = barrier.m_ToCompiledPass,
+					.m_Hazard = barrier.m_Hazard,
+				}
+			);
 		}
 	}
 
-	static void AddDebugAttachment(
+	static void AddDebugAttachment
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphAttachmentPlan& a,
 		FrameGraphDebugCompiledPass& debugCompiledPass
@@ -479,17 +489,20 @@ namespace render
 	{
 		const render::FrameGraphTextureRecord& textureRecord = graph.m_Textures[a.m_Texture.m_Index];
 		const u64 bytes = TextureBytes(textureRecord.m_Desc);
-		debugCompiledPass.m_Attachments.push_back(
-		{
-			.m_TextureName = textureRecord.m_Desc.m_DebugName,
-			.m_LoadOp = a.m_LoadOp,
-			.m_StoreOp = a.m_StoreOp,
-			.m_Bytes = (a.m_LoadOp == render::LoadOp::LOAD ? bytes : 0) +
-			(a.m_StoreOp == render::StoreOp::STORE ? bytes : 0),
-		});
+		debugCompiledPass.m_Attachments.push_back
+		(
+			{
+				.m_TextureName = textureRecord.m_Desc.m_DebugName,
+				.m_LoadOp = a.m_LoadOp,
+				.m_StoreOp = a.m_StoreOp,
+				.m_Bytes = (a.m_LoadOp == render::LoadOp::LOAD ? bytes : 0) +
+				(a.m_StoreOp == render::StoreOp::STORE ? bytes : 0),
+			}
+		);
 	}
 
-	static FrameGraphDebugCompiledPass BuildDebugCompiledPass(
+	static FrameGraphDebugCompiledPass BuildDebugCompiledPass
+	(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& compiledPass
 	)
@@ -716,8 +729,9 @@ namespace render
 			const FrameGraphTransition& transition = graph.m_Transitions[row];
 			const i32 group = FindTransitionGroup(graph, row); // -1 = an exit transition
 
-			const std::string& name = transition.m_IsBuffer ? graph.m_Buffers[transition.m_Resource].m_Desc.m_DebugName
-															: graph.m_Textures[transition.m_Resource].m_Desc.m_DebugName;
+			const std::string& name = transition.m_IsBuffer
+				? graph.m_Buffers[transition.m_Resource].m_Desc.m_DebugName
+				: graph.m_Textures[transition.m_Resource].m_Desc.m_DebugName;
 			char where[32] = "exit";
 
 			if (group >= 0)

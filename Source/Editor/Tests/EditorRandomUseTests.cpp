@@ -340,8 +340,10 @@ namespace
 		{
 			const EditorSnapshot after = TakeSnapshot();
 			const bool isDocumentChanged = after.m_DocumentSerial != before.m_DocumentSerial ||
-				after.m_CurrentStep != before.m_CurrentStep || after.m_StepCount != before.m_StepCount ||
-				after.m_NodeCount != before.m_NodeCount || after.m_LinkCount != before.m_LinkCount;
+				after.m_CurrentStep != before.m_CurrentStep ||
+				after.m_StepCount != before.m_StepCount ||
+				after.m_NodeCount != before.m_NodeCount ||
+				after.m_LinkCount != before.m_LinkCount;
 			m_Effects.m_PopupOpenCount += after.m_IsPopupOpen && !before.m_IsPopupOpen ? 1u : 0u;
 			m_Effects.m_SelectionChangeCount += after.m_SelectedNodes != before.m_SelectedNodes ? 1u : 0u;
 			m_Effects.m_DocumentChangeCount += isDocumentChanged ? 1u : 0u;
@@ -794,7 +796,8 @@ namespace
 
 		for (const ui::FrameRow& frame : view.m_Frames)
 		{
-			if (!std::isfinite(frame.m_Position.x) || !std::isfinite(frame.m_Position.y) ||
+			if (!std::isfinite(frame.m_Position.x) ||
+				!std::isfinite(frame.m_Position.y) ||
 				!std::isfinite(frame.m_Size.x) ||
 				!std::isfinite(frame.m_Size.y))
 			{

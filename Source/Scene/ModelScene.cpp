@@ -41,7 +41,8 @@ namespace
 	// Left-out nodes (past the depth limit, or under one) have a null handle; the import would otherwise look complete.
 	// The extra primitive nodes of a node have no entry in `nodeHandles`, so the caller counts them: the ones whose
 	// creation failed, and the ones never attempted because their node was left out.
-	void WarnAboutLeftOutNodes(
+	void WarnAboutLeftOutNodes
+	(
 		const render::ModelAsset& model,
 		const std::vector<scene::NodeHandle>& nodeHandles,
 		u32 extraNodeCount,
@@ -113,7 +114,7 @@ namespace scene
 		}
 		else
 		{
-        // Instances per node, in file order.
+			// Instances per node, in file order.
 			std::vector<std::vector<u32>> instancesOfNode(model.m_Nodes.size());
 
 			for (u32 i = 0; i < model.m_Instances.size(); ++i)

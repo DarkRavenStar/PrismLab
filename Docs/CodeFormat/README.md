@@ -133,7 +133,7 @@ The [formatter documentation](Formatter.md) explains each key.
 
 | Key | Layout |
 |---|---|
-| `ParenOwnLine`, `ParenOwnLineMinArguments: 0` | `(` on its own line for a multi-line call, declaration or macro |
+| `ParenOwnLine`, `ParenOwnLineMinArguments: 0` | `(` on its own line for a multi-line call, declaration, definition or macro |
 | `TrailingComma` | a comma after the last element of a multi-line braced list |
 | `BraceOwnLine` | `{` of a multi-line initializer after `=` or `return` on its own line |
 | `WrappedList` | a braced initializer list that spans several lines is laid out as `{` on its own line, one element per line with a trailing comma, and `}` on its own line |
@@ -141,6 +141,7 @@ The [formatter documentation](Formatter.md) explains each key.
 | `RequiresBraceOwnLine` | the braces of a requires-expression on their own lines |
 | `ConstructorEmptyBody` | an empty constructor body after two or more initializers is `{` / `}` on own lines; after one initializer ` {}` |
 | `TemplateArgsOwnLine` | a wrapped template argument list is `name` / `<` / one argument per line / `>` |
+| `FinalLayout` | calls, braced lists, field values, conditions and ternaries that span several lines get one fixed layout (whole-file runs only) |
 | `KeepAuthorBreaks`, `OneOperandPerLine` | the line breaks the author chose in chains, ternaries, method chains, one-line lambdas and plain-value lists are kept (whole-file runs only) |
 | `TokenPasteSpaces` | one space on each side of `##` |
 | `TrailingCommentAbove` | a trailing comment that makes a line longer than 128 columns moves above its statement |
@@ -207,7 +208,7 @@ The [codeformat](Formatter.md) keys in [.codeformat](../../Tools/Style/Standard/
 
 | Key | Layout | What clang-format does instead |
 |---|---|---|
-| `ParenOwnLine: CallsAndDeclarations` | `(` on its own line for a multi-line call | puts `(` at the end of the name line |
+| `ParenOwnLine: All` | `(` on its own line for a multi-line call, declaration or function definition | puts `(` at the end of the name line |
 | `TrailingComma: true` | a comma after the last element of a multi-line braced list | keeps an existing comma, never adds one |
 | `BraceOwnLine: true` | `{` on its own line after `=` and after `return` when the list spans several lines; one-line lists stay | joins to `= {` and `return {` |
 | `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |

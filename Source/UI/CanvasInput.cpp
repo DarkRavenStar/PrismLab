@@ -121,17 +121,24 @@ namespace
 		{
 			if (canvasState.m_DetachedLink != ui::INVALID_INDEX)
 			{
-				events.m_MovedLinks.push_back(
-				{
-					.m_Link = canvasState.m_DetachedLink,
-					.m_FromSocket = outputSocket,
-					.m_ToSocket = inputSocket,
-				});
+				events.m_MovedLinks.push_back
+				(
+					{
+						.m_Link = canvasState.m_DetachedLink,
+						.m_FromSocket = outputSocket,
+						.m_ToSocket = inputSocket,
+					}
+				);
 			}
 			else
 			{
-				events.m_AddedLinks.push_back({ .m_FromSocket = outputSocket,
-					.m_ToSocket = inputSocket });
+				events.m_AddedLinks.push_back
+				(
+					{
+						.m_FromSocket = outputSocket,
+						.m_ToSocket = inputSocket,
+					}
+				);
 			}
 		}
 	}
@@ -178,7 +185,8 @@ namespace
 
 	// The link the running move would put its node into: only a node that is moved by itself goes into one.
 	// `layoutShift` is what the move added to its offset since the cached layout was computed.
-	ui::LinkInsert FindMoveInsert(
+	ui::LinkInsert FindMoveInsert
+	(
 		const ui::CanvasState& canvasState,
 		const ui::GraphView& graphView,
 		core::Vec2 layoutShift,
@@ -451,7 +459,8 @@ namespace
 	}
 
 	// A left press on empty canvas; the caller has set where the drag began.
-	void BeginBoxSelect(
+	void BeginBoxSelect
+	(
 		ui::CanvasState& canvasState,
 		const ui::GraphView& graphView,
 		ui::BoxSelectOp op,
@@ -520,7 +529,8 @@ namespace
 
 	// The left button is held on a value field: numbers follow the horizontal drag; a release without a drag toggles a
 	// bool or opens the colour picker.
-	void UpdateValueDrag(
+	void UpdateValueDrag
+	(
 		ui::CanvasState& canvasState,
 		const ui::GraphView& graphView,
 		core::Vec2 mouseScreen,
@@ -541,7 +551,8 @@ namespace
 		const bool isNumber = ui::IsNumberType(socket.m_Type);
 		const core::Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
 
-		if (isNumber ? std::fabs(fromStart.x) > DragThreshold(canvasState)
+		if (isNumber
+			? std::fabs(fromStart.x) > DragThreshold(canvasState)
 			: IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
@@ -816,7 +827,8 @@ namespace
 		const ui::GraphView& graphView = frame.m_Graph;
 
 		const bool isOnNothing = canvasState.m_HoveredNode == ui::INVALID_INDEX &&
-			canvasState.m_HoveredSocket == ui::INVALID_INDEX && canvasState.m_HoveredFrame == ui::INVALID_INDEX &&
+			canvasState.m_HoveredSocket == ui::INVALID_INDEX &&
+			canvasState.m_HoveredFrame == ui::INVALID_INDEX &&
 			canvasState.m_HoveredLink == ui::INVALID_INDEX;
 
 		// With Space held the button pans.
@@ -1477,7 +1489,7 @@ namespace ui
 		// A requested cancel lasts while the left button is still down, and for the frames its queued events need.
 		frame.m_IsCancelRequested = canvasState.m_DragCancelFrame != ui::NO_DRAG_CANCEL &&
 			(ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
-			 ImGui::GetFrameCount() - canvasState.m_DragCancelFrame <= ui::DRAG_CANCEL_SETTLE_FRAMES);
+				ImGui::GetFrameCount() - canvasState.m_DragCancelFrame <= ui::DRAG_CANCEL_SETTLE_FRAMES);
 
 		if (!frame.m_IsCancelRequested)
 		{
@@ -1487,11 +1499,12 @@ namespace ui
 		// The right button of a right drag is that drag itself, so only Escape cancels it. A request leaves a pan alone:
 		// the gesture that asked for it pans with the middle button.
 		frame.m_IsDragCancelled = canvasState.m_DragType != ui::DragType::NONE &&
-			((frame.m_IsCancelRequested && canvasState.m_DragType != ui::DragType::PAN &&
-			  canvasState.m_DragType != ui::DragType::RIGHT_BUTTON) ||
-			 ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
-			 (canvasState.m_DragType != ui::DragType::RIGHT_BUTTON &&
-			 	ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
+			((frame.m_IsCancelRequested &&
+				canvasState.m_DragType != ui::DragType::PAN &&
+				canvasState.m_DragType != ui::DragType::RIGHT_BUTTON) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+				(canvasState.m_DragType != ui::DragType::RIGHT_BUTTON &&
+					ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
 
 		if (frame.m_IsDragCancelled)
 		{
@@ -1535,8 +1548,11 @@ namespace ui
 		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
 		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here. The
 		// press that closes the popup of a value only ends that edit: the selection stays.
-		bool shouldStartBoxSelect = !frame.m_Hovered && frame.m_IsHoveredBelowPopup &&
-			canvasState.m_DragType == ui::DragType::NONE && !frame.m_IsOverOverlay && !frame.m_IsSpaceHeld;
+		bool shouldStartBoxSelect = !frame.m_Hovered &&
+			frame.m_IsHoveredBelowPopup &&
+			canvasState.m_DragType == ui::DragType::NONE &&
+			!frame.m_IsOverOverlay &&
+			!frame.m_IsSpaceHeld;
 
 		if (shouldStartBoxSelect)
 		{
@@ -1565,8 +1581,11 @@ namespace ui
 		// A physical right click that cancelled a drag starts nothing. A requested cancel can accompany a touch click.
 		const bool isRightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
 
-		if ((!frame.m_IsDragCancelled || frame.m_IsCancelRequested) && canvasState.m_DragType == ui::DragType::NONE &&
-			frame.m_IsHoveredBelowPopup && !frame.m_IsOverOverlay && isRightClicked)
+		if ((!frame.m_IsDragCancelled || frame.m_IsCancelRequested) &&
+			canvasState.m_DragType == ui::DragType::NONE &&
+			frame.m_IsHoveredBelowPopup &&
+			!frame.m_IsOverOverlay &&
+			isRightClicked)
 		{
 			canvasState.m_DragType = ui::DragType::RIGHT_BUTTON;
 			canvasState.m_DragStart = frame.m_MouseScreen;

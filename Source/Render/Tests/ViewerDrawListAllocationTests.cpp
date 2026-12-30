@@ -41,7 +41,8 @@ namespace
 	}
 
 	// One frame of list building; returns how many allocations it made. Nothing of the test itself runs while counting.
-	u64 BuildAndCountAllocations(
+	u64 BuildAndCountAllocations
+	(
 		render::ViewerDrawLists& lists,
 		const std::vector<render::ViewerDraw>& draws,
 		const std::vector<render::ViewerMaterial>& materials,
@@ -59,7 +60,8 @@ namespace
 	}
 
 	// One frame of list and batch building, as ViewerRender does it; returns how many allocations it made.
-	u64 BuildBatchesAndCountAllocations(
+	u64 BuildBatchesAndCountAllocations
+	(
 		render::ViewerDrawLists& lists,
 		const std::vector<render::ViewerDraw>& draws,
 		const std::vector<render::ViewerMaterial>& materials,
@@ -77,7 +79,8 @@ namespace
 	}
 
 	// Lists and batches of one frame, without counting.
-	void BuildBatches(
+	void BuildBatches
+	(
 		render::ViewerDrawLists& lists,
 		const std::vector<render::ViewerDraw>& draws,
 		const std::vector<render::ViewerMaterial>& materials,

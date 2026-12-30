@@ -418,8 +418,11 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			locals[i] = { .m_Center = RandomVec3(random, 20.0f),
-				.m_Radius = random.Range(0.1f, 5.0f) };
+			locals[i] =
+			{
+				.m_Center = RandomVec3(random, 20.0f),
+				.m_Radius = random.Range(0.1f, 5.0f),
+			};
 
 			transforms[i] = RandomAffine(random);
 		}
@@ -632,15 +635,15 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 		cursor += actual ? 1u : 0u;
 
 		if (BoundaryMargin
-			(
-				frustum,
-				{
-					.x = x[i],
-					.y = y[i],
-					.z = z[i],
-				},
-				radius[i]
-			) > CULL_BOUNDARY_TOLERANCE)
+		(
+			frustum,
+			{
+				.x = x[i],
+				.y = y[i],
+				.z = z[i],
+			},
+			radius[i]
+		) > CULL_BOUNDARY_TOLERANCE)
 		{
 			CHECK(actual == expected);
 		}

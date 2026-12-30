@@ -130,7 +130,8 @@ namespace render
 		cost.m_VertexUniformBytes += size;
 	}
 
-	inline void PushFragmentConstants(
+	inline void PushFragmentConstants
+	(
 		render::Device& device,
 		render::ViewerFrameCost& cost,
 		u32 slot,

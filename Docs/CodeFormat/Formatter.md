@@ -15,7 +15,8 @@ These two passes are on by default.
 
 - `paren-own-line`:
   long call layout: `name(` + arguments on the following lines + `)` first on its line becomes `name` / `(` on its own line at the indentation of `)` / arguments / `)`.
-  Skipped for control keywords (`if`, `for`, `while`, ...), for definitions with a body, and when `(` is followed by a comment on its line.
+  Skipped for control keywords (`if`, `for`, `while`, ...) and when `(` is followed by a comment on its line.
+  A definition with a body moves only with `ParenOwnLine: All`.
   It is a definition when a `{`, a `:` constructor initializer or an `= ...` other than `= 0`, `= default`, `= delete` comes after the `)` and its qualifiers.
   Qualifiers are `const`, `noexcept`, `override`, `final`, `volatile`, a `-> type` or a requires-clause.
   A declaration ending in `;`, `= 0;`, `= default;` or `= delete;` moves like `);`.
@@ -218,14 +219,14 @@ How the file is read:
 
 Keys with their own rules:
 
-- `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`.
+- `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, `All`, or `Off`.
   `Calls` moves `(` only for calls: a wrapped declaration keeps `Name(`, unless one of its parameters itself spans lines (a lambda default argument), then it is laid out like a call.
   `CallsAndDeclarations` moves `(` for both calls and declarations.
-- `ParenOwnLineMinArguments: 5` limits either mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
+  `All` moves it also for definitions, which are functions with a body, and for `static_assert`; PrismLab uses this mode.
+- `ParenOwnLineMinArguments: 5` limits every mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
   Joined onto the `Name(` line (with the rest of the `)` line, trailing comments left out) they would not fit; shorter lists, and lists the author broke that would fit, keep their layout.
   A list with a comment inside never fits.
   Template argument commas do not count.
-  A definition with a body (`)` followed by `{`) is never moved.
   Absent or 0: every wrapped list qualifies.
 - `ExpandInitializer` holds `MinFields` and `MatrixSize`; giving either switches the pass on.
   `Enabled: false` in that section switches it off whichever line comes first.
@@ -234,6 +235,22 @@ Keys with their own rules:
   A file whose path below the `.codeformat` folder contains one of them as whole segments (a `A/B` entry must match as a run) is never changed.
   This holds from the command line (`-i`, `--check`, `--stdin` with `--assume-filename`) and from `--server` (the text comes back unchanged, range requests give no edits).
   One entry may be written without brackets.
+
+### FinalLayout
+
+With `FinalLayout: true` the pipeline ends with one more step, after clang-format, the passes and `KeepAuthorBreaks`.
+It gives each construct that spans several lines one fixed layout:
+
+- **Calls:** the name, `(`, one argument per line, `)`; a single `{ }` argument is laid out the same way.
+- **Braced lists:** `{`, one element per line with a trailing comma, `}`. Rows with several plain values keep their rows.
+- **Field values:** the value of `.m_Name =` stays on that line when it fits `ColumnLimit`.
+- **Conditions:** when one `&&` or `||` ends a line, every one on that bracket level does.
+- **Ternaries:** `?` and `:` lead their lines in the same column; in a chain, only every `:` does.
+- **Comments:** a `//` comment that opens a block stands level with the code below it.
+
+A construct on one line stays on one line.
+The step changes only whitespace and adds trailing commas.
+It runs on whole files only, not on `--lines` ranges.
 
 ### KeepAuthorBreaks and OneOperandPerLine
 

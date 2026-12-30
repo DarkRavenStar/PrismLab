@@ -145,14 +145,14 @@ namespace editor_host
 		};
 
 		if (editor::InitializeMSDFTextHost
-			(
-				msdfText,
-				host.m_Window.m_Renderer,
-				msdfFonts,
-				ui::TextStyle{},
-				host.m_Jobs,
-				allocator
-			))
+		(
+			msdfText,
+			host.m_Window.m_Renderer,
+			msdfFonts,
+			ui::TextStyle{},
+			host.m_Jobs,
+			allocator
+		))
 		{
 			ui::SetMSDFText
 			(

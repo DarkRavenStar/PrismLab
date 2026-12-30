@@ -31,7 +31,8 @@ namespace ui
 		};
 
 		// While a link is dragged, whether this socket accepts it (glows) or not (dims).
-		PinHighlight ClassifyPin(
+		PinHighlight ClassifyPin
+		(
 			const CanvasState& state,
 			const GraphView& graph,
 			const CanvasGPUBuildInput& input,
@@ -65,7 +66,8 @@ namespace ui
 		}
 
 		// The pin of one socket: shape extents in graph units (the ring is CANVAS_SOCKET_RING_WIDTH wider than the fill).
-		PinGPU MakePin(
+		PinGPU MakePin
+		(
 			const CanvasState& state,
 			const GraphView& graph,
 			const CanvasGPUBuildInput& input,

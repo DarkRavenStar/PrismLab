@@ -165,7 +165,8 @@ namespace editor_host
 	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and
 	// returns false.
 	// `isNativeRefused`: native Vulkan already failed to start by default, so the window takes an SDL renderer.
-	bool CreateHostWindow(
+	bool CreateHostWindow
+	(
 		const editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		bool isHeadless,
@@ -272,7 +273,8 @@ namespace editor_host
 	// Creates the ImGui context and starts its two SDL backends. A backend that fails is logged and what did start is shut
 	// down again (the context included), so the caller has only the renderer, the window and SDL left to tear down.
 	// `layoutFile` outlives the context.
-	bool InitializeImGui(
+	bool InitializeImGui
+	(
 		const HostWindow& window,
 		const editor_host::HostArguments& options,
 		bool isHeadless,
@@ -392,11 +394,9 @@ namespace editor_host
 		(
 			"UI scale %.2f (%s): window %d x %d, framebuffer %d x %d, display scale %.2f, pixel density %.2f",
 			static_cast<double>(scale),
-			editor::IsValidUIScale(userScale)
-				? "preferences"
-				: editor::IsValidUIScale(host.m_Options.m_UIScale)
-				? "--ui-scale"
-																   : (host.m_IsHeadless ? "headless" : "display"),
+			editor::IsValidUIScale(userScale)                      ? "preferences"
+				: editor::IsValidUIScale(host.m_Options.m_UIScale) ? "--ui-scale"
+				: (host.m_IsHeadless ? "headless" : "display"),
 			width,
 			height,
 			pixelWidth,
@@ -543,7 +543,9 @@ namespace editor_host
 			isPowerSave ? loop.m_DefaultIdleAfterFrames : std::numeric_limits<u32>::max();
 
 		loop.m_IdleRedrawConfig.m_IsEnabled = isPowerSave && loop.m_IsIdleRedrawAllowed;
-		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled && !hasInputEvent &&
+		workspace.m_IsIdleThrottled = isPowerSave &&
+			loop.m_FrameLimiterConfig.m_IsEnabled &&
+			!hasInputEvent &&
 			loop.m_FrameLimiterState.m_UnchangedFrameCount >= loop.m_FrameLimiterConfig.m_IdleAfterFrames;
 
 		// Once the tour has ended or the user has taken over, the on-screen keyboard is theirs again.

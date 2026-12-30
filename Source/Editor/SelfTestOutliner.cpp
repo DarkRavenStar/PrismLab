@@ -43,8 +43,11 @@ namespace
 		}
 
 		// The indent and the tree arrow grow with the UI scale: an unscaled offset lands on the arrow at scale 2.
-		point = { .x = rect->m_MinX + ui::Scaled(60.0f),
-			.y = (rect->m_MinY + rect->m_MaxY) * 0.5f };
+		point =
+		{
+			.x = rect->m_MinX + ui::Scaled(60.0f),
+			.y = (rect->m_MinY + rect->m_MaxY) * 0.5f,
+		};
 
 		return true;
 	}
@@ -138,11 +141,14 @@ namespace editor::self_test
 		}
 
 		const editor::SelfTestOutlinerNodes& nodes = context.m_Outliner;
-		const scene::NodeHandle expected[] = { nodes.m_Rig,
+		const scene::NodeHandle expected[] =
+		{
+			nodes.m_Rig,
 			nodes.m_Arm,
 			nodes.m_Hand,
 			nodes.m_Leg,
-			nodes.m_Prop };
+			nodes.m_Prop,
+		};
 
 		const u32 depths[] = { 0, 1, 2, 1, 0 };
 
@@ -209,8 +215,8 @@ namespace editor::self_test
 
 				const bool hasHistoryState =
 					CASE == OutlinerToolbarCase::UNDO
-					? scene::CanRedo(panel.m_History)
-					: scene::CanUndo(panel.m_History);
+						? scene::CanRedo(panel.m_History)
+						: scene::CanUndo(panel.m_History);
 
 				return hasHistoryState;
 			}
@@ -559,8 +565,11 @@ namespace editor::self_test
 		const bool canRedo = document.CanRedo();
 		const u32 revision = document.Revision();
 
-		return before.m_SceneUndoCount > 0 && sceneUndoCount == before.m_SceneUndoCount - 1 &&
-			before.m_UndoLabel == undoLabel && before.m_CanRedo == canRedo && before.m_Revision == revision;
+		return before.m_SceneUndoCount > 0 &&
+			sceneUndoCount == before.m_SceneUndoCount - 1 &&
+			before.m_UndoLabel == undoLabel &&
+			before.m_CanRedo == canRedo &&
+			before.m_Revision == revision;
 	}
 
 	template <bool USE_SHIFT_Z>
@@ -682,7 +691,9 @@ namespace editor::self_test
 		scene::SceneTables loaded;
 		const scene::SceneCheck result = scene::SceneFromJSON(loaded, text, *panel.m_Registry);
 		scene::UpdateTransformsSerial(loaded);
-		context.m_Case.m_IsRoundTripEqual = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
+		context.m_Case.m_IsRoundTripEqual = !text.empty() &&
+			result.m_IsValid &&
+			scene::NodeCount(loaded) == nodeCount &&
 			scene::SceneChecksum(loaded) == checksum;
 	}
 

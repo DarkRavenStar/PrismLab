@@ -56,7 +56,8 @@ namespace
 	}
 
 	// `block` holds ParameterRowCount(places) rows of zeros; every value goes to its place.
-	void FillParameterBlock(
+	void FillParameterBlock
+	(
 		std::span<const material::ParameterPlace> places,
 		std::span<const material::Vec4> values,
 		std::span<f32> block

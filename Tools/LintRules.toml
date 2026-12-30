@@ -189,7 +189,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"] # a tool built in 
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 323
+max_uses = 312
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -213,7 +213,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
-max_uses = 1105
+max_uses = 543
 
 [[regex_rules]]
 id = "no_void_cast_unused"

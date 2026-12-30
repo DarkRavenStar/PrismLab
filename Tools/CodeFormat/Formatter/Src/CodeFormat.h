@@ -177,6 +177,7 @@ namespace codeformat
 		OFF,
 		CALLS,
 		CALLS_AND_DECLARATIONS,
+		ALL, // also functions with a body, and static_assert
 	};
 
 	constexpr u32 DEFAULT_MAX_PIPELINE_ROUNDS = 4;
@@ -186,7 +187,7 @@ namespace codeformat
 	struct FormatOptions
 	{
 		bool m_ParenOwnLine = true;
-		// Which statements the paren pass splits: none, calls, or calls and declarations.
+		// Which statements the paren pass splits: none, calls, calls and declarations, or also functions with a body.
 		ParenOwnLineMode m_ParenOwnLineMode = ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 		bool m_TrailingComma = true;
 		// paren-own-line: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level
@@ -222,6 +223,8 @@ namespace codeformat
 		bool m_TemplateArgsOwnLine = false;
 		bool m_BlankLineGroupsAroundMultiLineStatements = false;
 		bool m_KeepAuthorBreaks = false;
+		// after everything else: calls, lists, field values, conditions and ternaries that span lines get one fixed layout
+		bool m_FinalLayout = false;
 		// trailing-comment-above: a trailing `//` comment that makes its statement longer than m_ColumnLimit moves to its own line
 		// above it.
 		bool m_TrailingCommentAbove = false;
@@ -558,6 +561,10 @@ namespace codeformat
 
 	// Puts the recorded breaks into `formatted` wherever the same tokens appear; true when `out` differs from `formatted`.
 	bool RestoreAuthorBreaks(std::string_view formatted, const AuthorBreaks& breaks, std::string& out);
+
+	// FinalLayout: gives calls, braced lists, designated fields, conditions and ternaries that span lines one fixed layout, as the
+	// last step of a whole-file run; true when `out` differs from `formatted`. See FinalLayout.cpp.
+	bool ApplyFinalLayout(std::string_view formatted, const FormatOptions& options, std::string& out);
 
 	// A document kept between requests (editor server): tokens survive edits, so a small edit re-lexes only the damaged
 	// tokens, and range formatting scans only around the requested lines. Text offsets are bytes.

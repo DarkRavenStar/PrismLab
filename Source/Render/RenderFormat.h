@@ -163,7 +163,8 @@ namespace render
 			.m_IsDepth = true,
 		},
 	};
-	static_assert(
+	static_assert
+	(
 		sizeof TEXTURE_FORMAT_INFO / sizeof TEXTURE_FORMAT_INFO[0] == TEXTURE_FORMAT_COUNT,
 		"one row per TextureFormat"
 	);

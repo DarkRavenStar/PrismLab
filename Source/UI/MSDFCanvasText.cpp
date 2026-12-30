@@ -23,9 +23,13 @@ namespace
 		const bool isSameShadowColor =
 			std::equal(std::begin(a.m_ShadowColor), std::end(a.m_ShadowColor), std::begin(b.m_ShadowColor));
 
-		return a.m_Weight == b.m_Weight && a.m_OutlineWidth == b.m_OutlineWidth && isSameOutlineColor &&
-			a.m_ShadowOffsetX == b.m_ShadowOffsetX && a.m_ShadowOffsetY == b.m_ShadowOffsetY &&
-			a.m_ShadowSoftness == b.m_ShadowSoftness && isSameShadowColor;
+		return a.m_Weight == b.m_Weight &&
+			a.m_OutlineWidth == b.m_OutlineWidth &&
+			isSameOutlineColor &&
+			a.m_ShadowOffsetX == b.m_ShadowOffsetX &&
+			a.m_ShadowOffsetY == b.m_ShadowOffsetY &&
+			a.m_ShadowSoftness == b.m_ShadowSoftness &&
+			isSameShadowColor;
 	}
 
 	// True when text of `a` and `b` can share one begin callback, texture bind and draw: the backends point at the same
@@ -36,8 +40,11 @@ namespace
 		const bool isSameStyle = IsSameTextStyle(a.m_Style, b.m_Style);
 
 		return &a == &b ||
-			(a.m_AtlasTexture == b.m_AtlasTexture && a.m_BeginCallback == b.m_BeginCallback &&
-			 a.m_EndCallback == b.m_EndCallback && a.m_HostData == b.m_HostData && isSameStyle);
+			(a.m_AtlasTexture == b.m_AtlasTexture &&
+				a.m_BeginCallback == b.m_BeginCallback &&
+				a.m_EndCallback == b.m_EndCallback &&
+				a.m_HostData == b.m_HostData &&
+				isSameStyle);
 	}
 
 	// Cuts an axis-aligned glyph quad (vertices 0 top-left, 2 bottom-right) at a clip rectangle into `out` (which may be
@@ -230,7 +237,8 @@ namespace ui
 		return MeasureTextWidth(*backend.m_Atlas, text, ui::PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight));
 	}
 
-	void AddMSDFText(
+	void AddMSDFText
+	(
 		ImDrawList* drawList,
 		const ui::MSDFTextBackend& backend,
 		f32 lineHeight,
@@ -260,7 +268,8 @@ namespace ui
 		drawList->AddCallback(backend.m_EndCallback, const_cast<ui::MSDFTextBackend*>(&backend));
 	}
 
-	bool QueueMSDFText(
+	bool QueueMSDFText
+	(
 		MSDFTextBatch& batch,
 		const ui::MSDFTextBackend& backend,
 		f32 lineHeight,

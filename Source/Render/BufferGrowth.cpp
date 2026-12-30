@@ -7,7 +7,8 @@
 
 namespace render
 {
-	core::BufferGrowth GrowBuffer(
+	core::BufferGrowth GrowBuffer
+	(
 		Device& device,
 		BufferHandle& handle,
 		u32& capacityBytes,

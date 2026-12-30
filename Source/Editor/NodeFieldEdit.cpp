@@ -24,7 +24,8 @@ namespace
 		static_cast<u32>(offsetof(editor::NodeSettings, m_IsActive)),
 	};
 	// Adding a field to NodeSettings fails here until the new field is classified (flag or not) in FLAG_OFFSETS.
-	static_assert(
+	static_assert
+	(
 		sizeof(editor::NodeSettings) == sizeof(bool) * std::size(FLAG_OFFSETS) + sizeof(f32),
 		"NodeSettings changed: list its new bool fields in FLAG_OFFSETS"
 	);
@@ -73,7 +74,8 @@ namespace
 		return std::isnan(width);
 	}
 
-	void AddChange(
+	void AddChange
+	(
 		editor::NodeFieldChanges& changes,
 		const ui::NodeRow& row,
 		u32 node,
@@ -113,7 +115,8 @@ namespace
 	}
 
 	// Appends the change of one field for every node in `nodes` except `target`.
-	void AddChangeToOtherNodes(
+	void AddChangeToOtherNodes
+	(
 		editor::NodeFieldChanges& changes,
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> nodes,
@@ -132,7 +135,8 @@ namespace
 	}
 
 	// When the edit turns the "active" field of the target on, clears that field of every other live node.
-	void ClearActiveOfOtherNodes(
+	void ClearActiveOfOtherNodes
+	(
 		editor::NodeFieldChanges& changes,
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> liveNodes,
@@ -159,7 +163,8 @@ namespace
 
 namespace editor
 {
-	editor::NodeFieldChanges PlanNodeFieldChanges(
+	editor::NodeFieldChanges PlanNodeFieldChanges
+	(
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> liveNodes,
 		u32 target,

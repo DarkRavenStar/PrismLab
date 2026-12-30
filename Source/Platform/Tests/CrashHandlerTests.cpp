@@ -465,10 +465,13 @@ namespace
 		std::free(memory);
 	}
 
-	const core::AllocatorFunctions COUNTING_FUNCTIONS = { CountingAllocate,
+	const core::AllocatorFunctions COUNTING_FUNCTIONS =
+	{
+		CountingAllocate,
 		CountingResize,
 		CountingFree,
-		nullptr };
+		nullptr,
+	};
 } // namespace
 #endif
 

@@ -8,7 +8,8 @@
 
 static const float PI = 3.14159265;
 
-float4 ShadeForwardMaterial(
+float4 ShadeForwardMaterial
+(
 	float3 baseColor,
 	float metallic,
 	float roughnessIn,
@@ -52,7 +53,8 @@ float4 ShadeForwardMaterial(
 }
 
 // The fixed forward path uses factor-only lighting.
-float4 ShadeForward(
+float4 ShadeForward
+(
 	float3 baseColor,
 	float metallic,
 	float roughness,

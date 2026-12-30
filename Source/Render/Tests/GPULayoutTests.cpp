@@ -66,10 +66,13 @@ namespace
 	// True when a table load of the bindless shader names a number as its offset: `, 16)` or `+ 48)`.
 	bool HasLiteralOffset(const std::string& text)
 	{
-		const char* const loads[] = { "LoadHeap(",
+		const char* const loads[] =
+		{
+			"LoadHeap(",
 			"LoadHeapUint(",
 			"LoadAddress(",
-			"LoadAddressUint(" };
+			"LoadAddressUint(",
+		};
 
 		for (const char* load : loads)
 		{
@@ -87,8 +90,10 @@ namespace
 				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<u8>(offset[0]));
 
 				const size_t plus = offset.find("+ ");
-				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
-					std::isdigit(static_cast<u8>(offset[plus + 2])) && offset.find(" * BINDLESS_", plus) == std::string::npos;
+				const bool addsNumber = plus != std::string::npos &&
+					plus + 2 < offset.size() &&
+					std::isdigit(static_cast<u8>(offset[plus + 2])) &&
+					offset.find(" * BINDLESS_", plus) == std::string::npos;
 
 				if (startsWithNumber || addsNumber)
 				{

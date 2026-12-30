@@ -21,7 +21,8 @@ namespace
 
 	// Copies every uniform section of the old ring packed from the start of the new one, recording each new offset and the
 	// end of the packed data in `cursor`; false (the new ring destroyed) when the sections do not fit in `capacity`.
-	bool CopyPackedUniformSections(
+	bool CopyPackedUniformSections
+	(
 		render::vulkan::VulkanDevice& vk,
 		const render::vulkan::FrameDataRing& ring,
 		render::vulkan::FrameDataRing& grown,
@@ -61,7 +62,8 @@ namespace
 	}
 
 	// Copies each uniform section to the same offset in the grown ring.
-	static void CopyUniformSectionsInPlace(
+	static void CopyUniformSectionsInPlace
+	(
 		const render::vulkan::VulkanDevice& vk,
 		const render::vulkan::FrameDataRing& ring,
 		render::vulkan::FrameDataRing& grown
@@ -78,7 +80,8 @@ namespace
 	}
 
 	// Points every stage's uniform slots at their packed offsets and moves the frame-data cursor there.
-	static void ApplyPackedUniformOffsets(
+	static void ApplyPackedUniformOffsets
+	(
 		render::vulkan::VulkanDevice& vk,
 		const u32 (&packedOffsets)[render::vulkan::SHADER_STAGE_COUNT][render::MAX_UNIFORM_SLOTS],
 		u64 cursor
@@ -193,7 +196,8 @@ namespace render
 	namespace vulkan
 	{
 		// A pool for `maxSets` resource sets of the compat layouts.
-		bool CreateDescriptorPool(
+		bool CreateDescriptorPool
+		(
 			render::vulkan::VulkanDevice& vk,
 			u32 maxSets,
 			VkDescriptorPoolCreateFlags flags,
@@ -221,7 +225,9 @@ namespace render
 
 		bool IsUniformOnly(const render::vulkan::SetLayoutKey& key)
 		{
-			return key.m_UniformCount > 0 && key.m_SamplerCount == 0 && key.m_StorageImageCount == 0 &&
+			return key.m_UniformCount > 0 &&
+				key.m_SamplerCount == 0 &&
+				key.m_StorageImageCount == 0 &&
 				key.m_StorageBufferCount == 0;
 		}
 
@@ -283,7 +289,8 @@ namespace render
 		}
 
 		// The one set of a uniform-only layout: every binding points at the ring's buffer, and draws pass dynamic offsets.
-		VkDescriptorSet AllocateUniformSet(
+		VkDescriptorSet AllocateUniformSet
+		(
 			render::vulkan::VulkanDevice& vk,
 			const render::vulkan::FrameDataRing& ring,
 			VkDescriptorSetLayout layout,
@@ -445,14 +452,24 @@ namespace render
 
 			if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
 			{
-				vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
-					.metadata = item.m_TextureSlotMetadata });
+				vk.m_TextureIndices->free
+				(
+					{
+						.offset = item.m_TextureSlot,
+						.metadata = item.m_TextureSlotMetadata,
+					}
+				);
 			}
 
 			if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
 			{
-				vk.m_BufferIndices->free({ .offset = item.m_BufferSlot,
-					.metadata = item.m_BufferSlotMetadata });
+				vk.m_BufferIndices->free
+				(
+					{
+						.offset = item.m_BufferSlot,
+						.metadata = item.m_BufferSlotMetadata,
+					}
+				);
 			}
 		}
 
@@ -587,7 +604,8 @@ namespace render
 	{
 		handles = VulkanPresentationHandles{};
 
-		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
+		if (device.m_Backend != DeviceBackend::VULKAN ||
+			device.m_Vulkan == nullptr ||
 			device.m_Vulkan->m_Surface == VK_NULL_HANDLE)
 		{
 			return false;
@@ -734,7 +752,8 @@ namespace render
 
 	void WaitVulkanDeviceIdle(render::Device& device)
 	{
-		if (device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr &&
+		if (device.m_Backend == DeviceBackend::VULKAN &&
+			device.m_Vulkan != nullptr &&
 			device.m_Vulkan->m_Device != VK_NULL_HANDLE)
 		{
 			vkDeviceWaitIdle(device.m_Vulkan->m_Device);

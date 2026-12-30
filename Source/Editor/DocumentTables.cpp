@@ -40,10 +40,13 @@ namespace
 
 namespace
 {
-	const char* const GRAPH_DOCUMENT_OP_NAMES[] = { "NODE_ROW",
+	const char* const GRAPH_DOCUMENT_OP_NAMES[] =
+	{
+		"NODE_ROW",
 		"SOCKET_ROW",
 		"NODE_SETTINGS",
-		"FRAMES" };
+		"FRAMES",
+	};
 
 	// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
 	std::vector<u8> EncodeFrames(std::span<const ui::FrameRow> frames, const std::vector<std::string>& titles)
@@ -156,7 +159,8 @@ namespace
 	}
 
 	// Adds one link of an insertion between the new nodes; false when a node or socket is missing or the graph refuses it.
-	bool AddInsertedLink(
+	bool AddInsertedLink
+	(
 		editor::DocumentTables& tables,
 		const editor::InsertionResult& result,
 		const editor::InsertedLink& link
@@ -228,22 +232,30 @@ namespace
 	// only: it must leave the pointers, the type ids and the counts that index other tables as they are.
 	bool HasSameDeclaration(const ui::NodeRow& patched, const ui::NodeRow& row)
 	{
-		return patched.m_Title == row.m_Title && patched.m_Category == row.m_Category &&
-			patched.m_FirstSocket == row.m_FirstSocket && patched.m_OutputCount == row.m_OutputCount &&
-			patched.m_InputCount == row.m_InputCount && patched.m_Badge == row.m_Badge &&
-			patched.m_PreviewPixels == row.m_PreviewPixels && patched.m_PreviewResolution == row.m_PreviewResolution &&
+		return patched.m_Title == row.m_Title &&
+			patched.m_Category == row.m_Category &&
+			patched.m_FirstSocket == row.m_FirstSocket &&
+			patched.m_OutputCount == row.m_OutputCount &&
+			patched.m_InputCount == row.m_InputCount &&
+			patched.m_Badge == row.m_Badge &&
+			patched.m_PreviewPixels == row.m_PreviewPixels &&
+			patched.m_PreviewResolution == row.m_PreviewResolution &&
 			patched.m_Key == row.m_Key;
 	}
 
 	bool HasSameDeclaration(const ui::SocketRow& patched, const ui::SocketRow& row)
 	{
-		return patched.m_Name == row.m_Name && patched.m_Type == row.m_Type && patched.m_Shape == row.m_Shape &&
-			patched.m_HasValue == row.m_HasValue && patched.m_TypeId == row.m_TypeId &&
+		return patched.m_Name == row.m_Name &&
+			patched.m_Type == row.m_Type &&
+			patched.m_Shape == row.m_Shape &&
+			patched.m_HasValue == row.m_HasValue &&
+			patched.m_TypeId == row.m_TypeId &&
 			patched.m_ComponentCount == row.m_ComponentCount;
 	}
 
 	template <typename Rows>
-	undo::UndoError ApplyValueBytes(
+	undo::UndoError ApplyValueBytes
+	(
 		Rows& rows,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -341,7 +353,8 @@ namespace editor
 
 	// The sockets of `node` by slot, in one walk of its socket list: outputs[slot] and inputs[slot] (a null handle where the
 	// node has none). graph::FindSocket walks the list for every socket, which is O(sockets^2) for a node.
-	void CollectNodeSockets(
+	void CollectNodeSockets
+	(
 		const graph::Graph& graph,
 		graph::NodeHandle node,
 		u32 outputCount,
@@ -372,7 +385,8 @@ namespace editor
 	}
 
 	// Creates the graph node and its sidecar rows. Outputs first, then inputs (the canvas order).
-	u32 CreateNode(
+	u32 CreateNode
+	(
 		DocumentTables& tables,
 		const ui::NodeRow& row,
 		u32 nodeType,
@@ -625,11 +639,13 @@ namespace editor
 
 			if (graph::FindLinkRecord(tables.m_Graph, handle, &record) == graph::Error::NONE)
 			{
-				tables.m_View.m_Links.push_back(
-				{
-					.m_FromSocket = socketToView[record.m_FromSocket.m_Index],
-					.m_ToSocket = socketToView[record.m_ToSocket.m_Index],
-				});
+				tables.m_View.m_Links.push_back
+				(
+					{
+						.m_FromSocket = socketToView[record.m_FromSocket.m_Index],
+						.m_ToSocket = socketToView[record.m_ToSocket.m_Index],
+					}
+				);
 
 				tables.m_View.m_LinkHandles.push_back(handle);
 			}
@@ -641,20 +657,23 @@ namespace editor
 		EnsureView(tables);
 
 		return
-		{ .m_Nodes = std::span<const ui::NodeRow>(tables.m_View.m_Nodes),
-				 .m_Sockets = std::span<const ui::SocketRow>(tables.m_View.m_Sockets),
-				 .m_Links = std::span<const ui::LinkRow>(tables.m_View.m_Links),
-				 .m_Frames = std::span<const ui::FrameRow>(tables.m_Sidecar.m_Frames),
-				 .m_TypeCompatibility = std::span<const u8>(tables.m_View.m_TypeCompatibility),
-				 .m_TypeCount = tables.m_Graph.m_TypeRules.m_TypeCount,
-				 .m_Revision = tables.m_Revision };
+		{
+			.m_Nodes = std::span<const ui::NodeRow>(tables.m_View.m_Nodes),
+			.m_Sockets = std::span<const ui::SocketRow>(tables.m_View.m_Sockets),
+			.m_Links = std::span<const ui::LinkRow>(tables.m_View.m_Links),
+			.m_Frames = std::span<const ui::FrameRow>(tables.m_Sidecar.m_Frames),
+			.m_TypeCompatibility = std::span<const u8>(tables.m_View.m_TypeCompatibility),
+			.m_TypeCount = tables.m_Graph.m_TypeRules.m_TypeCount,
+			.m_Revision = tables.m_Revision,
+		};
 	}
 
 	u32 NodeTypeIndex(const DocumentTables& tables, u32 node)
 	{
 		EnsureView(tables);
 
-		return node < tables.m_View.m_NodeTypes.size() ? tables.m_View.m_NodeTypes[node]
+		return node < tables.m_View.m_NodeTypes.size()
+			? tables.m_View.m_NodeTypes[node]
 			: ui::INVALID_INDEX;
 	}
 
@@ -677,7 +696,8 @@ namespace editor
 		.m_Apply = &ApplyDocumentChange,
 	};
 
-	undo::UndoError ApplyDocumentChange(
+	undo::UndoError ApplyDocumentChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -777,7 +797,8 @@ namespace editor
 		);
 	}
 
-	void RecordFrames(
+	void RecordFrames
+	(
 		DocumentTables& tables,
 		std::span<const ui::FrameRow> beforeFrames,
 		const std::vector<std::string>& beforeTitles
@@ -1026,7 +1047,8 @@ namespace editor
 		const std::size_t linkCount = viewCache.m_Links.size();
 		const std::size_t socketCount = viewCache.m_SocketHandles.size();
 
-		if (node.m_Generation == 0 || insert.m_Link >= linkCount ||
+		if (node.m_Generation == 0 ||
+			insert.m_Link >= linkCount ||
 			insert.m_InputSocket >= socketCount ||
 			insert.m_OutputSocket >= socketCount)
 		{
@@ -1118,7 +1140,8 @@ namespace editor
 			return true; // the link is there already: nothing changes, so nothing is recorded
 		}
 
-		if (movedLink < linkCount && tables.m_View.m_Links[movedLink].m_FromSocket == outputSocket &&
+		if (movedLink < linkCount &&
+			tables.m_View.m_Links[movedLink].m_FromSocket == outputSocket &&
 			tables.m_View.m_Links[movedLink].m_ToSocket == inputSocket)
 		{
 			return true; // moved to where it is
@@ -1184,7 +1207,8 @@ namespace editor
 		BumpRevision(tables);
 	}
 
-	void RemoveSelection(
+	void RemoveSelection
+	(
 		DocumentTables& tables,
 		const ui::SelectionBitset& nodes,
 		const ui::SelectionBitset& frames,
@@ -1349,7 +1373,8 @@ namespace editor
 		BumpRevision(tables);
 	}
 
-	void EditNodeFields(
+	void EditNodeFields
+	(
 		DocumentTables& tables,
 		u32 node,
 		const ui::SelectionBitset& selection,

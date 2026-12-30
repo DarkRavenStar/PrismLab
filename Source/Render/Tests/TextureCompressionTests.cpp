@@ -183,7 +183,8 @@ namespace
 	}
 
 	// Compresses, then checks sizes of every level and the PSNR of level 0 over `channels`.
-	void CheckRoundTrip(
+	void CheckRoundTrip
+	(
 		const char* name,
 		const std::vector<u8>& source,
 		rg::TextureRole role,
@@ -547,8 +548,9 @@ TEST_CASE("TextureMips_FallbackChainRenormalisesNormals")
 
 		for (u32 c = 0; c < 3; ++c)
 		{
-			const int byte = isFallback ? FallbackByte(image, rg::TextureRole::NORMAL, 1, c)
-										: CompressorByte(image, rg::TextureRole::NORMAL, 1, c);
+			const int byte = isFallback
+				? FallbackByte(image, rg::TextureRole::NORMAL, 1, c)
+				: CompressorByte(image, rg::TextureRole::NORMAL, 1, c);
 
 			vector[c] = static_cast<f32>(byte) * DECODE_SCALE - 1.0f;
 		}

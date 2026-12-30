@@ -165,12 +165,12 @@ namespace
 		void Link(graph::NodeHandle from, u32 outputSlot, graph::NodeHandle to, u32 inputSlot)
 		{
 			m_AllSucceeded &= graph::AddLink
-							  (
-								  m_Graph,
-								  graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputSlot),
-								  graph::FindSocket(m_Graph, to, graph::Direction::INPUT, inputSlot),
-								  nullptr
-							  ) == graph::Error::NONE;
+			(
+				m_Graph,
+				graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputSlot),
+				graph::FindSocket(m_Graph, to, graph::Direction::INPUT, inputSlot),
+				nullptr
+			) == graph::Error::NONE;
 		}
 
 		void SetInputDefault(graph::NodeHandle node, u32 inputSlot, f32 x, f32 y = 0.0f, f32 z = 0.0f)
@@ -346,8 +346,9 @@ namespace
 		CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
 		CHECK
 		(
-			(IsNearlyEqual(surface.m_EmissionColor.x, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.y, 0.8f) &&
-			 surface.m_EmissionColor.z == 0.0f)
+			(IsNearlyEqual(surface.m_EmissionColor.x, 0.6f) &&
+				IsNearlyEqual(surface.m_EmissionColor.y, 0.8f) &&
+				surface.m_EmissionColor.z == 0.0f)
 		);
 
 		CHECK(surface.m_GeometryNormal.z == 1.0f);
@@ -1205,13 +1206,15 @@ TEST_CASE("ParameterPackingUsesThePassedAllocator")
 	for (const material::ValueType type : types)
 	{
 		const u32 slot = static_cast<u32>(ir.m_Parameters.size());
-		ir.m_Parameters.push_back(
-		{
-			.x = 1.0f,
-			.y = 2.0f,
-			.z = 3.0f,
-			.w = 4.0f,
-		});
+		ir.m_Parameters.push_back
+		(
+			{
+				.x = 1.0f,
+				.y = 2.0f,
+				.z = 3.0f,
+				.w = 4.0f,
+			}
+		);
 
 		material::AppendInstruction(ir, material::Op::PARAMETER, type, {}, slot, {});
 	}
@@ -1281,7 +1284,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK
 		(
 			(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-			 HasCode(diagnostics, material::DiagnosticCode::NO_OUTPUT))
+				HasCode(diagnostics, material::DiagnosticCode::NO_OUTPUT))
 		);
 	}
 	{
@@ -1330,7 +1333,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK
 		(
 			(HasCode(diagnostics, material::DiagnosticCode::UNKNOWN_TYPE) &&
-			 HasCode(diagnostics, material::DiagnosticCode::SOCKET_MISMATCH))
+				HasCode(diagnostics, material::DiagnosticCode::SOCKET_MISMATCH))
 		);
 
 		CHECK(diagnostics[0].m_Message.size() > 10);
@@ -1352,7 +1355,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK
 		(
 			(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-			 HasCode(diagnostics, material::DiagnosticCode::TYPE_MISMATCH))
+				HasCode(diagnostics, material::DiagnosticCode::TYPE_MISMATCH))
 		);
 
 		CHECK((diagnostics[0].m_Node == add && diagnostics[0].m_Slot == 0));
@@ -1375,7 +1378,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK
 		(
 			(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-			 HasCode(diagnostics, material::DiagnosticCode::CYCLE))
+				HasCode(diagnostics, material::DiagnosticCode::CYCLE))
 		);
 	}
 }
@@ -1395,11 +1398,13 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 
 	const Case cases[] =
 	{
-		{ .m_Name = "attribute past the table",
-		  .m_Op = material::Op::ATTRIBUTE,
-		  .m_Type = material::ValueType::F2,
-		  .m_Immediate = static_cast<u32>(material::Attribute::COUNT),
-		  .m_ArgumentCount = 0 },
+		{
+			.m_Name = "attribute past the table",
+			.m_Op = material::Op::ATTRIBUTE,
+			.m_Type = material::ValueType::F2,
+			.m_Immediate = static_cast<u32>(material::Attribute::COUNT),
+			.m_ArgumentCount = 0,
+		},
 		{
 			.m_Name = "extract component 4",
 			.m_Op = material::Op::EXTRACT,
@@ -1414,16 +1419,20 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 			.m_Immediate = 2,
 			.m_ArgumentCount = 1,
 		},
-		{ .m_Name = "builtin past the table",
-		  .m_Op = material::Op::CALL,
-		  .m_Type = material::ValueType::F3,
-		  .m_Immediate = static_cast<u32>(material::Builtin::COUNT),
-		  .m_ArgumentCount = 2 },
-		{ .m_Name = "checker with one argument",
-		  .m_Op = material::Op::CALL,
-		  .m_Type = material::ValueType::F3,
-		  .m_Immediate = static_cast<u32>(material::Builtin::CHECKER),
-		  .m_ArgumentCount = 1 },
+		{
+			.m_Name = "builtin past the table",
+			.m_Op = material::Op::CALL,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = static_cast<u32>(material::Builtin::COUNT),
+			.m_ArgumentCount = 2,
+		},
+		{
+			.m_Name = "checker with one argument",
+			.m_Op = material::Op::CALL,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = static_cast<u32>(material::Builtin::CHECKER),
+			.m_ArgumentCount = 1,
+		},
 		{
 			.m_Name = "saturate with two arguments",
 			.m_Op = material::Op::SATURATE,
@@ -1471,13 +1480,15 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 	for (const Case& testCase : cases)
 	{
 		material::IR ir;
-		ir.m_Constants.push_back(
-		{
-			.x = 1.0f,
-			.y = 2.0f,
-			.z = 0.0f,
-			.w = 0.0f,
-		});
+		ir.m_Constants.push_back
+		(
+			{
+				.x = 1.0f,
+				.y = 2.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			}
+		);
 
 		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F2, {}, 0, {});
 		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F1, {}, 0, {});
@@ -2154,8 +2165,9 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		material::Interpret(ir, inputSlot, {}, values, &surface);
 		CHECK
 		(
-			(IsNearlyEqual(surface.m_BaseColor.x, 0.5f) && IsNearlyEqual(surface.m_BaseColor.y, 0.5f) &&
-			 surface.m_BaseColor.z == 0.0f)
+			(IsNearlyEqual(surface.m_BaseColor.x, 0.5f) &&
+				IsNearlyEqual(surface.m_BaseColor.y, 0.5f) &&
+				surface.m_BaseColor.z == 0.0f)
 		);
 
 		CHECK(surface.m_BaseColor.w == 0.0f); // colour = F3: alpha masked off
@@ -2217,7 +2229,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	CHECK
 	(
 		(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-		 HasCode(diagnostics, material::DiagnosticCode::NOT_CONSTANT))
+			HasCode(diagnostics, material::DiagnosticCode::NOT_CONSTANT))
 	);
 
 	CHECK((!diagnostics.empty() && diagnostics[0].m_Node == tex && diagnostics[0].m_Slot == 2));
@@ -2247,8 +2259,11 @@ TEST_CASE("TextureSlotMustBeTyped")
 	}
 
 	// A slot that is not a finite number: no integer to convert it to, so a diagnostic on that node and slot.
-	const f32 badSlots[] = { std::numeric_limits<f32>::quiet_NaN(),
-		std::numeric_limits<f32>::infinity() };
+	const f32 badSlots[] =
+	{
+		std::numeric_limits<f32>::quiet_NaN(),
+		std::numeric_limits<f32>::infinity(),
+	};
 
 	for (const f32 badSlot : badSlots)
 	{
@@ -3502,12 +3517,14 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 	{
 		fixtures.push_back(std::make_unique<Fixture>());
 		BuildFullGraph(*fixtures.back());
-		requests.push_back(
-		{
-			.m_Graph = &fixtures.back()->m_Graph,
-			.m_Defaults = &fixtures.back()->m_Defaults,
-			.m_Options = {},
-		});
+		requests.push_back
+		(
+			{
+				.m_Graph = &fixtures.back()->m_Graph,
+				.m_Defaults = &fixtures.back()->m_Defaults,
+				.m_Options = {},
+			}
+		);
 	}
 
 	material::IR referenceIR;
@@ -3551,12 +3568,14 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 	{
 		fixtures.push_back(std::make_unique<Fixture>());
 		BuildFullGraph(*fixtures.back());
-		requests.push_back(
-		{
-			.m_Graph = &fixtures.back()->m_Graph,
-			.m_Defaults = &fixtures.back()->m_Defaults,
-			.m_Options = {},
-		});
+		requests.push_back
+		(
+			{
+				.m_Graph = &fixtures.back()->m_Graph,
+				.m_Defaults = &fixtures.back()->m_Defaults,
+				.m_Options = {},
+			}
+		);
 	}
 
 	material::IR referenceIR;
@@ -3649,8 +3668,10 @@ namespace
 
 		for (size_t i = 0; i < colors.size(); ++i)
 		{
-			const bool isMatch = isClose(colors[i].x, reference[i].x) && isClose(colors[i].y, reference[i].y) &&
-				isClose(colors[i].z, reference[i].z) && isClose(colors[i].w, reference[i].w);
+			const bool isMatch = isClose(colors[i].x, reference[i].x) &&
+				isClose(colors[i].y, reference[i].y) &&
+				isClose(colors[i].z, reference[i].z) &&
+				isClose(colors[i].w, reference[i].w);
 
 			if (!isMatch)
 			{
@@ -4117,7 +4138,7 @@ TEST_CASE("InProcessDXCMatchesTheChildProcess")
 		REQUIRE
 		(
 			(material::QueryShader(*process, { .m_Material = 100 + i }, material::ShaderTarget::SPIRV, &a) &&
-			 material::QueryShader(*inProcess, { .m_Material = 100 + i }, material::ShaderTarget::SPIRV, &b))
+				material::QueryShader(*inProcess, { .m_Material = 100 + i }, material::ShaderTarget::SPIRV, &b))
 		);
 
 		CHECK((a.m_State == material::ShaderState::READY && b.m_State == material::ShaderState::READY && a.m_Blob == b.m_Blob));

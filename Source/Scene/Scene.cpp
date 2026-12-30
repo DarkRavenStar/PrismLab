@@ -659,7 +659,8 @@ namespace scene
 		CountTransformEdit(runtime);
 	}
 
-	void SnapshotSubtrees(
+	void SnapshotSubtrees
+	(
 		scene::SceneTables& scene,
 		std::span<const scene::NodeHandle> roots,
 		std::vector<scene::NodeSnapshot>& out
@@ -1247,7 +1248,10 @@ namespace scene
 		const size_t instanceCount = scene.m_ModelInstances.size();
 		const size_t sourceCount = scene.m_SourceNodes.size();
 
-		return nameCount == rows && localCount == rows && visibleCount == rows && instanceCount == rows &&
+		return nameCount == rows &&
+			localCount == rows &&
+			visibleCount == rows &&
+			instanceCount == rows &&
 			sourceCount == rows;
 	}
 
@@ -1279,7 +1283,8 @@ namespace scene
 
 	// Walks up from `up` and collects the rows into `chain` until it reaches a root or a measured row (left in `up`).
 	// False when the chain is longer than MAX_HIERARCHY_DEPTH.
-	bool CollectUnmeasuredChain(
+	bool CollectUnmeasuredChain
+	(
 		const scene::SceneTables& scene,
 		const std::vector<u32>& chainLengths,
 		std::vector<u32>& chain,
@@ -1309,9 +1314,11 @@ namespace scene
 		const size_t rows = scene.m_Parents.size();
 		auto fail = [](const char* message, u32 row)
 		{
-			return SceneCheck{ .m_IsValid = false,
-				.m_Message =
-				std::string(message) + " (row " + std::to_string(row) + ")" };
+			return SceneCheck
+			{
+				.m_IsValid = false,
+				.m_Message = std::string(message) + " (row " + std::to_string(row) + ")",
+			};
 		};
 
 		if (runtime.m_IsStructureDirty)
@@ -1339,7 +1346,8 @@ namespace scene
 			const u32 parent = scene.m_Parents[row];
 			const u32 depth = runtime.m_Depths[row];
 
-			if (parent == scene::NO_ROW ? depth != 0
+			if (parent == scene::NO_ROW
+				? depth != 0
 				: (parent >= row || depth != runtime.m_Depths[parent] + 1))
 			{
 				const bool isParentNotBefore = parent != scene::NO_ROW && parent >= row;
@@ -1399,9 +1407,11 @@ namespace scene
 
 		if (scene.m_FileVersion != SCENE_FILE_VERSION)
 		{
-			return { .m_IsValid = false,
-				.m_Message =
-				"unsupported scene file version " + std::to_string(scene.m_FileVersion) };
+			return
+			{
+				.m_IsValid = false,
+				.m_Message = "unsupported scene file version " + std::to_string(scene.m_FileVersion),
+			};
 		}
 
 		const bool areColumnsSized = AreSavedColumnsSized(scene, rows);
@@ -1417,8 +1427,11 @@ namespace scene
 
 			if (parent != scene::NO_ROW && (parent >= rows || parent == row))
 			{
-				return { .m_IsValid = false,
-					.m_Message = "row " + std::to_string(row) + " has an invalid parent" };
+				return
+				{
+					.m_IsValid = false,
+					.m_Message = "row " + std::to_string(row) + " has an invalid parent",
+				};
 			}
 
 			// A zero rotation passes: it can be edited and saved, and the load turns it into the identity (RepairRotation).

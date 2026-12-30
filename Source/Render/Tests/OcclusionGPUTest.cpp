@@ -109,9 +109,10 @@ namespace
 		{ .m_Width = 65, .m_Height = 33 }, // odd on several levels
 		{ .m_Width = 181, .m_Height = 113 }, // odd and even levels mixed
 		{ .m_Width = 192, .m_Height = 192 }, // even for six levels
-		{ .m_Width = 33,
-			.m_Height =
-			31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
+		{
+			.m_Width = 33,
+			.m_Height = 31,
+		}, // level 0 one texel past a group tile (32) on one side, inside it on the other
 		{ .m_Width = 129, .m_Height = 65 }, // the second pass starts from an odd level 3 (9 x 5)
 		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full
 		// passes), odd on every level of the second.
@@ -209,7 +210,8 @@ namespace
 			std::vector<u8> bytes;
 			isOk = render::BeginFrame(device) && render::EndFrame(device, levels[level], &bytes);
 			const size_t expectedSize = reference.m_Levels[level].size() * sizeof(f32);
-			isOk = isOk && bytes.size() == expectedSize &&
+			isOk = isOk &&
+				bytes.size() == expectedSize &&
 				std::memcmp(bytes.data(), reference.m_Levels[level].data(), expectedSize) == 0;
 
 			if (!isOk)
@@ -376,7 +378,8 @@ namespace
 		);
 	}
 
-	bool MakeRenderer(
+	bool MakeRenderer
+	(
 		render::Renderer& renderer,
 		render::Device& device,
 		const char* shaderDirectory,
@@ -480,7 +483,8 @@ namespace
 	// Renders the turning frames with a frustum-only and an occluding renderer at `sampleCount` and checks that the pictures
 	// match and the statistics add up. `expectsOcclusion` false: the occluding renderer must fall back to the frustum alone
 	// (a multisampled view on a device without a MAX depth resolve) and report nothing occluded.
-	void CheckOcclusionAgainstFrustum(
+	void CheckOcclusionAgainstFrustum
+	(
 		render::Device& device,
 		const char* shaderDirectory,
 		const render::RenderContext& renderContext,
@@ -718,7 +722,8 @@ namespace
 
 	// Native Vulkan with the MAX depth resolve, at `sampleCount` samples: the cube seen through the sub-pixel gap is never
 	// culled. Assumes the standard sample positions (VkPhysicalDeviceLimits::standardSampleLocations).
-	void CheckSubPixelGap(
+	void CheckSubPixelGap
+	(
 		render::Device& device,
 		const char* shaderDirectory,
 		const render::RenderContext& renderContext,

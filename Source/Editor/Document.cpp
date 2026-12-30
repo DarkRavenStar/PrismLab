@@ -16,7 +16,8 @@ namespace
 {
 	// What the type of view node `node` declares for its input number `input`, or nullptr: a socket without a value or a
 	// node without a known type.
-	const editor::SocketDeclaration* FindDeclaredDefault(
+	const editor::SocketDeclaration* FindDeclaredDefault
+	(
 		const editor::IDocument& document,
 		const ui::GraphView& view,
 		u32 node,
@@ -119,7 +120,8 @@ namespace
 
 		for (const ui::LinkRow& link : view.m_Links)
 		{
-			if (link.m_FromSocket < socketCount && link.m_ToSocket < socketCount &&
+			if (link.m_FromSocket < socketCount &&
+				link.m_ToSocket < socketCount &&
 				upstream.m_SourceSockets[link.m_ToSocket] == ui::INVALID_INDEX)
 			{
 				upstream.m_SourceSockets[link.m_ToSocket] = link.m_FromSocket;
@@ -152,7 +154,8 @@ namespace
 
 	// The output of an unmarked node that may feed `destinationInput` in place of marked node `removedNode`: the search
 	// goes depth first upstream, inputs in socket order. ui::INVALID_INDEX when no output fits.
-	u32 FindReconnectionSource(
+	u32 FindReconnectionSource
+	(
 		const ui::GraphView& view,
 		const UpstreamLinks& upstream,
 		const ui::SelectionBitset& removedNodes,
@@ -207,7 +210,8 @@ namespace
 	}
 
 	// True when `frame` holds nodes and `nodes` names every one of them: a new frame round `nodes` takes the whole frame.
-	bool AreAllItsNodesNamed(
+	bool AreAllItsNodesNamed
+	(
 		const ui::GraphView& view,
 		const std::vector<u8>& isSocketLinked,
 		const ui::SelectionBitset& nodes,
@@ -335,7 +339,7 @@ namespace editor
 			(
 				inserted.m_IsReroute
 					? BuildRerouteRows(inserted.m_Position, inserted.m_RerouteType)
-									 : BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
+					: BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
 			);
 
 			WriteNodeSettings(rows.back().m_Node, inserted.m_Settings);
@@ -369,8 +373,8 @@ namespace editor
 		{
 			const bool isKnown =
 				node.m_IsReroute
-				? document.CanAddReroute()
-				: node.m_NodeTypeIndex < document.NodeTypes().size();
+					? document.CanAddReroute()
+					: node.m_NodeTypeIndex < document.NodeTypes().size();
 
 			if (!isKnown)
 			{
@@ -409,7 +413,8 @@ namespace editor
 		return nullptr;
 	}
 
-	void FindResettableSockets(
+	void FindResettableSockets
+	(
 		const IDocument& document,
 		const ui::GraphView& view,
 		std::span<const u32> sockets,
@@ -574,7 +579,8 @@ namespace editor
 		return linkedInputs;
 	}
 
-	void FindResettableInputs(
+	void FindResettableInputs
+	(
 		const IDocument& document,
 		const ui::GraphView& view,
 		u32 node,
@@ -589,8 +595,8 @@ namespace editor
 		{
 			const SocketDeclaration* declaration =
 				linkedInputs[input] != 0
-				? nullptr
-				: FindDeclaredDefault(document, view, node, input);
+					? nullptr
+					: FindDeclaredDefault(document, view, node, input);
 
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
 
@@ -608,7 +614,8 @@ namespace editor
 		}
 	}
 
-	std::vector<u32> FindResettableInputs(
+	std::vector<u32> FindResettableInputs
+	(
 		const IDocument& document,
 		const ui::GraphView& view,
 		u32 node,
@@ -651,7 +658,8 @@ namespace editor
 
 		const ui::NodeRow& added = view.m_Nodes[node];
 		const u32 begin = isFromOutput ? added.m_OutputCount : 0u;
-		const u32 end = isFromOutput ? static_cast<u32>(added.m_OutputCount) + added.m_InputCount
+		const u32 end = isFromOutput
+			? static_cast<u32>(added.m_OutputCount) + added.m_InputCount
 			: added.m_OutputCount;
 
 		for (u32 offset = begin; offset < end; ++offset)

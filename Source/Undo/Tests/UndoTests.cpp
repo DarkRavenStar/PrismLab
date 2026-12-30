@@ -46,11 +46,15 @@ namespace
 		++g_ReleasedCount;
 	}
 
-	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields",
-		.m_Release = &CountRelease };
+	const undo::ChangeDomain COUNTED_FIELDS =
+	{
+		.m_Name = "counted fields",
+		.m_Release = &CountRelease,
+	};
 
 	// Sets the counter as one undo step, recording the old and new bytes as a byte patch of `domain`.
-	void SetValue(
+	void SetValue
+	(
 		undo::UndoHistory& history,
 		Counter& counter,
 		i32 value,
@@ -99,9 +103,15 @@ namespace
 
 	bool SameMaterial(const undo_test::Material& a, const undo_test::Material& b)
 	{
-		return a.m_Roughness == b.m_Roughness && a.m_IsVisible == b.m_IsVisible && a.m_Blend == b.m_Blend &&
-			a.m_Base.r == b.m_Base.r && a.m_Base.g == b.m_Base.g && a.m_Base.b == b.m_Base.b &&
-			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Name == b.m_Name && a.m_Layers == b.m_Layers;
+		return a.m_Roughness == b.m_Roughness &&
+			a.m_IsVisible == b.m_IsVisible &&
+			a.m_Blend == b.m_Blend &&
+			a.m_Base.r == b.m_Base.r &&
+			a.m_Base.g == b.m_Base.g &&
+			a.m_Base.b == b.m_Base.b &&
+			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 &&
+			a.m_Name == b.m_Name &&
+			a.m_Layers == b.m_Layers;
 	}
 
 	// Builds the tree of the picture in UndoHistory.h: 0 -> 1 -> 2 -> 3, undo 3, then 2 -> 4.
@@ -131,7 +141,8 @@ namespace
 
 	constexpr u64 ROW_DRAG_KEY = 5;
 
-	undo::UndoError ApplyDragRowChange(
+	undo::UndoError ApplyDragRowChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -141,8 +152,11 @@ namespace
 		return undo::ApplyRowsChange(*static_cast<std::vector<DragRow>*>(context), history, change, direction);
 	}
 
-	const undo::ChangeDomain DRAG_ROWS = { .m_Name = "dragged rows",
-		.m_Apply = &ApplyDragRowChange };
+	const undo::ChangeDomain DRAG_ROWS =
+	{
+		.m_Name = "dragged rows",
+		.m_Apply = &ApplyDragRowChange,
+	};
 
 	// A small fixed random sequence, the same on every platform.
 	u32 NextRandom(u32& state)
@@ -1666,9 +1680,14 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 		const undo::UndoStep& b = loaded.m_Steps[i];
 		CHECK
 		(
-			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
-			 a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild && a.m_FirstChange == b.m_FirstChange &&
-			 a.m_ChangeCount == b.m_ChangeCount && a.m_Id == b.m_Id)
+			(std::strcmp(a.m_Label, b.m_Label) == 0 &&
+				a.m_Parent == b.m_Parent &&
+				a.m_FirstChild == b.m_FirstChild &&
+				a.m_NextSibling == b.m_NextSibling &&
+				a.m_RedoChild == b.m_RedoChild &&
+				a.m_FirstChange == b.m_FirstChange &&
+				a.m_ChangeCount == b.m_ChangeCount &&
+				a.m_Id == b.m_Id)
 		);
 
 		// the file holds times of the wall clock: the distances between the steps stay
@@ -1938,17 +1957,20 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	const undo::UndoChange& moved = history.m_Changes[0];
 	CHECK
 	(
-		(moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, y) &&
-		 moved.m_Offset + moved.m_NewSize <= offsetof(Row, y) + sizeof(f32))
+		(moved.m_TargetIndex == 2 &&
+			moved.m_Offset >= offsetof(Row, y) &&
+			moved.m_Offset + moved.m_NewSize <= offsetof(Row, y) + sizeof(f32))
 	);
 
 	before = rows;
-	rows.push_back(
-	{
-		.x = 9.0f,
-		.y = 9.0f,
-		.m_Flags = 1,
-	});
+	rows.push_back
+	(
+		{
+			.x = 9.0f,
+			.y = 9.0f,
+			.m_Flags = 1,
+		}
+	);
 
 	undo::BeginStep(history, "Add");
 	undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows));
@@ -2234,7 +2256,7 @@ TEST_CASE("ClearingAHistoryKeepsItsLimitsAndItsClock")
 	CHECK((history.m_StepLimit == 11 && history.m_ByteLimit == 12345 && history.m_StartTicks == startTicks));
 	CHECK((
 		history.m_Steps[undo::ROOT_STEP].m_TimeMs >= 60000 &&
-			history.m_Steps[undo::ROOT_STEP].m_TimeMs <= undo::NowMs(history)
+		history.m_Steps[undo::ROOT_STEP].m_TimeMs <= undo::NowMs(history)
 	));
 }
 
@@ -2710,8 +2732,11 @@ TEST_CASE("AGenericPatchNeverLeavesItsObject")
 	// Bytes without a field into a type that holds strings.
 	CHECK(apply(typed, { .m_Offset = roughness->m_Offset }) == undo::UndoError::APPLY_FAILED);
 	// Text without a field, and text into a target whose type cannot vouch for a string.
-	const undo::ChangeDesc text = { .m_Encoding = undo::PayloadEncoding::STRING,
-		.m_Offset = name->m_Offset };
+	const undo::ChangeDesc text =
+	{
+		.m_Encoding = undo::PayloadEncoding::STRING,
+		.m_Offset = name->m_Offset,
+	};
 
 	CHECK(apply(typed, text) == undo::UndoError::APPLY_FAILED);
 	undo::ChangeDesc namedText = text;
@@ -2912,7 +2937,8 @@ namespace
 		bool m_HasRefusedFirst = false;
 	};
 
-	undo::UndoError ApplyScriptedChange(
+	undo::UndoError ApplyScriptedChange
+	(
 		void* context,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,
@@ -2940,8 +2966,11 @@ namespace
 		return undo::UndoError::NONE;
 	}
 
-	const undo::ChangeDomain SCRIPTED_VALUES = { .m_Name = "scripted values",
-		.m_Apply = &ApplyScriptedChange };
+	const undo::ChangeDomain SCRIPTED_VALUES =
+	{
+		.m_Name = "scripted values",
+		.m_Apply = &ApplyScriptedChange,
+	};
 
 	// A step that sets the three values from 0 to 1, oldest change first.
 	void RecordThreeValues(undo::UndoHistory& history)

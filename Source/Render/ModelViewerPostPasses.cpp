@@ -22,7 +22,8 @@ namespace
 
 	// A fullscreen draw of a pass that blurs and packs the opaque scene: pipeline, constants (the first texture's texel size
 	// in m_Texel) and its textures, all with the post sampler.
-	void RecordSceneCopy(
+	void RecordSceneCopy
+	(
 		render::ViewerFrame& frame,
 		render::GraphicsPipelineHandle pipeline,
 		render::ViewerPostConstants constants,
@@ -273,7 +274,8 @@ namespace
 	}
 
 	// Fullscreen draw of one post pass: its pipeline, constants (the first texture's texel size in m_Texel) and 1 or 2 textures.
-	void RecordPost(
+	void RecordPost
+	(
 		render::ViewerFrame& frame,
 		render::GraphicsPipelineHandle pipeline,
 		render::ViewerPostConstants constants,
@@ -532,7 +534,8 @@ namespace render
 					frame.m_Viewer.m_Width,
 					frame.m_Viewer.m_Height,
 					scene,
-					frame.m_BloomLevels != 0 ? render::ResolveGraphTexture(context, frame.m_BloomUp[0])
+					frame.m_BloomLevels != 0
+						? render::ResolveGraphTexture(context, frame.m_BloomUp[0])
 						: scene
 				);
 			}

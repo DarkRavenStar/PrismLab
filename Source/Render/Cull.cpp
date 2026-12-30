@@ -179,7 +179,8 @@ namespace render
 		visibleRows.resize(visibleCount);
 	}
 
-	DrawItem MakeDrawItem(
+	DrawItem MakeDrawItem
+	(
 		const InstanceTable& table,
 		const MaterialTable& materials,
 		const CullView& view,
@@ -200,15 +201,17 @@ namespace render
 
 		return
 		{
-			.m_Key = MakeSortKey(
-			{
-				.m_Pass = pass,
-				.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-				.m_Mesh = table.m_Mesh[row],
-				.m_Lod = SelectInstanceLOD(table, view, row),
-				.m_Material = materialIndex,
-				.m_NormalizedDepth = Length(delta) * inverseFar,
-			}),
+			.m_Key = MakeSortKey
+			(
+				{
+					.m_Pass = pass,
+					.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+					.m_Mesh = table.m_Mesh[row],
+					.m_Lod = SelectInstanceLOD(table, view, row),
+					.m_Material = materialIndex,
+					.m_NormalizedDepth = Length(delta) * inverseFar,
+				}
+			),
 			.m_InstanceRow = row,
 		};
 	}
@@ -216,7 +219,8 @@ namespace render
 	// Writes one (sort key, row) pair per visible row. The key needs the camera distance and the material's pipeline, which the
 	// cull test does not use; a separate loop keeps the cull loop branch-free and the keys contiguous for the radix sort. The
 	// distance is normalised by the far distance so that it fits KEY_BITS_DEPTH bits.
-	void BuildDrawItems(
+	void BuildDrawItems
+	(
 		const InstanceTable& table,
 		const MaterialTable& materials,
 		const CullView& view,
@@ -382,7 +386,8 @@ namespace render
 		flushRun();
 	}
 
-	void FillDrawStreamStats(
+	void FillDrawStreamStats
+	(
 		const InstanceTable& table,
 		const FrameScratch& scratch,
 		const DrawList& stream,
@@ -404,7 +409,8 @@ namespace render
 
 	// The CPU frame preparation of one pass (cull, keys, sort, stream) and the timings the stats panel shows. The render tool's
 	// CPU benchmark and the tests call it; the renderer uses PrepareDrawStreamSystem (RenderSystems.h).
-	void PrepareDrawStream(
+	void PrepareDrawStream
+	(
 		const InstanceTable& table,
 		const MaterialTable& materials,
 		const CullView& view,

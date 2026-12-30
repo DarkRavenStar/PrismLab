@@ -92,9 +92,9 @@ TEST_CASE("AWriteBetweenTheReadAndTheReplaceOfASaveIsKept")
 	std::ofstream(path, std::ios::trunc | std::ios::binary) << "the earlier version";
 
 	// stands in for another program that writes while the save runs
-	const editor::SaveStep otherProgram{
-		.m_Run =
-			[](void* userData)
+	const editor::SaveStep otherProgram
+	{
+		.m_Run = [](void* userData)
 		{
 			std::ofstream other(*static_cast<const std::string*>(userData), std::ios::trunc | std::ios::binary);
 			other << "another program's work";
@@ -152,9 +152,9 @@ TEST_CASE("AFileCutToNothingWhileASaveRunsLosesNothing")
 	std::ofstream(path, std::ios::trunc | std::ios::binary) << "the earlier version";
 
 	// another program that has cut the file and not written it yet
-	const editor::SaveStep otherProgram{
-		.m_Run =
-			[](void* userData)
+	const editor::SaveStep otherProgram
+	{
+		.m_Run = [](void* userData)
 		{
 			const std::ofstream other(*static_cast<const std::string*>(userData), std::ios::trunc | std::ios::binary);
 		},
@@ -243,7 +243,8 @@ TEST_CASE("AThreadThatWritesDuringSavesLosesNothing")
 		writer.join();
 
 		const bool isFound =
-			ReadSavedFile(path) == written || ReadSavedFile(backupPath) == written ||
+			ReadSavedFile(path) == written ||
+			ReadSavedFile(backupPath) == written ||
 			ReadSavedFile(keptPath) == written;
 
 		lostCount += isWritten && !isFound ? 1 : 0;

@@ -30,7 +30,8 @@ namespace
 	constexpr f32 LIBRARY_DOT_TEXT_GAP = 6.0f; // space kept between the end of a node name and its leftmost output dot
 
 	// One filter pass over the types counts every category (`filter` null: no filter).
-	void CountLibraryCategories(
+	void CountLibraryCategories
+	(
 		const std::vector<editor::NodeType>& nodeTypes,
 		const char* filter,
 		u32 (&counts)[LIBRARY_CATEGORY_SLOTS]
@@ -202,7 +203,8 @@ namespace
 	}
 
 	// The rows of the node types of `category` that match the filter (when one is typed).
-	void DrawLibraryCategoryRows(
+	void DrawLibraryCategoryRows
+	(
 		editor::Workspace& workspace,
 		const std::vector<editor::NodeType>& nodeTypes,
 		ui::NodeCategory category,
@@ -273,7 +275,8 @@ namespace editor
 			ui::NodeCategory::OUTPUT,
 		};
 
-		static_assert(
+		static_assert
+		(
 			std::size(CATEGORY_ORDER) + 1 == static_cast<std::size_t>(ui::NodeCategory::COUNT),
 			"a new node category must be added to CATEGORY_ORDER or be left out on purpose, like LAYOUT"
 		);

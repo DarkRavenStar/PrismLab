@@ -23,7 +23,8 @@ namespace
 	};
 
 	// Copies the requested values of one packet lane into the pixel (x + lane, y) of `colors`.
-	void StorePacketLane(
+	void StorePacketLane
+	(
 		const ImageRowRequest& request,
 		const material::PacketScratch& scratch,
 		u32 x,
@@ -43,7 +44,8 @@ namespace
 
 	// Evaluates row `y`: whole packets of material::PACKET_WIDTH pixels, then the 1 .. material::PACKET_WIDTH - 1 pixels left at the row end
 	// through the scalar Interpret in the scratch's value buffer. Writes only inside the row's output range.
-	void InterpretRow(
+	void InterpretRow
+	(
 		const ImageRowRequest& request,
 		u32 y,
 		material::PacketScratch& scratch,
@@ -93,7 +95,8 @@ namespace
 
 namespace material
 {
-	void CompileMaterial(
+	void CompileMaterial
+	(
 		const MaterialContext& context,
 		u32 threadIndex,
 		const NodeCatalog& catalogue,
@@ -132,8 +135,13 @@ namespace material
 		if (!ValidateIR(result.m_IR, &error))
 		{
 			result.m_IsOk = false;
-			result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR,
-				.m_Message = error });
+			result.m_Diagnostics.push_back
+			(
+				{
+					.m_Code = DiagnosticCode::INVALID_IR,
+					.m_Message = error,
+				}
+			);
 
 			return;
 		}
@@ -148,7 +156,8 @@ namespace material
 		result.m_Hlsl = EmitHLSL(result.m_IR);
 	}
 
-	void CompileMaterials(
+	void CompileMaterials
+	(
 		const MaterialContext& context,
 		const NodeCatalog& catalogue,
 		std::span<const CompileRequest> requests,
@@ -227,7 +236,8 @@ namespace material
 		return slotCount < height ? slotCount : height;
 	}
 
-	void InterpretImage(
+	void InterpretImage
+	(
 		const MaterialContext& context,
 		const IR& ir,
 		const std::vector<Vec4>& parameters,
@@ -241,7 +251,8 @@ namespace material
 		InterpretImage(context, ir, parameters, width, height, valueIds, colors, slots);
 	}
 
-	void InterpretImage(
+	void InterpretImage
+	(
 		const MaterialContext& context,
 		const IR& ir,
 		const std::vector<Vec4>& parameters,

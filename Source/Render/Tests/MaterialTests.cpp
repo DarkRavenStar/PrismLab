@@ -156,7 +156,8 @@ namespace
 		return text;
 	}
 
-	bool ImportText(
+	bool ImportText
+	(
 		const std::string& text,
 		render::ModelAsset& model,
 		render::GLTFReport& report,
@@ -215,7 +216,7 @@ TEST_CASE("SamplerNumbersThatNameNoModeAreReadAsTheDefault")
 	(
 		(sampler.m_MagFilter == render::SamplerFilter::LINEAR &&
 			sampler.m_MinFilter == render::SamplerFilter::LINEAR &&
-		 sampler.m_UsesMips)
+			sampler.m_UsesMips)
 	);
 }
 
@@ -357,8 +358,9 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 
 	CHECK
 	(
-		(Near(cutout.m_UvTranslation[0][0], 0.1f) && Near(cutout.m_UvTranslation[0][1], 0.2f) &&
-		 (std::bit_cast<u32>(cutout.m_Clearcoat[3]) & 1u) != 0)
+		(Near(cutout.m_UvTranslation[0][0], 0.1f) &&
+			Near(cutout.m_UvTranslation[0][1], 0.2f) &&
+			(std::bit_cast<u32>(cutout.m_Clearcoat[3]) & 1u) != 0)
 	);
 
 	CHECK((std::bit_cast<u32>(plain.m_Clearcoat[3]) & 1u) == 0); // UV set 0
@@ -427,15 +429,17 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	CHECK
 	(
 		(render::PBRRegisterOfSlot(render::PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
-		 render::PBRRegisterOfSlot(render::PBR_SLOT_TRANSMISSION) == 13)
+			render::PBRRegisterOfSlot(render::PBR_SLOT_TRANSMISSION) == 13)
 	);
 
 	// The sheen slot takes t14, so the transmission shader reads it too and the scene atlas after it, at t15 (the last of SDL
 	// GPU's 16).
 	CHECK
 	(
-		(render::PBRRegisterOfSlot(render::PBR_SLOT_SHEEN) == 14 && render::PBR_MODEL_SAMPLER_COUNT == 15 &&
-		 render::PBR_SCENE_COLOR_REGISTER == 15 && render::PBR_TRANSMISSION_SAMPLER_COUNT == 16)
+		(render::PBRRegisterOfSlot(render::PBR_SLOT_SHEEN) == 14 &&
+			render::PBR_MODEL_SAMPLER_COUNT == 15 &&
+			render::PBR_SCENE_COLOR_REGISTER == 15 &&
+			render::PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
 
@@ -631,52 +635,64 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 
 		const f32 radius = std::sqrt(1.0f - z * z);
 		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
-		directions.push_back(
-		{
-			.x = radius * std::cos(angle),
-			.y = radius * std::sin(angle),
-			.z = z,
-		});
+		directions.push_back
+		(
+			{
+				.x = radius * std::cos(angle),
+				.y = radius * std::sin(angle),
+				.z = z,
+			}
+		);
 	}
 
 	// The axes, and directions next to -Z in all four quadrants: they land on the corners of the octahedral square, one of
 	// which is the code for "no tangent".
 	for (const f32 sign : { 1.0f, -1.0f })
 	{
-		directions.push_back(
-		{
-			.x = sign,
-			.y = 0.0f,
-			.z = 0.0f,
-		});
+		directions.push_back
+		(
+			{
+				.x = sign,
+				.y = 0.0f,
+				.z = 0.0f,
+			}
+		);
 
-		directions.push_back(
-		{
-			.x = 0.0f,
-			.y = sign,
-			.z = 0.0f,
-		});
+		directions.push_back
+		(
+			{
+				.x = 0.0f,
+				.y = sign,
+				.z = 0.0f,
+			}
+		);
 
-		directions.push_back(
-		{
-			.x = 0.0f,
-			.y = 0.0f,
-			.z = sign,
-		});
+		directions.push_back
+		(
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = sign,
+			}
+		);
 
-		directions.push_back(
-		{
-			.x = sign * 1e-7f,
-			.y = 1e-7f,
-			.z = -1.0f,
-		});
+		directions.push_back
+		(
+			{
+				.x = sign * 1e-7f,
+				.y = 1e-7f,
+				.z = -1.0f,
+			}
+		);
 
-		directions.push_back(
-		{
-			.x = sign * 1e-7f,
-			.y = -1e-7f,
-			.z = -1.0f,
-		});
+		directions.push_back
+		(
+			{
+				.x = sign * 1e-7f,
+				.y = -1e-7f,
+				.z = -1.0f,
+			}
+		);
 	}
 
 	f64 largestError = 0.0;
@@ -691,10 +707,13 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 			vertex.m_Normal[0] = direction.x;
 			vertex.m_Normal[1] = direction.y;
 			vertex.m_Normal[2] = direction.z;
-			const f32 tangent[render::MODEL_TANGENT_FLOATS] = { direction.x,
+			const f32 tangent[render::MODEL_TANGENT_FLOATS] =
+			{
+				direction.x,
 				direction.y,
 				direction.z,
-				bitangentSign };
+				bitangentSign,
+			};
 
 			const render::PackedVertex packed = render::PackVertex(vertex, nullptr, tangent);
 			largestError = std::max(largestError, AngleInDegrees(direction, render::DecodeOctahedral(packed.m_Normal)));
@@ -704,8 +723,8 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 			wrongSigns += ((packed.m_Tangent[1] & 1) != 0) == (bitangentSign < 0.0f) ? 0u : 1u;
 			lostTangents +=
 				packed.m_Tangent[0] == render::PACKED_NO_TANGENT && packed.m_Tangent[1] == render::PACKED_NO_TANGENT
-				? 1u
-				: 0u;
+					? 1u
+					: 0u;
 		}
 	}
 
@@ -805,12 +824,14 @@ TEST_CASE("HalfUvErrorMatchesTheHalfFloatTheVertexStores")
 	{
 		vertex.m_Uv[0] = uniform(random);
 		vertex.m_Uv[1] = uniform(random) * 0.001f;
-		expected = std::max(
-		{
-			expected,
-			std::fabs(vertex.m_Uv[0] - decodeHalf(core::FloatToHalf(vertex.m_Uv[0]))),
-			std::fabs(vertex.m_Uv[1] - decodeHalf(core::FloatToHalf(vertex.m_Uv[1]))),
-		});
+		expected = std::max
+		(
+			{
+				expected,
+				std::fabs(vertex.m_Uv[0] - decodeHalf(core::FloatToHalf(vertex.m_Uv[0]))),
+				std::fabs(vertex.m_Uv[1] - decodeHalf(core::FloatToHalf(vertex.m_Uv[1]))),
+			}
+		);
 	}
 
 	CHECK(expected > 0.0f);
@@ -888,8 +909,8 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			{
 				const u16 expected =
 					hasSecondUv
-					? core::FloatToHalf(primitive.m_SecondUv[v * render::MODEL_SECOND_UV_FLOATS + axis])
-					: u16{ 0 };
+						? core::FloatToHalf(primitive.m_SecondUv[v * render::MODEL_SECOND_UV_FLOATS + axis])
+						: u16{ 0 };
 
 				CHECK(vertex.m_Uv1[axis] == expected);
 			}
@@ -1028,8 +1049,9 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	CHECK((back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f));
 	CHECK
 	(
-		(back.m_BaseColorTexture.m_Image == 3 && back.m_BaseColorTexture.m_Rotation == 0.25f &&
-		 back.m_BaseColorTexture.m_Scale[1] == 4.0f)
+		(back.m_BaseColorTexture.m_Image == 3 &&
+			back.m_BaseColorTexture.m_Rotation == 0.25f &&
+			back.m_BaseColorTexture.m_Scale[1] == 4.0f)
 	);
 
 	render::ModelSampler sampler;
@@ -1048,8 +1070,11 @@ TEST_CASE("PackedModelVerticesUseThePassedAllocator")
 	model.m_Primitives[0].m_Mesh.m_Vertices.resize(2);
 	model.m_Primitives[1].m_Mesh.m_Vertices.resize(1);
 	model.m_Primitives[1].m_Mesh.m_Vertices[0].m_Position[0] = 7.0f;
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-		.m_Name = "packed vertices" };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "packed vertices",
+	};
 
 	{
 		core::Array<render::PackedVertex> vertices(core::TrackingAllocator(tracker));
@@ -1143,8 +1168,9 @@ TEST_CASE("ImportReadsSheen")
 
 	CHECK
 	(
-		(fabric.m_SheenTexture.m_Image == render::NO_MODEL_INDEX && !fabric.m_IsSheenColorInTexture &&
-		 !fabric.m_IsSheenRoughnessInTexture)
+		(fabric.m_SheenTexture.m_Image == render::NO_MODEL_INDEX &&
+			!fabric.m_IsSheenColorInTexture &&
+			!fabric.m_IsSheenRoughnessInTexture)
 	);
 
 	const render::ModelMaterial& velvet = model.m_Materials[1];

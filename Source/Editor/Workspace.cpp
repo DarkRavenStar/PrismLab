@@ -231,7 +231,8 @@ namespace
 	bool IsGraphEdit(editor::Command command)
 	{
 		const bool isRemoving = command == editor::Command::DELETE_SELECTION ||
-			command == editor::Command::DELETE_AND_RECONNECT || command == editor::Command::CUT;
+			command == editor::Command::DELETE_AND_RECONNECT ||
+			command == editor::Command::CUT;
 
 		const bool isAdding =
 			command == editor::Command::ADD_NODE || command == editor::Command::PASTE || command == editor::Command::DUPLICATE;
@@ -515,13 +516,13 @@ namespace
 		ImGui::SetNextItemWidth(PreferencesItemWidth(ImGui::CalcTextSize(AUTOSAVE_LABEL).x + style.ItemInnerSpacing.x));
 
 		if (ImGui::InputInt
-			(
-				AUTOSAVE_LABEL,
-				&seconds,
-				AUTOSAVE_STEP_SECONDS,
-				AUTOSAVE_STEP_SECONDS * 6,
-				ImGuiInputTextFlags_EnterReturnsTrue
-			))
+		(
+			AUTOSAVE_LABEL,
+			&seconds,
+			AUTOSAVE_STEP_SECONDS,
+			AUTOSAVE_STEP_SECONDS * 6,
+			ImGuiInputTextFlags_EnterReturnsTrue
+		))
 		{
 			workspace.m_AutosaveIntervalSeconds = editor::ValidAutosaveInterval(static_cast<u32>(std::max(seconds, 0)));
 		}
@@ -617,7 +618,8 @@ namespace
 		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
 		const bool isQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
 			workspace.m_IsOverwriteQuestionOpen ||
-			isTourQuestionOpen || hasRecoveryOffers;
+			isTourQuestionOpen ||
+			hasRecoveryOffers;
 
 		HandleFileShortcuts(workspace, isQuestionOpen);
 

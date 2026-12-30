@@ -499,7 +499,8 @@ namespace ui
 		SetMSDFText(GetCurrentContext(), regular, bold, monospace);
 	}
 
-	void SetMSDFText(
+	void SetMSDFText
+	(
 		Context& context,
 		const MSDFTextBackend* regular,
 		const MSDFTextBackend* bold,

@@ -78,11 +78,13 @@ namespace
 	{
 		ContentURIRegistration()
 		{
-			platform::SetContentURIHandler(
-			{
-				.m_Read = editor_host::ReadContentURI,
-				.m_Write = editor_host::WriteContentURI,
-			});
+			platform::SetContentURIHandler
+			(
+				{
+					.m_Read = editor_host::ReadContentURI,
+					.m_Write = editor_host::WriteContentURI,
+				}
+			);
 		}
 
 		~ContentURIRegistration()
@@ -278,7 +280,9 @@ namespace
 			options.m_Workspace.m_Scene = "material";
 		}
 
-		isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr ||
+		isHeadless = options.m_IsSmokeRun ||
+			options.m_IsSelfTest ||
+			options.m_ScreenshotPath != nullptr ||
 			options.m_TourFramePrefix != nullptr;
 		// No question may stop a run that the command line drives (--demo plays in a window).
 		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
@@ -322,7 +326,8 @@ namespace
 
 	// Tells the user why a window run ends and where to see more: an editor started by a double click has no console that
 	// shows the log.
-	void ShowFailure(
+	void ShowFailure
+	(
 		const editor_host::HostArguments& options,
 		bool isHeadless,
 		const std::string& reason,
@@ -747,14 +752,16 @@ namespace
 			.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
 		};
 
-		jobs::JobSystem jobSystem(
-		{
-			.m_WorkerThreadCount = workerCount,
-			.m_WorkerStartCallback = StartEditorWorker,
-			.m_WorkerStartUserData = &workerStart,
-			.m_BlockingThreadStartCallback = StartEditorBlockingThread,
-			.m_BlockingThreadStartUserData = &workerStart,
-		});
+		jobs::JobSystem jobSystem
+		(
+			{
+				.m_WorkerThreadCount = workerCount,
+				.m_WorkerStartCallback = StartEditorWorker,
+				.m_WorkerStartUserData = &workerStart,
+				.m_BlockingThreadStartCallback = StartEditorBlockingThread,
+				.m_BlockingThreadStartUserData = &workerStart,
+			}
+		);
 
 		// creator, workers and blocking threads each own a slot
 		ScratchOwner scratchOwner(jobs::ScratchSlotCount(jobSystem));
@@ -818,7 +825,8 @@ namespace
 	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan
 	// already failed to start by default, so the window takes an SDL renderer. Returns EXIT_NATIVE_VULKAN_UNAVAILABLE when
 	// native Vulkan fails to start by default, with everything torn down but SDL.
-	int RunHostWindow(
+	int RunHostWindow
+	(
 		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
@@ -864,7 +872,8 @@ namespace
 
 	// The stage that owns the SDL window with its ImGui backends. Failures before the window exists need
 	// no teardown beyond what the failing helper does; a backend failure leaves the renderer, the window and SDL to close.
-	int RunWithVideo(
+	int RunWithVideo
+	(
 		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
@@ -910,7 +919,8 @@ namespace
 
 	// The stage that owns the profiler and the zone statistics. The zone table is written however the run ended; a run that
 	// was asked for a table and could not write it has failed.
-	int RunWithProfiler(
+	int RunWithProfiler
+	(
 		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
@@ -958,7 +968,8 @@ namespace
 	}
 
 	// The stage that owns the reflection registry and the parsed options.
-	int RunWithAllocator(
+	int RunWithAllocator
+	(
 		int argc,
 		char** argv,
 		const core::Allocator& editorAllocator,

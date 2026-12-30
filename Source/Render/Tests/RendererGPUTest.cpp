@@ -132,7 +132,8 @@ namespace
 	// ------------------------------------------------------------------------------------------------ particles
 	// The graph's transition of `buffer` before the compiled pass that holds the pass called `passName`; null when there is
 	// none, or the graph does not know the buffer.
-	const rg::FrameGraphTransition* FindBufferTransition(
+	const rg::FrameGraphTransition* FindBufferTransition
+	(
 		const rg::FrameGraph& graph,
 		const char* passName,
 		rg::BufferHandle buffer
@@ -387,21 +388,22 @@ namespace
 		rg::FrameStats stats;
 
 		return rg::RenderScene
-			   (
-				   renderer,
-				   scene.m_Meshes,
-				   scene.m_Materials,
-				   scene.m_Instances,
-				   cullView,
-				   view,
-				   stats,
-				   &pixels
-			   ) &&
+		(
+			renderer,
+			scene.m_Meshes,
+			scene.m_Materials,
+			scene.m_Instances,
+			cullView,
+			view,
+			stats,
+			&pixels
+		) &&
 			pixels.size() == TARGET_BYTES;
 	}
 
 	// A renderer that drew the first scene draws the second as a renderer that never saw another one does.
-	void CheckTablesOfAnotherScene(
+	void CheckTablesOfAnotherScene
+	(
 		rg::Device& device,
 		const char* shaderDirectory,
 		jobs::JobSystem& jobSystem,
@@ -455,7 +457,7 @@ namespace
 		Check
 		(
 			first.m_Meshes.m_GeometryVersion == second.m_Meshes.m_GeometryVersion &&
-				first.m_Materials.m_Version == second.m_Materials.m_Version,
+			first.m_Materials.m_Version == second.m_Materials.m_Version,
 			"the two scenes' tables have equal versions"
 		);
 
@@ -488,7 +490,8 @@ namespace
 	// ------------------------------------------------------------------------------------------------ a refused submit
 	// Native Vulkan only: the driver refuses the first frame of a renderer, with the device still there. The uploads of that
 	// frame never ran, so the next one has to queue them again.
-	void CheckTablesAfterARefusedSubmit(
+	void CheckTablesAfterARefusedSubmit
+	(
 		rg::Device& device,
 		const char* shaderDirectory,
 		jobs::JobSystem& jobSystem,
@@ -556,7 +559,8 @@ namespace
 
 	// Native Vulkan only: the same for the instance rows of the model viewer. `raised` are transforms the viewer has not drawn
 	// yet, `raisedPicture` is what they look like.
-	void CheckInstancesAfterARefusedSubmit(
+	void CheckInstancesAfterARefusedSubmit
+	(
 		rg::Device& device,
 		rg::ModelViewer& viewer,
 		const std::vector<core::Affine>& raised,
@@ -607,20 +611,22 @@ namespace
 		material.m_NormalScale = normalScale;
 		material.m_NormalTexture.m_Image = 0;
 		model.m_Materials.push_back(material);
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = 0,
-			.m_WorldFromLocal = core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = 0.0f,
-					.z = 0.0f,
-				},
-				0.0f,
-				1.0f
-			),
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = 0,
+				.m_WorldFromLocal = core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					0.0f,
+					1.0f
+				),
+			}
+		);
 
 		if (tangentJobs != nullptr)
 		{
@@ -656,7 +662,8 @@ namespace
 
 	bool RenderModel(rg::ModelViewer& viewer, const rg::ModelAsset& model, jobs::JobSystem& jobSystem, std::vector<u8>& pixels)
 	{
-		return rg::ViewerSetModel(viewer, model, &jobSystem) && rg::ViewerRender(viewer, {}, &pixels) &&
+		return rg::ViewerSetModel(viewer, model, &jobSystem) &&
+			rg::ViewerRender(viewer, {}, &pixels) &&
 			pixels.size() == TARGET_BYTES;
 	}
 
@@ -715,9 +722,9 @@ namespace
 			Check
 			(
 				RenderModel(viewer, MakeTiltedSphereModel(HALF_TILT_RED, 2.0f, tangentJobs), jobSystem, scaled) &&
-					RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 1.0f, tangentJobs), jobSystem, unscaled) &&
-					RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 0.0f, tangentJobs), jobSystem, flat) &&
-					RenderModel(viewer, MakeTiltedSphereModel(IN_PLANE_RED, 0.0f, tangentJobs), jobSystem, flatInPlane),
+				RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 1.0f, tangentJobs), jobSystem, unscaled) &&
+				RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 0.0f, tangentJobs), jobSystem, flat) &&
+				RenderModel(viewer, MakeTiltedSphereModel(IN_PLANE_RED, 0.0f, tangentJobs), jobSystem, flatInPlane),
 				"the four spheres render"
 			);
 
@@ -836,7 +843,7 @@ namespace
 		Check
 		(
 			lists.m_ShadowBatches.size() == 1 &&
-				lists.m_ShadowBatches[0].m_InstanceCount == INSTANCES,
+			lists.m_ShadowBatches[0].m_InstanceCount == INSTANCES,
 			"the shadow batch holds every instance"
 		);
 
@@ -890,7 +897,7 @@ namespace
 		Check
 		(
 			RenderModel(viewer, grid, jobSystem, rendered) &&
-				rg::gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			rg::gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
 			"the batched scene again"
 		);
 
@@ -947,7 +954,7 @@ namespace
 		Check
 		(
 			device.m_BytesUploadedThisFrame == indexBytes &&
-				indexBytes < INSTANCES * INSTANCE_ROW_BYTES,
+			indexBytes < INSTANCES * INSTANCE_ROW_BYTES,
 			"the orbit frame uploads the instance indices only"
 		);
 
@@ -1003,20 +1010,22 @@ namespace
 		material.m_Emissive[0] = material.m_Emissive[1] = material.m_Emissive[2] = 1.0f;
 		material.m_EmissiveStrength = emission;
 		model.m_Materials.push_back(material);
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = 0,
-			.m_WorldFromLocal = core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = 0.0f,
-					.z = 0.0f,
-				},
-				0.0f,
-				1.0f
-			),
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = 0,
+				.m_WorldFromLocal = core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					0.0f,
+					1.0f
+				),
+			}
+		);
 
 		rg::ComputeModelBounds(model);
 
@@ -1108,7 +1117,7 @@ namespace
 		Check
 		(
 			rg::ViewerSetEnvironment(viewer, MakeDarkEnvironment()) &&
-				rg::ViewerSetShadowSettings(viewer, shadow),
+			rg::ViewerSetShadowSettings(viewer, shadow),
 			"viewer prepared"
 		);
 
@@ -1127,8 +1136,8 @@ namespace
 			Check
 			(
 				rg::ViewerSetModel(viewer, MakeEmitterModel(emissions[i]), &jobSystem) &&
-					rg::ViewerRender(viewer, view, &sharp[i]) &&
-					sharp[i].size() == size_t{ SIZE } * SIZE * 4,
+				rg::ViewerRender(viewer, view, &sharp[i]) &&
+				sharp[i].size() == size_t{ SIZE } * SIZE * 4,
 				"renders with bloom off"
 			);
 
@@ -1194,8 +1203,8 @@ namespace
 		Check
 		(
 			rg::ViewerSetModel(viewer, MakeEmitterModel(BRIGHT_EMISSION * DAYLIGHT_SCALE), &jobSystem) &&
-				rg::ViewerRender(viewer, darkExposure, &daylight) &&
-				daylight.size() == size_t{ SIZE } * SIZE * 4,
+			rg::ViewerRender(viewer, darkExposure, &daylight) &&
+			daylight.size() == size_t{ SIZE } * SIZE * 4,
 			"renders bright light at a low exposure"
 		);
 
@@ -1266,7 +1275,7 @@ namespace
 			Check
 			(
 				rg::ViewerSetEnvironment(viewer, MakeDarkEnvironment()) &&
-					rg::ViewerSetShadowSettings(viewer, shadow),
+				rg::ViewerSetShadowSettings(viewer, shadow),
 				"viewer prepared"
 			);
 
@@ -1274,8 +1283,8 @@ namespace
 			Check
 			(
 				rg::ViewerSetModel(viewer, MakeEmitterModel(BRIGHT_EMISSION), &jobSystem) &&
-					rg::ViewerRender(viewer, view, &sharp[i]) &&
-					sharp[i].size() == size_t{ SIZE } * SIZE * 4,
+				rg::ViewerRender(viewer, view, &sharp[i]) &&
+				sharp[i].size() == size_t{ SIZE } * SIZE * 4,
 				"renders with bloom off"
 			);
 
@@ -1307,8 +1316,9 @@ namespace
 
 			Check
 			(
-				difference.m_Mean <= MAX_MEAN_LEVELS && difference.m_MaxDifference <= MAX_WORST_LEVELS &&
-					difference.m_BadFraction <= MAX_BAD_FRACTION,
+				difference.m_Mean <= MAX_MEAN_LEVELS &&
+				difference.m_MaxDifference <= MAX_WORST_LEVELS &&
+				difference.m_BadFraction <= MAX_BAD_FRACTION,
 				"the packed target gives the same picture within its rounding"
 			);
 		}
@@ -1335,8 +1345,8 @@ namespace
 		Check
 		(
 			rg::ViewerSetEnvironment(viewer, MakeSmallEnvironment()) &&
-				rg::ViewerSetModel(viewer, rg::MakeMaterialGridModel(3, 3), &jobSystem) &&
-				rg::ViewerRender(viewer, {}, &pixels),
+			rg::ViewerSetModel(viewer, rg::MakeMaterialGridModel(3, 3), &jobSystem) &&
+			rg::ViewerRender(viewer, {}, &pixels),
 			"viewer renders before the resize"
 		);
 
@@ -1345,8 +1355,9 @@ namespace
 			const u64 oldHash = rg::HashViewerPicture(viewer, {});
 			Check
 			(
-				rg::ResizeModelViewer(viewer, size.m_Width, size.m_Height) && viewer.m_Width == size.m_Width &&
-					viewer.m_Height == size.m_Height,
+				rg::ResizeModelViewer(viewer, size.m_Width, size.m_Height) &&
+				viewer.m_Width == size.m_Width &&
+				viewer.m_Height == size.m_Height,
 				"the viewer takes the new size"
 			);
 
@@ -1355,7 +1366,7 @@ namespace
 			Check
 			(
 				rg::ViewerRender(viewer, {}, &pixels) &&
-					IsDrawnPicture(pixels, size.m_Width, size.m_Height),
+				IsDrawnPicture(pixels, size.m_Width, size.m_Height),
 				"and renders a picture of that size"
 			);
 		}
@@ -1364,7 +1375,7 @@ namespace
 		Check
 		(
 			rg::ResizeModelViewer(viewer, viewer.m_Width, viewer.m_Height) &&
-				rg::HashViewerPicture(viewer, {}) == hash,
+			rg::HashViewerPicture(viewer, {}) == hash,
 			"the same size changes nothing"
 		);
 
@@ -1395,15 +1406,15 @@ namespace
 			Check
 			(
 				rg::ResizeMaterialPreview(preview, size.m_Width, size.m_Height) &&
-					preview.m_Renderer.m_Width == size.m_Width &&
-					preview.m_Renderer.m_Height == size.m_Height,
+				preview.m_Renderer.m_Width == size.m_Width &&
+				preview.m_Renderer.m_Height == size.m_Height,
 				"the preview takes the new size"
 			);
 
 			Check
 			(
 				rg::RenderPreview(preview, pixels) &&
-					IsDrawnPicture(pixels, size.m_Width, size.m_Height),
+				IsDrawnPicture(pixels, size.m_Width, size.m_Height),
 				"and renders a picture of that size"
 			);
 		}
@@ -1473,10 +1484,13 @@ namespace
 	// (width x height x 4, top row first). Only the test reads back: the editor's zero-readback path never does.
 	bool ReadDisplayedPicture(SDL_Renderer* renderer, SDL_Texture* texture, u32 width, u32 height, std::vector<u8>& rgba)
 	{
-		const SDL_FRect destination = { 0.0f,
+		const SDL_FRect destination =
+		{
+			0.0f,
 			0.0f,
 			static_cast<float>(width),
-			static_cast<float>(height) };
+			static_cast<float>(height),
+		};
 
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
 
@@ -1519,7 +1533,8 @@ namespace
 	// Mean milliseconds of one displayed frame of `viewer`: render, hand the picture to the renderer (readback + upload, or
 	// zero readback + wrap), draw it, and wait until the GPU is done, so both paths are timed to the same point. Over
 	// BENCHMARK_FRAME_COUNT frames after BENCHMARK_WARMUP_FRAME_COUNT; negative when a frame failed.
-	f64 MeasureDisplayFrames(
+	f64 MeasureDisplayFrames
+	(
 		rg::ModelViewer& viewer,
 		SDL_Renderer* renderer,
 		SDL_GPUDevice* gpuDevice,
@@ -1538,19 +1553,29 @@ namespace
 
 			rg::ViewerCamera view;
 			view.m_Yaw = static_cast<f32>(frame) * BENCHMARK_YAW_STEP;
-			const bool isHandedOver = isZeroReadback
-				? rg::ViewerRender(viewer, view, nullptr) &&
-					WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
-													 : rg::ViewerRender(viewer, view, &textures.m_Pixels) &&
-					rg::UploadRGBAToSDLTexture(renderer,
-											   textures.m_Uploaded,
-											   textures.m_Pixels.data(),
-											   viewer.m_Width,
-											   viewer.m_Height);
+			bool isHandedOver = rg::ViewerRender(viewer, view, isZeroReadback ? nullptr : &textures.m_Pixels);
+
+			if (isHandedOver && isZeroReadback)
+			{
+				isHandedOver = WrapViewerTarget(renderer, viewer, textures.m_Wrapped);
+			}
+			else if (isHandedOver)
+			{
+				isHandedOver = rg::UploadRGBAToSDLTexture
+				(
+					renderer,
+					textures.m_Uploaded,
+					textures.m_Pixels.data(),
+					viewer.m_Width,
+					viewer.m_Height
+				);
+			}
 
 			SDL_Texture* const shown = isZeroReadback ? textures.m_Wrapped : textures.m_Uploaded;
-			const bool isDrawn = isHandedOver && SDL_RenderClear(renderer) &&
-				SDL_RenderTexture(renderer, shown, nullptr, nullptr) && SDL_FlushRenderer(renderer) &&
+			const bool isDrawn = isHandedOver &&
+				SDL_RenderClear(renderer) &&
+				SDL_RenderTexture(renderer, shown, nullptr, nullptr) &&
+				SDL_FlushRenderer(renderer) &&
 				SDL_WaitForGPUIdle(gpuDevice);
 
 			if (!isDrawn)
@@ -1637,13 +1662,13 @@ namespace
 			Check(false, "the device adopts the renderer's GPU device");
 		}
 		else if (!rg::CreateModelViewer
-				 (
-					 viewer,
-					 device,
-					 ZERO_READBACK_PICTURE.m_Width,
-					 ZERO_READBACK_PICTURE.m_Height,
-					 shaderDirectory
-				 ))
+		(
+			viewer,
+			device,
+			ZERO_READBACK_PICTURE.m_Width,
+			ZERO_READBACK_PICTURE.m_Height,
+			shaderDirectory
+		))
 		{
 			ReportCreationFailure(device, shaderDirectory);
 			rg::DestroyDevice(device);
@@ -1663,14 +1688,14 @@ namespace
 			Check
 			(
 				rg::ViewerSetEnvironment(viewer, MakeSmallEnvironment()) && // the procedural sky
-					rg::ViewerSetModel(viewer, grid, &jobSystem),
+				rg::ViewerSetModel(viewer, grid, &jobSystem),
 				"viewer prepared with the material grid and the sky"
 			);
 
 			Check
 			(
 				rg::ViewerRender(viewer, {}, nullptr) &&
-					WrapViewerTarget(renderer, viewer, textures.m_Wrapped),
+				WrapViewerTarget(renderer, viewer, textures.m_Wrapped),
 				"renders with no readback and wraps its colour target"
 			);
 
@@ -1678,7 +1703,7 @@ namespace
 			Check
 			(
 				WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
-					textures.m_Wrapped == firstWrapper,
+				textures.m_Wrapped == firstWrapper,
 				"wrapping the same target again keeps the wrapper"
 			);
 
@@ -1686,8 +1711,8 @@ namespace
 			Check
 			(
 				textures.m_Wrapped != nullptr &&
-					ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
-					IsDrawnPicture(shown, viewer.m_Width, viewer.m_Height),
+				ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
+				IsDrawnPicture(shown, viewer.m_Width, viewer.m_Height),
 				"the renderer draws the wrapped picture"
 			);
 
@@ -1695,8 +1720,8 @@ namespace
 			Check
 			(
 				rg::ViewerRender(viewer, {}, &readBack) &&
-					rg::gputest::ComparePictures(readBack, shown, PICTURE_THRESHOLD).m_BadFraction <=
-						SHOWN_PICTURE_BAD_FRACTION,
+				rg::gputest::ComparePictures(readBack, shown, PICTURE_THRESHOLD).m_BadFraction <=
+					SHOWN_PICTURE_BAD_FRACTION,
 				"and it is the picture the readback path gives"
 			);
 
@@ -1706,9 +1731,10 @@ namespace
 			Check
 			(
 				rg::ResizeModelViewer(viewer, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height) &&
-					rg::ViewerRender(viewer, {}, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
-					ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
-					IsDrawnPicture(shown, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height),
+				rg::ViewerRender(viewer, {}, nullptr) &&
+				WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
+				ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
+				IsDrawnPicture(shown, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height),
 				"after a resize the new target is wrapped and drawn"
 			);
 

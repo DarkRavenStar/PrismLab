@@ -36,7 +36,8 @@ namespace
 	constexpr double PIXELS_PER_MEGAPIXEL = 1e6;
 
 	// The scalar baseline for InterpretImage: one scalar Interpret per pixel, one ParallelFor item per row.
-	void InterpretImageScalar(
+	void InterpretImageScalar
+	(
 		const mat::MaterialContext& context,
 		const mat::IR& ir,
 		u32 size,
@@ -75,7 +76,8 @@ namespace
 	}
 
 	// Best-of-`repeat` seconds of the scalar loop (isPacket false) or of InterpretImage (true).
-	double TimeImage(
+	double TimeImage
+	(
 		const mat::MaterialContext& context,
 		const mat::IR& ir,
 		std::span<const u32> valueIds,
@@ -132,7 +134,7 @@ namespace
 		const double megapixels = static_cast<double>(IMAGE_BENCH_SIZE) * IMAGE_BENCH_SIZE / PIXELS_PER_MEGAPIXEL;
 		const bool isSame = scalarColors.size() == packetColors.size() &&
 			(!simd::IS_BITWISE_EXACT ||
-			 std::memcmp(scalarColors.data(), packetColors.data(), scalarColors.size() * sizeof(mat::Vec4)) == 0);
+				std::memcmp(scalarColors.data(), packetColors.data(), scalarColors.size() * sizeof(mat::Vec4)) == 0);
 
 		std::printf
 		(
@@ -326,9 +328,11 @@ int main(int argc, char** argv)
 			mat::SubmitShader
 			(
 				*service,
-				{ .m_Key = { .m_Material = static_cast<u64>(r + 1) },
-				  .m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
-				  .m_Target = target }
+				{
+					.m_Key = { .m_Material = static_cast<u64>(r + 1) },
+					.m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
+					.m_Target = target,
+				}
 			);
 
 			mat::WaitIdle(*service);

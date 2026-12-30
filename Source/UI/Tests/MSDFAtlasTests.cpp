@@ -98,7 +98,8 @@ namespace
 	}
 
 	// Renders `text` at `pixelsPerEm` into a transparent IMAGE_SIZE image; the alpha channel is the coverage.
-	std::vector<u8> Render(
+	std::vector<u8> Render
+	(
 		const ui::MSDFAtlas& atlas,
 		const char* text,
 		f32 pixelsPerEm,
@@ -194,7 +195,7 @@ TEST_CASE("MSDFAtlasGlyphCellsAreInsideAndSeparate")
 		CHECK
 		(
 			(static_cast<u32>(a.m_AtlasX + a.m_AtlasWidth) <= atlas.m_Width &&
-			 static_cast<u32>(a.m_AtlasY + a.m_AtlasHeight) <= atlas.m_Height)
+				static_cast<u32>(a.m_AtlasY + a.m_AtlasHeight) <= atlas.m_Height)
 		);
 
 		CHECK((i == 0 || atlas.m_Glyphs[i - 1].m_Codepoint < a.m_Codepoint));
@@ -208,8 +209,10 @@ TEST_CASE("MSDFAtlasGlyphCellsAreInsideAndSeparate")
 				continue;
 			}
 
-			const bool overlap = a.m_AtlasX < b.m_AtlasX + b.m_AtlasWidth && b.m_AtlasX < a.m_AtlasX + a.m_AtlasWidth &&
-				a.m_AtlasY < b.m_AtlasY + b.m_AtlasHeight && b.m_AtlasY < a.m_AtlasY + a.m_AtlasHeight;
+			const bool overlap = a.m_AtlasX < b.m_AtlasX + b.m_AtlasWidth &&
+				b.m_AtlasX < a.m_AtlasX + a.m_AtlasWidth &&
+				a.m_AtlasY < b.m_AtlasY + b.m_AtlasHeight &&
+				b.m_AtlasY < a.m_AtlasY + a.m_AtlasHeight;
 			CHECK(!overlap);
 		}
 	}
@@ -556,12 +559,12 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 
 		const u32 widthDifference =
 			a.m_AtlasWidth > b.m_AtlasWidth
-			? a.m_AtlasWidth - b.m_AtlasWidth
-			: b.m_AtlasWidth - a.m_AtlasWidth;
+				? a.m_AtlasWidth - b.m_AtlasWidth
+				: b.m_AtlasWidth - a.m_AtlasWidth;
 		const u32 heightDifference =
 			a.m_AtlasHeight > b.m_AtlasHeight
-			? a.m_AtlasHeight - b.m_AtlasHeight
-			: b.m_AtlasHeight - a.m_AtlasHeight;
+				? a.m_AtlasHeight - b.m_AtlasHeight
+				: b.m_AtlasHeight - a.m_AtlasHeight;
 		largestCellDifference = std::max(largestCellDifference, std::max(widthDifference, heightDifference));
 	}
 
@@ -710,8 +713,10 @@ TEST_CASE("DirectGlyphTableAndKerningHashGiveTheSameAnswersAsTheBinarySearch")
 			std::string(1, static_cast<char>(pair.m_LeftCodepoint)) +
 			static_cast<char>(pair.m_RightCodepoint);
 
-		if (pair.m_LeftCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE && pair.m_RightCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE &&
-			pair.m_LeftCodepoint < 128 && pair.m_RightCodepoint < 128)
+		if (pair.m_LeftCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE &&
+			pair.m_RightCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE &&
+			pair.m_LeftCodepoint < 128 &&
+			pair.m_RightCodepoint < 128)
 		{
 			CHECK
 			(

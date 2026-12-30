@@ -94,7 +94,8 @@ namespace
 		return std::floor(geometry.m_Origin.y + (static_cast<f32>(row) + 0.5f) * geometry.m_RowHeight) + 0.5f;
 	}
 
-	void DrawHistoryButton(
+	void DrawHistoryButton
+	(
 		editor::HistoryPanelResult& result,
 		const char* label,
 		bool isEnabled,
@@ -180,7 +181,8 @@ namespace
 	}
 
 	// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
-	void DrawHistoryLines(
+	void DrawHistoryLines
+	(
 		const undo::UndoHistory& history,
 		const std::vector<undo::HistoryRow>& rows,
 		const HistoryGeometry& geometry,
@@ -236,7 +238,8 @@ namespace
 		}
 	}
 
-	void DrawHistoryRow(
+	void DrawHistoryRow
+	(
 		const undo::HistoryRow& row,
 		const undo::UndoStep& step,
 		u32 rowIndex,
@@ -364,8 +367,7 @@ namespace editor
 		{
 			.m_Origin = ImGui::GetCursorScreenPos(),
 			.m_RowHeight = ImGui::GetTextLineHeightWithSpacing(),
-			.m_GraphWidth =
-			static_cast<f32>(shownColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
+			.m_GraphWidth = static_cast<f32>(shownColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
 			.m_LastColumn = shownColumnCount - 1,
 			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),

@@ -137,12 +137,14 @@ namespace
 			}
 
 			previousError = lod.m_Error;
-			levels.push_back(
-			{
-				.m_Indices = source->m_LodIndices.data() + lod.m_FirstIndex,
-				.m_IndexCount = lod.m_IndexCount,
-				.m_Error = lod.m_Error,
-			});
+			levels.push_back
+			(
+				{
+					.m_Indices = source->m_LodIndices.data() + lod.m_FirstIndex,
+					.m_IndexCount = lod.m_IndexCount,
+					.m_Error = lod.m_Error,
+				}
+			);
 		}
 
 		return levels;
@@ -270,7 +272,8 @@ namespace
 
 	// The record for one (model material, tint variant) pair; `material` equal to the material count is the default one.
 	// The glTF factors are copied as they are (base colour scaled by the variant tint); the texture fields hold image numbers.
-	render::MaterialRecord MakeShowcaseMaterialRecord(
+	render::MaterialRecord MakeShowcaseMaterialRecord
+	(
 		const render::ModelAsset& model,
 		size_t material,
 		u32 variant,
@@ -308,7 +311,8 @@ namespace
 	}
 
 	// Adds the tint variants of one material to the table and keeps the handles; false when the table is full.
-	bool AddMaterialVariants(
+	bool AddMaterialVariants
+	(
 		render::MaterialTable& materials,
 		const render::ModelAsset& model,
 		size_t material,
@@ -335,7 +339,8 @@ namespace
 	}
 
 	// Adds every (material, variant) record of one model to the table and keeps the handles; false when the table is full.
-	bool AddModelMaterials(
+	bool AddModelMaterials
+	(
 		render::MaterialTable& materials,
 		const render::ModelAsset& model,
 		u32 variants,
@@ -416,7 +421,8 @@ namespace
 
 	// Adds the instance rows of one copy of `model` at `placement`: one row per node, the placement applied to every node
 	// transform in one batch, and records each row's transform below the placement for AnimateStressScene.
-	void AddModelCopy(
+	void AddModelCopy
+	(
 		render::StressScene& scene,
 		const render::ModelAsset& model,
 		const ModelHandles& modelHandles,
@@ -506,7 +512,8 @@ namespace render
 		return losses;
 	}
 
-	bool CreateModelShowcase(
+	bool CreateModelShowcase
+	(
 		render::StressScene& scene,
 		const std::vector<const render::ModelAsset*>& models,
 		const StressDesc& desc,

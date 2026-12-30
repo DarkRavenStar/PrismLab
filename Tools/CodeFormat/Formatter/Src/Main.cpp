@@ -205,7 +205,8 @@ namespace
 	}
 
 	// The clang-format command line for one run; `lines` limits it to those lines, null formats the whole text.
-	std::string BuildClangFormatCommandLine(
+	std::string BuildClangFormatCommandLine
+	(
 		const std::string& executablePath,
 		const std::string& fileName,
 		const codeformat::LineRange* lines
@@ -245,15 +246,15 @@ namespace
 		if (attrReady)
 		{
 			attrReady = UpdateProcThreadAttribute
-						(
-							attrList,
-							0,
-							PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-							inheritedHandles,
-							sizeof(inheritedHandles),
-							nullptr,
-							nullptr
-						) != FALSE;
+			(
+				attrList,
+				0,
+				PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+				inheritedHandles,
+				sizeof(inheritedHandles),
+				nullptr,
+				nullptr
+			) != FALSE;
 		}
 
 		STARTUPINFOEXA si{};
@@ -338,7 +339,8 @@ namespace
 
 	// Runs clang-format through CreateProcessA with pipes for stdin and stdout: no temporary file and no cmd.exe. An explicit
 	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST keeps the pipe handles of other threads out of the child process.
-	bool RunClangFormat(
+	bool RunClangFormat
+	(
 		const std::string& executablePath,
 		const std::string& fileName,
 		const std::string& input,
@@ -380,7 +382,8 @@ namespace
 #else
 	// Runs `clang-format --assume-filename=<name> < input` and captures stdout. Uses a temp file for the input. `lines`
 	// limits the run to those lines; null formats the whole text.
-	bool RunClangFormat(
+	bool RunClangFormat
+	(
 		const std::string& executablePath,
 		const std::string& fileName,
 		const std::string& input,
@@ -489,7 +492,8 @@ namespace
 
 	// clang-format on the requested lines only. One run per range, from the last one up, so the numbers of the ranges still
 	// to do stay valid; `ranges` comes back naming the same code in the formatted text.
-	bool RunClangFormatOnRanges(
+	bool RunClangFormatOnRanges
+	(
 		const std::string& executablePath,
 		const std::string& fileName,
 		const std::string& input,
@@ -735,6 +739,7 @@ namespace
 		{ "TokenPasteSpaces", &codeformat::FormatOptions::m_TokenPasteSpaces },
 		{ "ConstructorEmptyBody", &codeformat::FormatOptions::m_ConstructorEmptyBody },
 		{ "KeepAuthorBreaks", &codeformat::FormatOptions::m_KeepAuthorBreaks },
+		{ "FinalLayout", &codeformat::FormatOptions::m_FinalLayout },
 	};
 
 	// `Version: 1` is the only version there is.
@@ -816,9 +821,14 @@ namespace
 			options.m_ParenOwnLine = true;
 			options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 		}
+		else if (mode == "All")
+		{
+			options.m_ParenOwnLine = true;
+			options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::ALL;
+		}
 		else
 		{
-			error = "ParenOwnLine must be Calls, CallsAndDeclarations or Off";
+			error = "ParenOwnLine must be Calls, CallsAndDeclarations, All or Off";
 
 			return false;
 		}
@@ -852,7 +862,8 @@ namespace
 	}
 
 	// `ExpandInitializer: Enabled | MinFields | MatrixSize | NestedLists`.
-	bool LoadExpandInitializerEntry(
+	bool LoadExpandInitializerEntry
+	(
 		const codeformat::ConfigEntry& entry,
 		codeformat::FormatOptions& options,
 		YamlLoadState& state,
@@ -900,7 +911,8 @@ namespace
 	}
 
 	// The entries that are no plain boolean: sets `handled` when the key is one of them and returns whether it loaded.
-	bool LoadSpecialConfigEntry(
+	bool LoadSpecialConfigEntry
+	(
 		const codeformat::ConfigEntry& entry,
 		codeformat::FormatOptions& options,
 		YamlLoadState& state,
@@ -962,7 +974,8 @@ namespace
 		return false;
 	}
 
-	bool LoadYamlConfigEntry(
+	bool LoadYamlConfigEntry
+	(
 		const codeformat::ConfigEntry& entry,
 		codeformat::FormatOptions& options,
 		YamlLoadState& state,
@@ -1144,7 +1157,8 @@ namespace
 			return {};
 		}
 
-		return config.configFile.empty() ? FindConfigFile(folder)
+		return config.configFile.empty()
+			? FindConfigFile(folder)
 			: std::filesystem::path(config.configFile);
 	}
 
@@ -1192,7 +1206,11 @@ namespace
 	{
 		const std::string extension = std::filesystem::path(name).extension().string();
 
-		return extension == ".h" || extension == ".hpp" || extension == ".hh" || extension == ".hxx" || extension == ".inl" ||
+		return extension == ".h" ||
+			extension == ".hpp" ||
+			extension == ".hh" ||
+			extension == ".hxx" ||
+			extension == ".inl" ||
 			extension == ".hlsli";
 	}
 
@@ -1483,7 +1501,8 @@ namespace
 
 	// Formats `text` as the whole pipeline does: optional clang-format, then codeformat. Returns false on a tool failure.
 	// `out` holds the final text when the result is true; `changed` says whether it differs from `text`.
-	bool FormatPipeline(
+	bool FormatPipeline
+	(
 		const Config& config,
 		const codeformat::FormatOptions& baseOptions,
 		const std::string& name,
@@ -1573,6 +1592,18 @@ namespace
 			if (codeformat::RestoreAuthorBreaks(out, authorBreaks, restored))
 			{
 				out = std::move(restored);
+			}
+
+			changedFlags = out != text;
+		}
+
+		if (options.m_FinalLayout && hasNoRanges)
+		{
+			std::string laidOut;
+
+			if (codeformat::ApplyFinalLayout(out, options, laidOut))
+			{
+				out = std::move(laidOut);
 			}
 
 			changedFlags = out != text;
@@ -1719,7 +1750,8 @@ namespace
 	}
 
 	// False when the server cannot go on: the request's bytes did not arrive, or its header cannot be read.
-	bool HandleDocumentRequest(
+	bool HandleDocumentRequest
+	(
 		const codeformat::FormatOptions& serverOptions,
 		const char* header,
 		Documents& documents,
@@ -1789,8 +1821,13 @@ namespace
 
 		codeformat::FormatOptions options = serverOptions;
 		options.ranges.clear();
-		options.ranges.push_back({ static_cast<codeformat::u32>(request.m_First),
-								   static_cast<codeformat::u32>(request.m_Second) });
+		options.ranges.push_back
+		(
+			{
+				static_cast<codeformat::u32>(request.m_First),
+				static_cast<codeformat::u32>(request.m_Second),
+			}
+		);
 
 		it->second.FormatRange(options, work, edits);
 		Reply("X", SerializeEdits(edits));
@@ -1820,11 +1857,13 @@ namespace
 		std::string m_Text;
 		std::string m_Original;
 		std::string m_Restored;
+		std::string m_LaidOut;
 		std::string m_Out;
 	};
 
 	// Formats the text of one `F` request (header already read); false when the server cannot go on.
-	bool HandleFormatRequest(
+	bool HandleFormatRequest
+	(
 		const codeformat::FormatOptions& serverOptions,
 		const char* header,
 		codeformat::Workspace& work,
@@ -1888,8 +1927,13 @@ namespace
 
 		if (first != 0 || last != 0)
 		{
-			options.ranges.push_back({ static_cast<codeformat::u32>(first),
-				static_cast<codeformat::u32>(last) });
+			options.ranges.push_back
+			(
+				{
+					static_cast<codeformat::u32>(first),
+					static_cast<codeformat::u32>(last),
+				}
+			);
 		}
 
 		bool changed = codeformat::Format(text, options, work, buffers.m_Out);
@@ -1907,6 +1951,16 @@ namespace
 			{
 				answer = &buffers.m_Restored;
 				changed = buffers.m_Restored != text;
+			}
+		}
+
+		// Like the kept breaks: only in the editor's last round, the one that sends the original text.
+		if (options.m_FinalLayout && hasNoRanges && hasOriginal)
+		{
+			if (codeformat::ApplyFinalLayout(*answer, options, buffers.m_LaidOut))
+			{
+				answer = &buffers.m_LaidOut;
+				changed = buffers.m_LaidOut != text;
 			}
 		}
 
@@ -1938,7 +1992,7 @@ namespace
 			const bool isDocumentRequest = header[0] == 'O' || header[0] == 'C' || header[0] == 'G';
 			const bool canGoOn = isDocumentRequest
 				? HandleDocumentRequest(serverOptions, header, documents, work, scratchEdits)
-												   : HandleFormatRequest(serverOptions, header, work, buffers);
+				: HandleFormatRequest(serverOptions, header, work, buffers);
 
 			if (!canGoOn)
 			{
@@ -1966,7 +2020,8 @@ namespace
 	};
 
 	// Runs every enabled pass alone over `text` and adds what it would change to `rows`.
-	void CountPassEdits(
+	void CountPassEdits
+	(
 		const std::string& text,
 		const codeformat::FormatOptions& options,
 		codeformat::Workspace& work,
@@ -2008,7 +2063,8 @@ namespace
 	}
 
 	// --report for one file: read it, run clang-format when asked, count what each pass would change.
-	ReportFileResult ReportFile(
+	ReportFileResult ReportFile
+	(
 		const Config& config,
 		const FileOptions& fileOptions,
 		std::size_t file,
@@ -2177,7 +2233,8 @@ namespace
 
 	// Formats every file of the command line on the worker threads; `changed` and `failed` get one flag per file and
 	// `outputs` the formatted text (written in place instead when -i is given).
-	void FormatFilesInParallel(
+	void FormatFilesInParallel
+	(
 		const Config& config,
 		const FileOptions& fileOptions,
 		std::vector<unsigned char>& changed,
@@ -2243,7 +2300,8 @@ namespace
 	}
 
 	// Reports the outcome per file in command-line order and returns the exit code.
-	int ReportFileOutcomes(
+	int ReportFileOutcomes
+	(
 		const Config& config,
 		const std::vector<unsigned char>& changed,
 		const std::vector<unsigned char>& failed,

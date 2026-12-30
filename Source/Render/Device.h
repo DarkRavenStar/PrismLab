@@ -668,15 +668,18 @@ namespace render
 	// arrays.
 	[[nodiscard]] inline bool AreResourceCountsValid(const ShaderDesc& desc)
 	{
-		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES && desc.m_StorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
+		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES &&
+			desc.m_StorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
 			desc.m_UniformBufferCount <= MAX_UNIFORM_SLOTS;
 	}
 
 	[[nodiscard]] inline bool AreResourceCountsValid(const ComputePipelineDesc& desc)
 	{
-		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES && desc.m_ReadOnlyStorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
+		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES &&
+			desc.m_ReadOnlyStorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
 			desc.m_ReadWriteStorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
-			desc.m_ReadWriteStorageTextureCount <= MAX_BOUND_STORAGE_TEXTURES && desc.m_UniformBufferCount <= MAX_UNIFORM_SLOTS;
+			desc.m_ReadWriteStorageTextureCount <= MAX_BOUND_STORAGE_TEXTURES &&
+			desc.m_UniformBufferCount <= MAX_UNIFORM_SLOTS;
 	}
 
 	[[nodiscard]] ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);

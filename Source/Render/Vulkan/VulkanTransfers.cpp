@@ -62,7 +62,8 @@ namespace render
 		}
 
 		// Records the copy of one upload into its destination buffer; a stale destination skips it.
-		static void RecordBufferUpload(
+		static void RecordBufferUpload
+		(
 			render::Device& device,
 			const render::vulkan::VulkanFrameSlot& frameSlot,
 			const UploadCopy& copy
@@ -86,7 +87,8 @@ namespace render
 		}
 
 		// Records the copy of one upload into its destination texture; a stale destination skips it.
-		static void RecordTextureUpload(
+		static void RecordTextureUpload
+		(
 			render::Device& device,
 			const render::vulkan::VulkanFrameSlot& frameSlot,
 			const UploadCopy& copy
@@ -229,8 +231,13 @@ namespace render
 			VulkanTexture* texture = FindTexture(device, request.m_Source);
 			const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, request.m_Source);
 
-			if (texture == nullptr || record == nullptr || !vk.m_IsFrameOpen || vk.m_CommandBuffer == VK_NULL_HANDLE ||
-				vk.m_RecordingQueue != &vk.m_Graphics || vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
+			if (texture == nullptr ||
+				record == nullptr ||
+				!vk.m_IsFrameOpen ||
+				vk.m_CommandBuffer == VK_NULL_HANDLE ||
+				vk.m_RecordingQueue != &vk.m_Graphics ||
+				vk.m_IsRenderPassOpen ||
+				vk.m_IsComputePassOpen)
 			{
 				return false;
 			}
@@ -291,13 +298,16 @@ namespace render
 					continue;
 				}
 
-				readbacks.push_back({
-					.m_Buffer = std::bit_cast<VkBuffer>(request.m_StagingBuffer),
-					.m_Allocation = static_cast<VmaAllocation>(request.m_StagingAllocation),
-					.m_Mapped = request.m_Mapped,
-					.m_Size = request.m_Size,
-					.m_Destination = request.m_Destination,
-				});
+				readbacks.push_back
+				(
+					{
+						.m_Buffer = std::bit_cast<VkBuffer>(request.m_StagingBuffer),
+						.m_Allocation = static_cast<VmaAllocation>(request.m_StagingAllocation),
+						.m_Mapped = request.m_Mapped,
+						.m_Size = request.m_Size,
+						.m_Destination = request.m_Destination,
+					}
+				);
 
 				request.m_StagingBuffer = 0;
 			}
@@ -331,7 +341,8 @@ namespace render
 		}
 
 		// Queued buffer readbacks, after a full barrier. False when a request got no bytes.
-		bool RecordBufferReadbacks(
+		bool RecordBufferReadbacks
+		(
 			render::Device& device,
 			render::vulkan::VulkanDevice& vk,
 			std::vector<PendingReadback>& readbacks
@@ -391,7 +402,8 @@ namespace render
 		}
 
 		// Hands the readback bytes to their destinations once the frame is done, then frees (or defers) each staging buffer.
-		void FinishReadbacks(
+		void FinishReadbacks
+		(
 			render::vulkan::VulkanDevice& vk,
 			std::vector<PendingReadback>& readbacks,
 			bool isSubmitted,

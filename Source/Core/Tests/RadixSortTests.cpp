@@ -25,7 +25,8 @@ namespace
 	{
 		const u64 shifted = value >> (firstByte * BITS_PER_BYTE);
 
-		return byteCount >= sizeof(u64) ? shifted
+		return byteCount >= sizeof(u64)
+			? shifted
 			: shifted & ((u64{ 1 } << (byteCount * BITS_PER_BYTE)) - 1);
 	}
 

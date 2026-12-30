@@ -86,11 +86,14 @@ namespace
 	// An import that succeeds with an image whose preparation cannot get its memory.
 	bool HugeImageImport(const char*, render::ModelAsset& model, render::GLTFReport&, void*)
 	{
-		model.m_Images.push_back({
-			.m_Width = HUGE_IMAGE_SIDE,
-			.m_Height = HUGE_IMAGE_SIDE,
-			.m_Rgba = std::vector<u8>(4),
-		});
+		model.m_Images.push_back
+		(
+			{
+				.m_Width = HUGE_IMAGE_SIDE,
+				.m_Height = HUGE_IMAGE_SIDE,
+				.m_Rgba = std::vector<u8>(4),
+			}
+		);
 
 		return true;
 	}
@@ -110,7 +113,7 @@ namespace
 
 		while (load.m_Stage != editor::ModelLoadStage::READY &&
 			load.m_Stage != editor::ModelLoadStage::FAILED &&
-			   std::chrono::steady_clock::now() < deadline)
+			std::chrono::steady_clock::now() < deadline)
 		{
 			editor::UpdateModelLoad(load, system);
 			std::this_thread::yield();

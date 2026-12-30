@@ -253,9 +253,9 @@ namespace material
 		if (!compiler)
 		{
 			if (FAILED
-				(
-					library.m_CreateInstance(CLSID_DxcCompiler, INTERFACE_ID_IDXCCOMPILER3, reinterpret_cast<void**>(&compiler))
-				))
+			(
+				library.m_CreateInstance(CLSID_DxcCompiler, INTERFACE_ID_IDXCCOMPILER3, reinterpret_cast<void**>(&compiler))
+			))
 			{
 				return nullptr;
 			}

@@ -246,8 +246,10 @@ namespace
 		renderer.m_NodePipeline = CreatePipeline(renderer, 1);
 		renderer.m_PinPipeline = CreatePipeline(renderer, 2);
 		renderer.m_WirePipeline = CreatePipeline(renderer, 3);
-		const bool isComplete = renderer.m_GridPipeline != VK_NULL_HANDLE && renderer.m_NodePipeline != VK_NULL_HANDLE &&
-			renderer.m_PinPipeline != VK_NULL_HANDLE && renderer.m_WirePipeline != VK_NULL_HANDLE;
+		const bool isComplete = renderer.m_GridPipeline != VK_NULL_HANDLE &&
+			renderer.m_NodePipeline != VK_NULL_HANDLE &&
+			renderer.m_PinPipeline != VK_NULL_HANDLE &&
+			renderer.m_WirePipeline != VK_NULL_HANDLE;
 
 		if (!isComplete)
 		{
@@ -298,12 +300,12 @@ namespace
 		};
 
 		if (vkCreatePipelineLayout
-			(
-				renderer.m_Device,
-				&layoutInfo,
-				renderer.m_AllocationCallbacks,
-				&renderer.m_PipelineLayout
-			) != VK_SUCCESS)
+		(
+			renderer.m_Device,
+			&layoutInfo,
+			renderer.m_AllocationCallbacks,
+			&renderer.m_PipelineLayout
+		) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -324,12 +326,12 @@ namespace
 		};
 
 		return vkCreateDescriptorPool
-			   (
-				   renderer.m_Device,
-				   &poolInfo,
-				   renderer.m_AllocationCallbacks,
-				   &renderer.m_DescriptorPool
-			   ) == VK_SUCCESS;
+		(
+			renderer.m_Device,
+			&poolInfo,
+			renderer.m_AllocationCallbacks,
+			&renderer.m_DescriptorPool
+		) == VK_SUCCESS;
 	}
 
 	u32 FindHostVisibleMemoryType(const editor::VulkanCanvasRenderer& renderer, u32 typeBits)
@@ -362,7 +364,8 @@ namespace
 	}
 
 	// Allocates the memory of `info`, binds it to `buffer` and maps it; false when a step fails (the caller frees the buffer).
-	bool AllocateMappedMemory(
+	bool AllocateMappedMemory
+	(
 		const editor::VulkanCanvasRenderer& renderer,
 		editor::VulkanCanvasBuffer& buffer,
 		const VkMemoryAllocateInfo& info
@@ -477,7 +480,8 @@ namespace
 	}
 
 	// Copies what `view` lacks for `slotIndex`: the whole table after the buffer grew, else its pending ranges. Returns the bytes written.
-	VkDeviceSize UploadTable(
+	VkDeviceSize UploadTable
+	(
 		const editor::VulkanCanvasRenderer& renderer,
 		editor::VulkanCanvasBuffer& buffer,
 		const TableView& view,
@@ -611,18 +615,24 @@ namespace
 
 		const TableView views[editor::VULKAN_CANVAS_TABLE_COUNT] =
 		{
-			{ scene.m_Nodes.m_Records.data(),
-			  ui::NODE_GPU_BYTES,
-			  static_cast<u32>(scene.m_Nodes.m_Records.size()),
-			  &scene.m_Nodes.m_Pending[renderer.m_FrameSlot] },
-			{ scene.m_Wires.m_Records.data(),
-			  ui::WIRE_GPU_BYTES,
-			  static_cast<u32>(scene.m_Wires.m_Records.size()),
-			  &scene.m_Wires.m_Pending[renderer.m_FrameSlot] },
-			{ scene.m_Pins.m_Records.data(),
-			  ui::PIN_GPU_BYTES,
-			  static_cast<u32>(scene.m_Pins.m_Records.size()),
-			  &scene.m_Pins.m_Pending[renderer.m_FrameSlot] },
+			{
+				scene.m_Nodes.m_Records.data(),
+				ui::NODE_GPU_BYTES,
+				static_cast<u32>(scene.m_Nodes.m_Records.size()),
+				&scene.m_Nodes.m_Pending[renderer.m_FrameSlot],
+			},
+			{
+				scene.m_Wires.m_Records.data(),
+				ui::WIRE_GPU_BYTES,
+				static_cast<u32>(scene.m_Wires.m_Records.size()),
+				&scene.m_Wires.m_Pending[renderer.m_FrameSlot],
+			},
+			{
+				scene.m_Pins.m_Records.data(),
+				ui::PIN_GPU_BYTES,
+				static_cast<u32>(scene.m_Pins.m_Records.size()),
+				&scene.m_Pins.m_Pending[renderer.m_FrameSlot],
+			},
 		};
 
 		bool isGrown = false;
@@ -680,7 +690,8 @@ namespace
 		vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 	}
 
-	CanvasPushConstants MakePushConstants(
+	CanvasPushConstants MakePushConstants
+	(
 		const ui::CanvasGPUView& view,
 		const ImDrawData* drawData,
 		editor::SurfaceRotation rotation
@@ -716,7 +727,8 @@ namespace
 		return constants;
 	}
 
-	void DrawRun(
+	void DrawRun
+	(
 		editor::VulkanCanvasRenderer& renderer,
 		VkCommandBuffer commandBuffer,
 		VkPipeline pipeline,
@@ -746,7 +758,8 @@ namespace
 		++renderer.m_DrawCalls;
 	}
 
-	void RecordCommand(
+	void RecordCommand
+	(
 		editor::VulkanCanvasRenderer& renderer,
 		VkCommandBuffer commandBuffer,
 		const ui::CanvasGPUCommand& command,
@@ -771,7 +784,8 @@ namespace
 
 namespace editor
 {
-	bool InitializeVulkanCanvas(
+	bool InitializeVulkanCanvas
+	(
 		VulkanCanvasRenderer& renderer,
 		VkInstance instance,
 		VkPhysicalDevice physicalDevice,

@@ -130,7 +130,8 @@ namespace
 		return true;
 	}
 
-	render::GraphicsPipelineDesc MakeMSDFTextPipelineDesc(
+	render::GraphicsPipelineDesc MakeMSDFTextPipelineDesc
+	(
 		const render::MSDFTextRenderer& renderer,
 		render::TextureFormat targetFormat
 	)
@@ -179,7 +180,8 @@ namespace
 
 namespace render
 {
-	bool CreateMSDFTextRenderer(
+	bool CreateMSDFTextRenderer
+	(
 		render::Device& device,
 		const char* shaderDirectory,
 		const ui::MSDFAtlas& atlas,
@@ -290,7 +292,8 @@ namespace render
 		renderer = render::MSDFTextRenderer{};
 	}
 
-	bool DrawMSDFText(
+	bool DrawMSDFText
+	(
 		render::MSDFTextRenderer& renderer,
 		TextureHandle target,
 		const f32 clearColor[4],
@@ -316,13 +319,13 @@ namespace render
 			}
 
 			if (!UploadToBuffer
-				(
-					device,
-					renderer.m_Vertices,
-					0,
-					vertices.data(),
-					glyphCount * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE
-				))
+			(
+				device,
+				renderer.m_Vertices,
+				0,
+				vertices.data(),
+				glyphCount * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE
+			))
 			{
 				return false;
 			}
@@ -348,10 +351,13 @@ namespace render
 
 		if (glyphCount > 0)
 		{
-			const f32 viewport[4] = { static_cast<f32>(width),
+			const f32 viewport[4] =
+			{
+				static_cast<f32>(width),
 				static_cast<f32>(height),
 				0.0f,
-				0.0f };
+				0.0f,
+			};
 
 			const ui::TextUniforms uniforms = ui::BuildTextUniforms(*renderer.m_Atlas, style);
 			BindGraphicsPipeline(device, renderer.m_Pipeline);

@@ -42,7 +42,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+			return tokens.m_Types[i] == TokenType::PUNCTUATION
+				? source.m_Text[tokens.m_Offsets[i]]
 				: '\0';
 		}
 
@@ -122,7 +123,8 @@ namespace codeformat
 		class Recorder
 		{
 		public:
-			Recorder(
+			Recorder
+			(
 				const SourceText& source,
 				const TokenTable& tokens,
 				const StructureQuery& query,
@@ -424,11 +426,14 @@ namespace codeformat
 					// with the author's breaks, the two disagree and neither is restored (see DropConflicts).
 					if (foundOperator)
 					{
-						Add(AuthorBreakKind::OPERATOR_CHAIN,
+						Add
+						(
+							AuthorBreakKind::OPERATOR_CHAIN,
 							begin,
 							end,
 							FindFirstOperand(begin, op.m_First, operators),
-							std::move(gaps));
+							std::move(gaps)
+						);
 					}
 				}
 			}
@@ -443,7 +448,9 @@ namespace codeformat
 				{
 					const bool isAccess = op.m_Text == "." || op.m_Text == "->";
 
-					if (isAccess && op.m_First > begin && op.m_Last + 1 < end &&
+					if (isAccess &&
+						op.m_First > begin &&
+						op.m_Last + 1 < end &&
 						m_Tokens.m_Types[op.m_Last + 1] == TokenType::IDENTIFIER)
 					{
 						++accessCount;
@@ -515,13 +522,16 @@ namespace codeformat
 				}
 
 				// Not written one arm per line: recorded without breaks (see DropConflicts).
-				Add(AuthorBreakKind::TERNARY,
+				Add
+				(
+					AuthorBreakKind::TERNARY,
 					begin,
 					end,
 					FindFirstOperand(begin, end, operators),
 					colonsAtEnd         ? gapsAfter
 						: colonsAtStart ? gapsBefore
-										: std::vector<u32>());
+						: std::vector<u32>()
+				);
 			}
 
 			// Can the `[` at token `open` start a lambda introducer? Not an attribute `[[`, and not a subscript (an operand in
@@ -557,8 +567,14 @@ namespace codeformat
 				for (u32 steps = 0; head < m_Tokens.Count() && steps < LAMBDA_HEAD_TOKEN_LIMIT && Punct(head) != '{'; ++steps)
 				{
 					const char c = Punct(head);
-					const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER || c == '-' || c == '>' ||
-						c == '<' || c == ':' || c == '*' || c == '&' || c == ',';
+					const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
+						c == '-' ||
+						c == '>' ||
+						c == '<' ||
+						c == ':' ||
+						c == '*' ||
+						c == '&' ||
+						c == ',';
 
 					if (!isHeadToken)
 					{
@@ -852,7 +868,8 @@ namespace codeformat
 
 		// Does the token before and the token after the matched sequence equal the ones recorded? A `,` and a `}` after the
 		// construct count as the same (the trailing-comma pass puts a `,` before a `}`).
-		bool IsBoundaryMatch(
+		bool IsBoundaryMatch
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 start,
@@ -870,8 +887,8 @@ namespace codeformat
 			const u32 afterIndex = start + length;
 			const std::string_view after =
 				afterIndex < tokens.Count()
-				? TextOf(source, tokens, afterIndex)
-				: std::string_view();
+					? TextOf(source, tokens, afterIndex)
+					: std::string_view();
 
 			const bool isListEnd = (after == "," || after == "}") && (record.m_After == "," || record.m_After == "}");
 
@@ -902,8 +919,8 @@ namespace codeformat
 
 				const std::string_view second =
 					record.m_Tokens.size() > 1
-					? std::string_view(record.m_Tokens[1])
-					: std::string_view();
+						? std::string_view(record.m_Tokens[1])
+						: std::string_view();
 
 				byFirstTokens[TokenPairKey(record.m_Tokens[0], second)].push_back(r);
 			}
@@ -943,7 +960,8 @@ namespace codeformat
 		}
 
 		// A lambda gets the author's spacing back in every gap that differs.
-		void PlanLambdaGaps(
+		void PlanLambdaGaps
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 start,
@@ -966,7 +984,8 @@ namespace codeformat
 
 		// A braced list gets the author's line breaks back: continuation lines one indent in from the line holding the `{`; a
 		// `}` that starts its line stands level with it.
-		void PlanBracedListGaps(
+		void PlanBracedListGaps
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 start,
@@ -997,7 +1016,8 @@ namespace codeformat
 		// A chain or ternary gets the author's line breaks back. Continuation lines: level with the first operand when it
 		// starts its own line (after `=` or `return`), else one indent deeper than the line the operand is on. A method chain
 		// is always one indent deeper.
-		void PlanChainGaps(
+		void PlanChainGaps
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 start,
@@ -1030,7 +1050,8 @@ namespace codeformat
 		}
 
 		// The record's token sequence was found at token `start` of the formatted text: plans its gap changes.
-		void PlanRecordChanges(
+		void PlanRecordChanges
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			u32 start,
@@ -1064,7 +1085,8 @@ namespace codeformat
 		}
 
 		// The formatted text with every planned gap replaced; true when anything changed.
-		bool ApplyGapChanges(
+		bool ApplyGapChanges
+		(
 			std::string_view formatted,
 			const TokenTable& tokens,
 			const std::vector<GapChange>& changes,

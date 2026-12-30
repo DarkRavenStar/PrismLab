@@ -727,8 +727,8 @@ namespace editor::self_test
 			{
 				const size_t expected =
 					CASE == GraphKeyCase::DELETE_NODE
-					? context.m_Case.m_NodeCount - 1
-					: context.m_Case.m_NodeCount + 1;
+						? context.m_Case.m_NodeCount - 1
+						: context.m_Case.m_NodeCount + 1;
 				editor::IDocument& document = *context.m_Workspace.m_Document;
 				const bool isCountExpected = NodeCount(context) == expected;
 				const bool canUndo = document.CanUndo();
@@ -815,7 +815,8 @@ namespace editor::self_test
 		else if constexpr (CASE == CommandCase::START_TOUR)
 		{
 			// the tour runs on a fresh document of its own, and its file is named; stop it so later cases are unaffected
-			hasEffect = workspace.m_Tour.m_Status == editor::TourStatus::RUNNING && !workspace.m_Tour.m_File.m_Name.empty() &&
+			hasEffect = workspace.m_Tour.m_Status == editor::TourStatus::RUNNING &&
+				!workspace.m_Tour.m_File.m_Name.empty() &&
 				workspace.m_DocumentSerial != context.m_Case.m_DocumentSerial;
 
 			editor::StopTour(workspace.m_Tour);

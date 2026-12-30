@@ -63,7 +63,8 @@ namespace
 
 	// Adds one source texel with `weight` into `sums`; only the COLOR modes take the alpha sums.
 	template <MipFilterMode MODE>
-	inline void AccumulateTexel(
+	inline void AccumulateTexel
+	(
 		const u8* texel,
 		f32 weight,
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode,
@@ -128,7 +129,8 @@ namespace
 
 	// The one filter body: the texel of the next level whose footprint is `rows` x `columns`.
 	template <MipFilterMode MODE>
-	inline void FilterTexel(
+	inline void FilterTexel
+	(
 		const u8* source,
 		u32 sourceWidth,
 		const render::MipFootprint& rows,
@@ -159,8 +161,9 @@ namespace
 		for (u32 c = 0; c < render::MIP_CHANNEL_COUNT; ++c)
 		{
 			const bool isColorChannel = c < COLOR_CHANNEL_COUNT;
-			average[c] = (isAlphaWeighted && isColorChannel) ? sums.m_ColorByAlpha[c] / sums.m_AlphaWeight
-															 : sums.m_Plain[c] / totalWeight;
+			average[c] = (isAlphaWeighted && isColorChannel)
+				? sums.m_ColorByAlpha[c] / sums.m_AlphaWeight
+				: sums.m_Plain[c] / totalWeight;
 			destination[c] = (isLinearLight && isColorChannel) ? core::LinearToSRGB8(average[c]) : ToByte(average[c]);
 		}
 
@@ -172,7 +175,8 @@ namespace
 
 	// Row `y` of the next level in one mode: the footprint of the row is taken once, the texels follow it.
 	template <MipFilterMode MODE>
-	void FilterRow(
+	void FilterRow
+	(
 		const u8* source,
 		u32 sourceWidth,
 		u32 sourceHeight,
@@ -195,7 +199,8 @@ namespace
 
 namespace render
 {
-	void FilterMipTexel(
+	void FilterMipTexel
+	(
 		const u8* source,
 		u32 sourceWidth,
 		const MipFootprint& rows,
@@ -226,7 +231,8 @@ namespace render
 		}
 	}
 
-	void FilterMipLevelRow(
+	void FilterMipLevelRow
+	(
 		const u8* source,
 		u32 sourceWidth,
 		u32 sourceHeight,

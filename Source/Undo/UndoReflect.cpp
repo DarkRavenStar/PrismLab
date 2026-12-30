@@ -61,7 +61,8 @@ namespace
 	}
 
 	// One field (not a nested struct to walk): compares and records. Returns 1 when recorded, 0 when equal, -1 when skipped.
-	int RecordOneField(
+	int RecordOneField
+	(
 		undo::UndoHistory& history,
 		const undo::ChangeDomain* domain,
 		undo::ChangeTarget target,
@@ -117,7 +118,8 @@ namespace
 			return 1;
 		}
 
-		if (field.m_Type != nullptr && field.m_Type->m_Type == reflect::TypeCode::STRING &&
+		if (field.m_Type != nullptr &&
+			field.m_Type->m_Type == reflect::TypeCode::STRING &&
 			field.m_Container == reflect::ContainerType::NONE)
 		{
 			const std::string& oldText = *static_cast<const std::string*>(oldValue);
@@ -152,7 +154,8 @@ namespace
 		return 1;
 	}
 
-	void Walk(
+	void Walk
+	(
 		undo::UndoHistory& history,
 		const undo::ChangeDomain* domain,
 		undo::ChangeTarget target,
@@ -178,7 +181,8 @@ namespace
 			const u8* const oldValue = before + field.m_Offset;
 			const u8* const newValue = after + field.m_Offset;
 			const u32 offset = baseOffset + field.m_Offset;
-			const bool isNestedStruct = field.m_Container == reflect::ContainerType::NONE && field.m_Type != nullptr &&
+			const bool isNestedStruct = field.m_Container == reflect::ContainerType::NONE &&
+				field.m_Type != nullptr &&
 				field.m_Type->m_Type == reflect::TypeCode::STRUCT;
 
 			if (isNestedStruct)
@@ -258,7 +262,8 @@ namespace undo
 		return false;
 	}
 
-	undo::RecordedDiff RecordReflectedDiff(
+	undo::RecordedDiff RecordReflectedDiff
+	(
 		undo::UndoHistory& history,
 		const undo::ChangeDomain* domain,
 		undo::ChangeTarget target,
@@ -287,7 +292,8 @@ namespace undo
 		return result;
 	}
 
-	bool RecordFieldChange(
+	bool RecordFieldChange
+	(
 		undo::UndoHistory& history,
 		const undo::ChangeDomain* domain,
 		undo::ChangeTarget target,
@@ -299,15 +305,15 @@ namespace undo
 	)
 	{
 		return RecordOneField
-			   (
-				   history,
-				   domain,
-				   target,
-				   field,
-				   offset,
-				   oldValue,
-				   newValue,
-				   path != nullptr ? path : field.m_Name
-			   ) > 0;
+		(
+			history,
+			domain,
+			target,
+			field,
+			offset,
+			oldValue,
+			newValue,
+			path != nullptr ? path : field.m_Name
+		) > 0;
 	}
 } // namespace undo

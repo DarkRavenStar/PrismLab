@@ -32,7 +32,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+			return tokens.m_Types[i] == TokenType::PUNCTUATION
+				? source.m_Text[tokens.m_Offsets[i]]
 				: NO_PUNCTUATION;
 		}
 
@@ -40,7 +41,7 @@ namespace codeformat
 		{
 			return tokens.m_Types[i] == TokenType::IDENTIFIER
 				? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
-															  : std::string_view();
+				: std::string_view();
 		}
 
 		u32 LineStartOffset(const SourceText& source, u32 offset)
@@ -169,7 +170,8 @@ namespace codeformat
 
 		u32 EndOfScope(const TokenRange& scope, const TokenTable& tokens)
 		{
-			return scope.last == INVALID_INDEX ? tokens.Count()
+			return scope.last == INVALID_INDEX
+				? tokens.Count()
 				: std::min(scope.last, tokens.Count());
 		}
 	} // namespace
@@ -179,8 +181,15 @@ namespace codeformat
 	// ---------------------------------------------------------------------------------------------------------------------
 
 	// `// Path/File.h` and its description, directly followed by `#pragma once`: a blank line goes between them.
-	void
-	BlankAfterFileHeaderPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange, EditTable& edits, const FormatOptions&)
+	void BlankAfterFileHeaderPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		[[maybe_unused]] TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 tokenCount = tokens.Count();
 
@@ -220,7 +229,8 @@ namespace codeformat
 
 		const u32 next = last + 1;
 
-		if (next >= tokenCount || tokens.m_Types[next] != TokenType::PREPROCESSOR ||
+		if (next >= tokenCount ||
+			tokens.m_Types[next] != TokenType::PREPROCESSOR ||
 			tokens.m_Lines[next] != tokens.m_EndLines[last] + 1)
 		{
 			return;
@@ -242,8 +252,15 @@ namespace codeformat
 
 	// `META_PROPERTY(...)` followed by its member, then the next `META_PROPERTY(...)` and its member: a blank line (above
 	// the comment lines that belong to the second pair) goes between two pairs. The first pair of a struct stays where it is.
-	void
-	BlankBetweenMetaPropertiesPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	void BlankBetweenMetaPropertiesPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		[[maybe_unused]] const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		[[maybe_unused]] const FormatOptions& options
+	)
 	{
 		const u32 count = EndOfScope(scope, tokens);
 		const u32 tokenCount = tokens.Count();
@@ -356,7 +373,8 @@ namespace codeformat
 
 		// Does the text in front of a `{` (from `statementStart`) open a namespace, class, struct, union or extern block?
 		// Keywords inside `( )` (a parameter of type `struct X*`) and inside `template < >` do not count.
-		bool IsScopeHead(
+		bool IsScopeHead
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -402,7 +420,8 @@ namespace codeformat
 		}
 
 		// Is the `{` at `open` the body of a namespace, class, struct, union or extern block?
-		bool IsScopeBrace(
+		bool IsScopeBrace
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -422,7 +441,8 @@ namespace codeformat
 
 		// The `(` that opens the parameter list of the declaration `head .. semicolon`, or INVALID_INDEX when the statement
 		// is an alias, an initialized variable or a block, or has no `(` at all.
-		u32 FindParameterOpen(
+		u32 FindParameterOpen
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -478,7 +498,8 @@ namespace codeformat
 
 		// Is everything between the `)` of the parameter list and the `;` something a declaration may carry: qualifiers,
 		// `noexcept(...)`, `= 0` / `= default` / `= delete` or a trailing return type?
-		bool IsDeclarationTail(
+		bool IsDeclarationTail
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -509,8 +530,13 @@ namespace codeformat
 					return true; // `-> type`: the rest is the return type
 				}
 
-				const bool isQualifier = word == "const" || word == "volatile" || word == "noexcept" || word == "override" ||
-					word == "final" || word == "default" || word == "delete";
+				const bool isQualifier = word == "const" ||
+					word == "volatile" ||
+					word == "noexcept" ||
+					word == "override" ||
+					word == "final" ||
+					word == "default" ||
+					word == "delete";
 				const bool isPure = c == '=' || c == '&' || tokens.m_Types[i] == TokenType::NUMBER;
 
 				if (!isQualifier && !isPure)
@@ -524,7 +550,8 @@ namespace codeformat
 
 		// Is the statement `head .. semicolon` the declaration of a function: `Name(...)` with only qualifiers, `= 0`,
 		// `= default`, `= delete` or a trailing return type after the parameter list, and no initializer?
-		bool IsFunctionDeclaration(
+		bool IsFunctionDeclaration
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -566,7 +593,8 @@ namespace codeformat
 
 		// The `;` at token `semicolon` ends a statement that started at `start` inside `level`: when it declares a function
 		// directly after another declaration (or its comments) the blank line goes above it.
-		void EndDeclarationStatement(
+		void EndDeclarationStatement
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -641,7 +669,8 @@ namespace codeformat
 	// Two function declarations on consecutive lines (or with only their own comment lines between them) are separated by
 	// a blank line, in headers only. Definitions, data members, aliases and anything between two declarations (a
 	// preprocessor line, an access label, another kind of statement) break the run.
-	void BlankBetweenDeclarationsPass(
+	void BlankBetweenDeclarationsPass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,
@@ -768,7 +797,8 @@ namespace codeformat
 
 		// The `;` that ends the `return` statement at token `returnIndex`, skipping bracketed groups. Stops early on an
 		// unmatched bracket (the returned index is then that bracket) and returns the token count when there is no `;`.
-		u32 FindReturnSemicolon(
+		u32 FindReturnSemicolon
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -820,7 +850,8 @@ namespace codeformat
 
 		// Does the `}` at `closeBrace`, after a statement ending in `previous`, end a control block that blank-between-blocks
 		// separates (and so owns the blank line)?
-		bool IsAfterSeparatedControlBlock(
+		bool IsAfterSeparatedControlBlock
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -838,7 +869,8 @@ namespace codeformat
 		}
 
 		// Is the statement that ends at the `;` at token `semicolon` (and its trailing comments) the last of a braced block?
-		bool IsLastStatementOfBlock(
+		bool IsLastStatementOfBlock
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -889,7 +921,8 @@ namespace codeformat
 	// `return ...;` as the last statement of a block that has a statement before it: a blank line goes above it (and above
 	// the comment lines that belong to it). A return that follows a control block is left to blank-between-blocks when that
 	// pass is on; `case X: return y;`, a lone return and a return in a braceless body are never touched.
-	void BlankBeforeFinalReturnPass(
+	void BlankBeforeFinalReturnPass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,
@@ -1202,7 +1235,8 @@ namespace codeformat
 		}
 
 		// Is the `while` keyword `word` at token `i` the tail of a do-while (and not a loop of its own)?
-		bool IsWhileOfDoWhile(
+		bool IsWhileOfDoWhile
+		(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -1222,7 +1256,8 @@ namespace codeformat
 	// A control statement (if/for/while/switch/try/do) whose previous statement ends in `;` on an earlier line gets a blank
 	// line above it (and above the comment lines that belong to it). Never after `{`, a `case`/`default` label, `else`, the
 	// `}` of a block (blank-between-blocks owns that) or a preprocessor line, and never for the `while` of a do-while.
-	void BlankBeforeBlocksPass(
+	void BlankBeforeBlocksPass
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		const StructureQuery& query,

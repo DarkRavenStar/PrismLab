@@ -142,7 +142,8 @@ namespace
 	//   - Every NaN distance (a NaN centre, of either sign and any payload) gets the one key NAN_DISTANCE_KEY.
 	//   - That key is above +infinity's.
 	//   - So NaNs come last nearest first and first farthest first, in list order among themselves.
-	void SortDrawOrderByDistance(
+	void SortDrawOrderByDistance
+	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
@@ -288,12 +289,14 @@ namespace
 
 	void AddInstance(render::ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
 	{
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = primitive,
-			.m_Material = material,
-			.m_WorldFromLocal = transform,
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = primitive,
+				.m_Material = material,
+				.m_WorldFromLocal = transform,
+			}
+		);
 	}
 
 	void SetColor(render::ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
@@ -327,7 +330,8 @@ namespace render
 	}
 
 	// One row `y` of the next mip level, filtered from `current` (a level of `width` x `height`).
-	void FilterMipRow(
+	void FilterMipRow
+	(
 		const std::vector<u8>& current,
 		u32 width,
 		u32 height,
@@ -344,7 +348,8 @@ namespace render
 		FilterMipLevelRow(current.data(), width, height, y, nextWidth, role, isSrgb, decode, destinationRow);
 	}
 
-	ImageMipChain BuildImageMipChain(
+	ImageMipChain BuildImageMipChain
+	(
 		const render::ModelImage& image,
 		TextureRole role,
 		jobs::JobSystem* jobs,
@@ -399,7 +404,8 @@ namespace render
 		return chain;
 	}
 
-	void SortBackToFront(
+	void SortBackToFront
+	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
@@ -409,7 +415,8 @@ namespace render
 		SortDrawOrderByDistance(drawOrder, centers, eye, true, sortScratch);
 	}
 
-	void SortFrontToBack(
+	void SortFrontToBack
+	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
@@ -593,8 +600,13 @@ namespace render
 		const f32 groundHeight = -(0.5f * static_cast<f32>(rows - 1) * GRID_SPACING + SPHERE_RADIUS + GROUND_CLEARANCE);
 
 		const u32 planePrimitive = static_cast<u32>(model.m_Primitives.size());
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-			.m_Material = NO_MODEL_INDEX });
+		model.m_Primitives.push_back
+		(
+			{
+				.m_Mesh = MakeMesh(MeshShape::PLANE),
+				.m_Material = NO_MODEL_INDEX,
+			}
+		);
 
 		const u32 cubePrimitive = static_cast<u32>(model.m_Primitives.size());
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_MODEL_INDEX });
@@ -615,37 +627,41 @@ namespace render
 		block.m_Roughness = 0.5f;
 		const u32 blockMaterial = static_cast<u32>(model.m_Materials.size());
 		model.m_Materials.push_back(block);
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = planePrimitive,
-			.m_Material = groundMaterial,
-			.m_WorldFromLocal = core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = groundHeight,
-					.z = 0.0f,
-				},
-				0.0f,
-				GROUND_SIZE
-			),
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = planePrimitive,
+				.m_Material = groundMaterial,
+				.m_WorldFromLocal = core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = groundHeight,
+						.z = 0.0f,
+					},
+					0.0f,
+					GROUND_SIZE
+				),
+			}
+		);
 
-		model.m_Instances.push_back(
-		{
-			.m_Primitive = cubePrimitive,
-			.m_Material = blockMaterial,
-			.m_WorldFromLocal = core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = groundHeight + 0.5f * CUBE_SIZE,
-					.z = CUBE_FRONT_OFFSET,
-				},
-				CUBE_YAW,
-				CUBE_SIZE
-			),
-		});
+		model.m_Instances.push_back
+		(
+			{
+				.m_Primitive = cubePrimitive,
+				.m_Material = blockMaterial,
+				.m_WorldFromLocal = core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = groundHeight + 0.5f * CUBE_SIZE,
+						.z = CUBE_FRONT_OFFSET,
+					},
+					CUBE_YAW,
+					CUBE_SIZE
+				),
+			}
+		);
 
 		ComputeModelBounds(model);
 
@@ -658,8 +674,13 @@ namespace render
 		constexpr f32 MIN_ROUGHNESS = 0.05f;
 		render::ModelAsset model;
 		model.m_Name = "material grid";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-			.m_Material = NO_MODEL_INDEX });
+		model.m_Primitives.push_back
+		(
+			{
+				.m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
+				.m_Material = NO_MODEL_INDEX,
+			}
+		);
 
 		for (u32 row = 0; row < rows; ++row)
 		{
@@ -703,11 +724,21 @@ namespace render
 	// The sphere, plane and cube primitives (in that order) every test scene below indexes by 0, 1 and 2.
 	static void AddShapePrimitives(render::ModelAsset& model, u32 sphereDetail)
 	{
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, sphereDetail),
-			.m_Material = NO_MODEL_INDEX });
+		model.m_Primitives.push_back
+		(
+			{
+				.m_Mesh = MakeMesh(MeshShape::SPHERE, sphereDetail),
+				.m_Material = NO_MODEL_INDEX,
+			}
+		);
 
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-			.m_Material = NO_MODEL_INDEX });
+		model.m_Primitives.push_back
+		(
+			{
+				.m_Mesh = MakeMesh(MeshShape::PLANE),
+				.m_Material = NO_MODEL_INDEX,
+			}
+		);
 
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_MODEL_INDEX });
 	}
@@ -995,16 +1026,22 @@ namespace render
 				.z = 0.0f,
 			};
 
-			const u32 shape = i == 3 ? box : sphere;
-			const core::Affine world = i == 3 ? MakeBoxAffine(
-													position,
-													{
-														.x = 0.9f,
-														.y = 1.4f,
-														.z = 0.04f,
-													}
-												)
-											  : core::MakeAffine(position, 0.0f, 0.55f);
+			u32 shape = sphere;
+			core::Affine world = core::MakeAffine(position, 0.0f, 0.55f);
+
+			if (i == 3)
+			{
+				shape = box;
+				world = MakeBoxAffine
+				(
+					position,
+					{
+						.x = 0.9f,
+						.y = 1.4f,
+						.z = 0.04f,
+					}
+				);
+			}
 
 			AddInstance(model, shape, AddMaterial(model, material), world);
 		}
@@ -1191,8 +1228,13 @@ namespace render
 		const u8 cream[3] = { 250, 240, 220 };
 		render::ModelAsset model;
 		model.m_Name = "clearcoat and texture transform";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-			.m_Material = NO_MODEL_INDEX });
+		model.m_Primitives.push_back
+		(
+			{
+				.m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
+				.m_Material = NO_MODEL_INDEX,
+			}
+		);
 
 		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
 		ModelPrimitive turned = model.m_Primitives[0];
@@ -1205,8 +1247,13 @@ namespace render
 
 		model.m_Primitives.push_back(turned);
 		model.m_Images.push_back(MakeCheckerImage(64, 4, blue, cream, false));
-		model.m_Samplers.push_back({ .m_WrapU = SamplerWrap::MIRRORED_REPEAT,
-			.m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
+		model.m_Samplers.push_back
+		(
+			{
+				.m_WrapU = SamplerWrap::MIRRORED_REPEAT,
+				.m_WrapV = SamplerWrap::CLAMP_TO_EDGE,
+			}
+		);
 
 		AddTextureTransformRow(model, COLUMNS, SPACING);
 		AddClearcoatRow(model, COLUMNS, SPACING);

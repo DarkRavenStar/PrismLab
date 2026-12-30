@@ -22,11 +22,13 @@ namespace
 
 	void AddRetired(std::vector<FakeRetiredDescriptor>& retired, u32 id, u64 submitCountWhenRetired)
 	{
-		retired.push_back(
-		{
-			.m_Id = id,
-			.m_SubmitCountWhenRetired = submitCountWhenRetired,
-		});
+		retired.push_back
+		(
+			{
+				.m_Id = id,
+				.m_SubmitCountWhenRetired = submitCountWhenRetired,
+			}
+		);
 	}
 
 	// Runs FreeRetiredDescriptors and returns the ids it freed, in the order it freed them; `retired` keeps the rest.

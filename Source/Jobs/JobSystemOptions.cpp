@@ -32,8 +32,10 @@ namespace
 	{
 #if JOBS_ENABLE_VARIANTS
 		{ .m_Name = "spin", .m_Value = static_cast<u8>(jobs::JobQueueType::SPIN_LOCKED_DEQUE) },
-		{ .m_Name = "shared_ring",
-			.m_Value = static_cast<u8>(jobs::JobQueueType::SHARED_RING_BUFFER) },
+		{
+			.m_Name = "shared_ring",
+			.m_Value = static_cast<u8>(jobs::JobQueueType::SHARED_RING_BUFFER),
+		},
 #endif
 		{ .m_Name = "chase_lev", .m_Value = static_cast<u8>(jobs::JobQueueType::CHASE_LEV_DEQUE) },
 	};
@@ -49,13 +51,19 @@ namespace
 	constexpr PolicyName PARALLEL_FOR_NAMES[] =
 	{
 #if JOBS_ENABLE_VARIANTS
-		{ .m_Name = "per_chunk",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK) },
-		{ .m_Name = "batched",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED) },
+{
+	.m_Name = "per_chunk",
+	.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK),
+},
+		{
+			.m_Name = "batched",
+			.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED),
+		},
 #endif
-		{ .m_Name = "lazy",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::LAZY_BINARY_SPLITTING) },
+{
+	.m_Name = "lazy",
+	.m_Value = static_cast<u8>(jobs::ParallelForType::LAZY_BINARY_SPLITTING),
+},
 	};
 
 	constexpr PolicyName WAIT_NAMES[] =

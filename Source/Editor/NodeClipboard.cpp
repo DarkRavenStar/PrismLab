@@ -327,7 +327,8 @@ namespace
 	}
 
 	// Records the input sockets of the copied node `copy` (a row of `view`) and, unless it is a reroute, their values.
-	void CopyInputs(
+	void CopyInputs
+	(
 		editor::DocumentFile& file,
 		std::vector<CopiedSocket>& copiedSockets,
 		const ui::GraphView& view,
@@ -434,7 +435,8 @@ namespace
 
 	// `firstDelta`, moved on by PASTE_OFFSET down and right in steps while a node of `insertion` would land exactly on one of
 	// `existingNodes`.
-	ui::Vec2 StepOffNodes(
+	ui::Vec2 StepOffNodes
+	(
 		const editor::NodeInsertion& insertion,
 		ui::Vec2 firstDelta,
 		std::span<const ui::NodeRow> existingNodes
@@ -498,7 +500,8 @@ namespace
 
 	// How far a copy moves: to the cursor, or beside its originals. A paste beside originals that are out of view goes to the
 	// middle of the view, where the user sees it.
-	ui::Vec2 ChooseCopyDelta(
+	ui::Vec2 ChooseCopyDelta
+	(
 		const editor::Workspace& workspace,
 		const editor::NodeInsertion& insertion,
 		const ui::Vec2* cursorWorld,
@@ -525,7 +528,8 @@ namespace
 	}
 
 	// Adds the nodes of `copy` to the open document as one undo step `operation` (a string literal) and selects them.
-	void InsertCopy(
+	void InsertCopy
+	(
 		editor::Workspace& workspace,
 		const editor::DocumentFile& copy,
 		const ui::Vec2* cursorWorld,
@@ -649,12 +653,14 @@ namespace editor
 			if (isReroute)
 			{
 				const f32 socketType = static_cast<f32>(view.m_Sockets[row.m_FirstSocket].m_Type);
-				file.m_Values.push_back(
-				{
-					.m_Node = copy,
-					.m_Input = 0,
-					.m_Value = { socketType, 0.0f, 0.0f, 0.0f },
-				});
+				file.m_Values.push_back
+				(
+					{
+						.m_Node = copy,
+						.m_Input = 0,
+						.m_Value = { socketType, 0.0f, 0.0f, 0.0f },
+					}
+				);
 			}
 		}
 
@@ -674,20 +680,23 @@ namespace editor
 
 			if (isCopied && from.m_IsOutput && !to.m_IsOutput)
 			{
-				file.m_Links.push_back(
-				{
-					.m_FromNode = from.m_Node,
-					.m_FromOutput = from.m_Position,
-					.m_ToNode = to.m_Node,
-					.m_ToInput = to.m_Position,
-				});
+				file.m_Links.push_back
+				(
+					{
+						.m_FromNode = from.m_Node,
+						.m_FromOutput = from.m_Position,
+						.m_ToNode = to.m_Node,
+						.m_ToInput = to.m_Position,
+					}
+				);
 			}
 		}
 
 		return file;
 	}
 
-	bool ReadClipboardText(
+	bool ReadClipboardText
+	(
 		const reflect::Registry& registry,
 		std::string_view text,
 		std::string_view type,
@@ -753,7 +762,8 @@ namespace editor
 		return true;
 	}
 
-	NodeInsertion PlanNodeInsertion(
+	NodeInsertion PlanNodeInsertion
+	(
 		const DocumentFile& file,
 		const std::vector<NodeType>& nodeTypes,
 		bool canAddReroute,
@@ -833,20 +843,23 @@ namespace editor
 
 			if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
 			{
-				insertion.m_Links.push_back(
-				{
-					.m_FromNode = from,
-					.m_FromOutput = link.m_FromOutput,
-					.m_ToNode = to,
-					.m_ToInput = link.m_ToInput,
-				});
+				insertion.m_Links.push_back
+				(
+					{
+						.m_FromNode = from,
+						.m_FromOutput = link.m_FromOutput,
+						.m_ToNode = to,
+						.m_ToInput = link.m_ToInput,
+					}
+				);
 			}
 		}
 
 		return insertion;
 	}
 
-	ui::Vec2 ChoosePasteDelta(
+	ui::Vec2 ChoosePasteDelta
+	(
 		const NodeInsertion& insertion,
 		const ui::Vec2* cursorWorld,
 		std::span<const ui::NodeRow> existingNodes

@@ -247,7 +247,8 @@ namespace
 	}
 
 	// Renders `scene` in the current lighting and measures what differs from the backdrop picture.
-	bool MeasureScene(
+	bool MeasureScene
+	(
 		rg::Renderer& renderer,
 		rg::StressScene& scene,
 		const std::vector<u8>& backdrop,
@@ -268,7 +269,8 @@ namespace
 	}
 
 	// The textured showcase in the lighting of the renderer now: not black, and more varied than its factors-only twin.
-	void CheckTexturedLighting(
+	void CheckTexturedLighting
+	(
 		rg::Renderer& renderer,
 		rg::StressScene& textured,
 		rg::StressScene& factorsOnly,
@@ -287,7 +289,8 @@ namespace
 		rg::DestroyStressScene(empty);
 		ModelStatistics withTexture;
 		ModelStatistics withFactors;
-		const bool isRendered = hasBackdrop && MeasureScene(renderer, textured, backdrop, withTexture) &&
+		const bool isRendered = hasBackdrop &&
+			MeasureScene(renderer, textured, backdrop, withTexture) &&
 			MeasureScene(renderer, factorsOnly, backdrop, withFactors);
 
 		const char* const report = "  %s: textured %zu px, mean %.1f, %zu edges; factors %zu px, mean %.1f, %zu edges\n";
@@ -315,7 +318,8 @@ namespace
 	}
 
 	// The checkerboard sphere through the bindless forward shader and through the environment's bindless surface shader.
-	void CheckTexturedShowcase(
+	void CheckTexturedShowcase
+	(
 		rg::Device& device,
 		rg::Renderer& renderer,
 		jobs::JobSystem& jobSystem,
@@ -394,9 +398,9 @@ namespace
 		Check
 		(
 			stats.m_InstancesVisible > 0 &&
-				stats.m_InstancesVisible == plainStats.m_InstancesVisible &&
-				stats.m_InstancesOccluded == plainStats.m_InstancesOccluded &&
-				stats.m_DrawCalls == plainStats.m_DrawCalls,
+			stats.m_InstancesVisible == plainStats.m_InstancesVisible &&
+			stats.m_InstancesOccluded == plainStats.m_InstancesOccluded &&
+			stats.m_DrawCalls == plainStats.m_DrawCalls,
 			"culling and draws are the same with and without it"
 		);
 
@@ -452,7 +456,7 @@ namespace
 		Check
 		(
 			Render(renderer, empty, stats, limited) &&
-				MeanBrightness(limited) < MeanBrightness(backdrop),
+			MeanBrightness(limited) < MeanBrightness(backdrop),
 			"a backdrop peak darkens the backdrop"
 		);
 
@@ -500,15 +504,15 @@ int main(int argc, char** argv)
 	rg::Device device;
 
 	if (!rg::CreateDevice
-		(
-			device,
-			{
-				.m_Backend = options.m_Backend,
-				.m_DisabledTiers = options.m_DisabledTiers,
-				.m_IsDebugMode = true,
-				.m_FrameSlotCount = options.m_FrameSlotCount,
-			}
-		))
+	(
+		device,
+		{
+			.m_Backend = options.m_Backend,
+			.m_DisabledTiers = options.m_DisabledTiers,
+			.m_IsDebugMode = true,
+			.m_FrameSlotCount = options.m_FrameSlotCount,
+		}
+	))
 	{
 		std::printf("SKIP: no GPU device\n");
 

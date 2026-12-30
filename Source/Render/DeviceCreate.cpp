@@ -175,7 +175,8 @@ namespace render
 
 			char name[32] = {};
 			std::memcpy(name, cursor, std::min(length, sizeof name - 1));
-			const u32 bit = std::strcmp(name, "all") == 0 ? ((1u << render::DEVICE_TIER_COUNT) - 1u)
+			const u32 bit = std::strcmp(name, "all") == 0
+				? ((1u << render::DEVICE_TIER_COUNT) - 1u)
 				: ParseTierName(name);
 
 			if (bit == 0)
@@ -286,7 +287,8 @@ namespace render
 
 	bool IsValidationActive(const render::Device& device)
 	{
-		return device.m_Backend == render::DeviceBackend::VULKAN && device.m_Vulkan != nullptr &&
+		return device.m_Backend == render::DeviceBackend::VULKAN &&
+			device.m_Vulkan != nullptr &&
 			device.m_Vulkan->m_IsValidationActive;
 	}
 
@@ -313,7 +315,8 @@ namespace render
 
 	// Tries the native Vulkan backend; on success the device is fully set up (pools, barrier mode), on failure the caller
 	// resets it. fallbackReason says why it failed.
-	static bool CreateNativeVulkanDevice(
+	static bool CreateNativeVulkanDevice
+	(
 		render::Device& device,
 		const DeviceDesc& desc,
 		[[maybe_unused]] u32 requestedSlots,
@@ -677,8 +680,8 @@ namespace render
 		const char* frameSlots = SDL_getenv(FRAME_SLOTS_ENVIRONMENT);
 		const u32 requestedSlots =
 			frameSlots != nullptr
-			? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10))
-			: desc.m_FrameSlotCount;
+				? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10))
+				: desc.m_FrameSlotCount;
 		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
 
 		// A program that has not started SDL itself has no event loop. SDL's signal handlers only queue a quit event, so

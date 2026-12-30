@@ -40,7 +40,8 @@ namespace editor
 	// `retired` in their order. `isWaitingForDevice` (the caller has waited for the device to be idle) frees every entry.
 	// An entry has a member m_SubmitCountWhenRetired.
 	template <typename RetiredDescriptor, typename FreeFunction>
-	void FreeRetiredDescriptors(
+	void FreeRetiredDescriptors
+	(
 		std::vector<RetiredDescriptor>& retired,
 		u64 submitCount,
 		u32 framesInFlight,
@@ -76,7 +77,8 @@ namespace editor
 	// idle, or is lost); when it returns false nothing is freed and every entry stays for the next flush. Returns true when the
 	// flush waited and freed every entry (the caller then also finishes what else waited for the device).
 	template <typename RetiredDescriptor, typename WaitFunction, typename FreeFunction>
-	[[nodiscard]] bool FlushRetiredDescriptorSets(
+	[[nodiscard]] bool FlushRetiredDescriptorSets
+	(
 		std::vector<RetiredDescriptor>& retired,
 		u64 submitCount,
 		u32 framesInFlight,

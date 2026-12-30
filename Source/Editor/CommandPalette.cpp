@@ -60,15 +60,13 @@ namespace
 			.m_Command = editor::Command::EARLIER,
 			.m_Name = "Edit: Earlier state (any branch)",
 			.m_Shortcut = "Ctrl+Alt+Z",
-			.m_Tooltip =
-			"Go to the state made before this one, on any undo branch (Ctrl+Alt+Z).",
+			.m_Tooltip = "Go to the state made before this one, on any undo branch (Ctrl+Alt+Z).",
 		},
 		{
 			.m_Command = editor::Command::LATER,
 			.m_Name = "Edit: Later state (any branch)",
 			.m_Shortcut = "Ctrl+Alt+Shift+Z",
-			.m_Tooltip =
-			"Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z).",
+			.m_Tooltip = "Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z).",
 		},
 		{
 			.m_Command = editor::Command::SHOW_HISTORY,
@@ -80,8 +78,7 @@ namespace
 			.m_Command = editor::Command::START_TOUR,
 			.m_Name = "Help: Tour - node editor basics",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start the guided tour that builds a graph step by step in a fresh document; asks first when yours "
+			.m_Tooltip = "Start the guided tour that builds a graph step by step in a fresh document; asks first when yours "
 						 "has unsaved changes.",
 		},
 		{
@@ -94,60 +91,52 @@ namespace
 			.m_Command = editor::Command::ADD_NODE,
 			.m_Name = "Node: Add node...",
 			.m_Shortcut = "Shift+A",
-			.m_Tooltip =
-			"Search the node catalogue and add the chosen node to the graph (Shift+A).",
+			.m_Tooltip = "Search the node catalogue and add the chosen node to the graph (Shift+A).",
 		},
 		{
 			.m_Command = editor::Command::DELETE_SELECTION,
 			.m_Name = "Node: Delete selection",
 			.m_Shortcut = "X",
-			.m_Tooltip =
-			"Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
+			.m_Tooltip = "Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
 		},
 		{
 			.m_Command = editor::Command::DELETE_AND_RECONNECT,
 			.m_Name = "Node: Delete and reconnect",
 			.m_Shortcut = "Ctrl+Delete",
-			.m_Tooltip =
-			"Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete "
+			.m_Tooltip = "Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete "
 						 "or Ctrl+Backspace).",
 		},
 		{
 			.m_Command = editor::Command::CUT,
 			.m_Name = "Edit: Cut nodes",
 			.m_Shortcut = "Ctrl+X",
-			.m_Tooltip =
-			"Move the selected nodes, with the links among them, to the clipboard (Ctrl+X).",
+			.m_Tooltip = "Move the selected nodes, with the links among them, to the clipboard (Ctrl+X).",
 		},
 		{
 			.m_Command = editor::Command::COPY,
 			.m_Name = "Edit: Copy nodes",
 			.m_Shortcut = "Ctrl+C",
-			.m_Tooltip =
-			"Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C).",
+			.m_Tooltip = "Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C).",
 		},
 		{
 			.m_Command = editor::Command::PASTE,
 			.m_Name = "Edit: Paste nodes",
 			.m_Shortcut = "Ctrl+V",
-			.m_Tooltip =
-			"Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise "
+			.m_Tooltip = "Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise "
 						 "(Ctrl+V).",
 		},
 		{
 			.m_Command = editor::Command::DUPLICATE,
 			.m_Name = "Node: Duplicate selection",
 			.m_Shortcut = "Shift+D",
-			.m_Tooltip =
-			"Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is "
+			.m_Tooltip = "Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is "
 						 "(Shift+D or Ctrl+D).",
 		},
 		{
 			.m_Command = editor::Command::BYPASS,
 			.m_Name = "Node: Bypass selection",
 			.m_Shortcut = "M",
-			.m_Tooltip =
-			"Bypass the selected nodes: the cards are dimmed and the compiled material passes each matching input "
+			.m_Tooltip = "Bypass the selected nodes: the cards are dimmed and the compiled material passes each matching input "
 						 "through (M).",
 		},
 		{
@@ -166,15 +155,13 @@ namespace
 			.m_Command = editor::Command::FIT_ALL,
 			.m_Name = "View: Fit all",
 			.m_Shortcut = "Home",
-			.m_Tooltip =
-			"Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home).",
+			.m_Tooltip = "Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home).",
 		},
 		{
 			.m_Command = editor::Command::FIT_SELECTION,
 			.m_Name = "View: Fit selection",
 			.m_Shortcut = ".",
-			.m_Tooltip =
-			"Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period "
+			.m_Tooltip = "Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period "
 						 "key).",
 		},
 		{
@@ -199,38 +186,33 @@ namespace
 			.m_Command = editor::Command::SCENE_MATERIAL,
 			.m_Name = "Scene: Material (copper)",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Replace the open document with the copper material graph; asks first when there are unsaved "
+			.m_Tooltip = "Replace the open document with the copper material graph; asks first when there are unsaved "
 						 "changes.",
 		},
 		{
 			.m_Command = editor::Command::SCENE_STRESS,
 			.m_Name = "Scene: Stress (200 nodes)",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Replace the open document with a 200-node test graph; asks first when there are unsaved changes.",
+			.m_Tooltip = "Replace the open document with a 200-node test graph; asks first when there are unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::SCENE_SHOWCASE,
 			.m_Name = "Scene: Showcase (card states)",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Replace the open document with a graph that shows the node card states; asks first when there are "
+			.m_Tooltip = "Replace the open document with a graph that shows the node card states; asks first when there are "
 						 "unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::SCENE_EMPTY,
 			.m_Name = "Scene: Empty",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Replace the open document with an empty graph; asks first when there are unsaved changes.",
+			.m_Tooltip = "Replace the open document with an empty graph; asks first when there are unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::IMPORT_MATERIALX,
 			.m_Name = "File: Import MaterialX...",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the "
+			.m_Tooltip = "Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the "
 						 "Log.",
 		},
 		{
@@ -243,45 +225,39 @@ namespace
 			.m_Command = editor::Command::NEW_DOCUMENT,
 			.m_Name = "File: New document",
 			.m_Shortcut = "Ctrl+N",
-			.m_Tooltip =
-			"Replace the open document with a new material graph (a surface and the output); asks first when "
+			.m_Tooltip = "Replace the open document with a new material graph (a surface and the output); asks first when "
 						 "there are unsaved changes (Ctrl+N).",
 		},
 		{
 			.m_Command = editor::Command::OPEN_DOCUMENT,
 			.m_Name = "File: Open document...",
 			.m_Shortcut = "Ctrl+O",
-			.m_Tooltip =
-			"Open a saved material graph (.prismdoc); asks first when there are unsaved changes (Ctrl+O).",
+			.m_Tooltip = "Open a saved material graph (.prismdoc); asks first when there are unsaved changes (Ctrl+O).",
 		},
 		{
 			.m_Command = editor::Command::SAVE_DOCUMENT,
 			.m_Name = "File: Save document",
 			.m_Shortcut = "Ctrl+S",
-			.m_Tooltip =
-			"Save the open material graph to its file; the first save asks for a name. Other graphs cannot be "
+			.m_Tooltip = "Save the open material graph to its file; the first save asks for a name. Other graphs cannot be "
 						 "saved (Ctrl+S).",
 		},
 		{
 			.m_Command = editor::Command::SAVE_DOCUMENT_AS,
 			.m_Name = "File: Save document as...",
 			.m_Shortcut = "Ctrl+Shift+S",
-			.m_Tooltip =
-			"Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
+			.m_Tooltip = "Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
 		},
 		{
 			.m_Command = editor::Command::PREFERENCES,
 			.m_Name = "Edit: Preferences",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Open the preferences: idle power-save, Performance HUD, UI scale and autosave.",
+			.m_Tooltip = "Open the preferences: idle power-save, Performance HUD, UI scale and autosave.",
 		},
 		{
 			.m_Command = editor::Command::TOGGLE_IDLE_POWER_SAVE,
 			.m_Name = "View: Toggle Idle Power-Save",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Draw fewer frames while nothing changes (15, then about 4 per second), or the full rate always.",
+			.m_Tooltip = "Draw fewer frames while nothing changes (15, then about 4 per second), or the full rate always.",
 		},
 		{
 			.m_Command = editor::Command::TOGGLE_PERFORMANCE_HUD,
@@ -293,8 +269,7 @@ namespace
 			.m_Command = editor::Command::SHOW_PERFORMANCE,
 			.m_Name = "View: Performance",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.",
+			.m_Tooltip = "Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.",
 		},
 		{
 			.m_Command = editor::Command::UI_SCALE_INCREASE,
@@ -318,69 +293,61 @@ namespace
 			.m_Command = editor::Command::START_TOUR_2,
 			.m_Name = "Help: Tour - brushed copper PBR material",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_3,
 			.m_Name = "Help: Tour - glossy car paint PBR material",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_4,
 			.m_Name = "Help: Tour - emissive energy core PBR material",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_5,
 			.m_Name = "Help: Tour - matte ceramic PBR material",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_6,
 			.m_Name = "Help: Tour - procedural anodized metal PBR material",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_7,
 			.m_Name = "Help: Tour - model viewer, outliner and lights",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_8,
 			.m_Name = "Help: Tour - renderer stress and Frame Graph",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_9,
 			.m_Name = "Help: Tour - complete feature showcase",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = editor::Command::START_TOUR_10,
 			.m_Name = "Help: Tour - editor graph features",
 			.m_Shortcut = "",
-			.m_Tooltip =
-			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			.m_Tooltip = "Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 	};
 	static_assert(std::size(COMMANDS) == static_cast<std::size_t>(editor::Command::COUNT));
 	// every bundled tour after the first has its command
-	static_assert(
+	static_assert
+	(
 		static_cast<std::size_t>(editor::Command::COUNT) - static_cast<std::size_t>(editor::Command::START_TOUR_2) + 1 ==
 		std::size(editor::BUNDLED_TOURS)
 	);
@@ -439,8 +406,8 @@ namespace
 
 		workspace.m_PaletteIndex =
 			hits.empty()
-			? 0
-			: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
+				? 0
+				: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
 	}
 
 	// True when the query changed, so the first result is selected again.
@@ -495,8 +462,8 @@ namespace
 		const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
 		const u32 textColor =
 			isEnabled
-			? ui::ThemeColor(ui::ColorRole::TEXT)
-			: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
+				? ui::ThemeColor(ui::ColorRole::TEXT)
+				: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
 
 		drawList->AddText(ImVec2(origin.x + ui::Scaled(PALETTE_ROW_TEXT_X), centerY), textColor, command.m_Name);
 
@@ -531,7 +498,8 @@ namespace
 		ImGui::PopID();
 	}
 
-	static void DrawPaletteResults(
+	static void DrawPaletteResults
+	(
 		editor::Workspace& workspace,
 		const std::vector<u32>& hits,
 		bool isSelectionMoved,
@@ -783,12 +751,14 @@ namespace editor
 			const std::string_view name = entry.m_Name;
 			const std::size_t separator = name.find(AREA_SEPARATOR);
 			const bool hasArea = separator != std::string_view::npos;
-			rows.push_back(
-			{
-				.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
-				.m_Keys = entry.m_Shortcut,
-				.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,
-			});
+			rows.push_back
+			(
+				{
+					.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
+					.m_Keys = entry.m_Shortcut,
+					.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,
+				}
+			);
 		}
 
 		return rows;

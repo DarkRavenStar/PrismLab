@@ -31,8 +31,9 @@ namespace
 
 	render::SamplerFilterMode ToDevice(render::SamplerFilter filter)
 	{
-		return filter == render::SamplerFilter::NEAREST ? render::SamplerFilterMode::NEAREST
-														: render::SamplerFilterMode::LINEAR;
+		return filter == render::SamplerFilter::NEAREST
+			? render::SamplerFilterMode::NEAREST
+			: render::SamplerFilterMode::LINEAR;
 	}
 
 	// A device sampler for a glTF sampler: wrap per axis, min / mag filter, mip filter, and no mip reads when the glTF
@@ -259,7 +260,8 @@ namespace render
 		core::Clear(viewer.m_ModelLights);
 	}
 
-	void ViewerSetInstanceTransforms(
+	void ViewerSetInstanceTransforms
+	(
 		render::ModelViewer& viewer,
 		std::span<const core::Affine> worlds,
 		std::span<const u8> shown
@@ -345,7 +347,8 @@ namespace render
 	// Appends every primitive's indices (and its simplified levels) to one index buffer and sets the largest vertex count
 	// of any primitive; false when an allocator is out of memory. The viewer's LOD arrays must be reserved first
 	// (ReserveModelRecords).
-	bool BuildModelIndices(
+	bool BuildModelIndices
+	(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<u32>& baseVertices,
@@ -438,33 +441,41 @@ namespace render
 		viewer.m_Vertices = CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "ViewerVertices",
-			.m_Size = static_cast<u32>(vertexBytes),
-			.m_Usage = BUFFER_USAGE_VERTEX }
+			{
+				.m_DebugName = "ViewerVertices",
+				.m_Size = static_cast<u32>(vertexBytes),
+				.m_Usage = BUFFER_USAGE_VERTEX,
+			}
 		);
 
 		viewer.m_Indices = CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "ViewerIndices",
-			  .m_Size = static_cast<u32>(indexCount * IndexBytes(viewer.m_IndexType)),
-			  .m_Usage = BUFFER_USAGE_INDEX }
+			{
+				.m_DebugName = "ViewerIndices",
+				.m_Size = static_cast<u32>(indexCount * IndexBytes(viewer.m_IndexType)),
+				.m_Usage = BUFFER_USAGE_INDEX,
+			}
 		);
 
 		viewer.m_InstanceBuffer = CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "ViewerInstances",
-			  .m_Size = static_cast<u32>(instanceBytes),
-			  .m_Usage = BUFFER_USAGE_STORAGE_READ }
+			{
+				.m_DebugName = "ViewerInstances",
+				.m_Size = static_cast<u32>(instanceBytes),
+				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+			}
 		);
 
 		viewer.m_InstanceIndexBuffer = CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "ViewerInstanceIndices",
-			  .m_Size = static_cast<u32>(instanceIndexBytes),
-			  .m_Usage = BUFFER_USAGE_VERTEX }
+			{
+				.m_DebugName = "ViewerInstanceIndices",
+				.m_Size = static_cast<u32>(instanceIndexBytes),
+				.m_Usage = BUFFER_USAGE_VERTEX,
+			}
 		);
 
 		const bool hasVertices = !core::IsNullHandle(viewer.m_Vertices);
@@ -476,7 +487,8 @@ namespace render
 	}
 
 	// Uploads the vertices, the indices and the default textures, and creates the model's image textures (into imageTextures).
-	static bool UploadModelGeometryAndImages(
+	static bool UploadModelGeometryAndImages
+	(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<render::PackedVertex>& packedVertices,
@@ -532,7 +544,7 @@ namespace render
 					viewer.m_TextureCacheDirectory,
 					viewer.m_IsTextureCompressionEnabled
 						? QueryTextureCodecSupport(device.m_Capabilities)
-														 : TextureCodecSupport{},
+						: TextureCodecSupport{},
 					{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs },
 					ready
 				);
@@ -553,9 +565,12 @@ namespace render
 		for (u32 first = 0; first < index; ++first)
 		{
 			const render::ModelSampler& other = model.m_Samplers[first];
-			const bool isEqual = other.m_WrapU == sampler.m_WrapU && other.m_WrapV == sampler.m_WrapV &&
-				other.m_MagFilter == sampler.m_MagFilter && other.m_MinFilter == sampler.m_MinFilter &&
-				other.m_MipFilter == sampler.m_MipFilter && other.m_UsesMips == sampler.m_UsesMips;
+			const bool isEqual = other.m_WrapU == sampler.m_WrapU &&
+				other.m_WrapV == sampler.m_WrapV &&
+				other.m_MagFilter == sampler.m_MagFilter &&
+				other.m_MinFilter == sampler.m_MinFilter &&
+				other.m_MipFilter == sampler.m_MipFilter &&
+				other.m_UsesMips == sampler.m_UsesMips;
 
 			if (isEqual)
 			{
@@ -582,7 +597,8 @@ namespace render
 	}
 
 	// Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
-	static void FillMaterialTextures(
+	static void FillMaterialTextures
+	(
 		const render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<render::TextureHandle>& imageTextures,
@@ -610,7 +626,8 @@ namespace render
 	}
 
 	// Creates the samplers and the viewer materials of the model; returns the index of the appended fallback material.
-	static u32 BuildViewerMaterials(
+	static u32 BuildViewerMaterials
+	(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<render::TextureHandle>& imageTextures
@@ -665,7 +682,8 @@ namespace render
 	}
 
 	// One draw per model instance, from its primitive's slice.
-	void BuildViewerDraws(
+	void BuildViewerDraws
+	(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<render::ViewerDraw>& primitiveSlices,
@@ -734,7 +752,8 @@ namespace render
 		return viewer.m_Device != nullptr && !isModelEmpty;
 	}
 
-	bool ViewerSetModel(
+	bool ViewerSetModel
+	(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		jobs::JobSystem* jobs,

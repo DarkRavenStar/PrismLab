@@ -1251,7 +1251,8 @@ namespace metagen
 
 		// Lays out one member of a `.Hlsl = true` struct: checks it maps to an HLSL type, advances `offset` past it with constant
 		// buffer packing, stores the member offset and appends its HLSL declaration to `source`. False after reporting an error.
-		bool HeaderParser::PlaceHLSLField(
+		bool HeaderParser::PlaceHLSLField
+		(
 			const Token& tag,
 			const TypeDeclaration& declaration,
 			bool isStructured,
@@ -1313,7 +1314,7 @@ namespace metagen
 
 			if (!isStructured &&
 				(memberSize >= HLSL_ROW_SIZE ||
-				(rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
+					(rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
 			{
 				offset = RoundUpToHLSLRow(offset);
 			}
@@ -1553,7 +1554,8 @@ namespace metagen
 		}
 
 		// A `//[[meta::...]]` comment tag inside a struct body: collects a property tag as pending; anything else is reported.
-		void HeaderParser::ReadCommentPropertyTag(
+		void HeaderParser::ReadCommentPropertyTag
+		(
 			const Token& token,
 			const TypeDeclaration& declaration,
 			PendingProperty& pending
@@ -1844,7 +1846,8 @@ namespace metagen
 
 		// A scanned member declaration: a function drops the pending property tag with an error, a data member is parsed and
 		// takes the pending attributes and tag checks.
-		void HeaderParser::FinishMemberDeclaration(
+		void HeaderParser::FinishMemberDeclaration
+		(
 			size_t begin,
 			const MemberExtent& extent,
 			TypeDeclaration& declaration,
@@ -2096,7 +2099,8 @@ namespace metagen
 
 		// First checks of a member declaration: moves `typeStart` past a `struct Foo x;` keyword and rejects what is not a
 		// reflected data member (static, using, nested types, skipped, const members, ...).
-		MemberStatus HeaderParser::ClassifyMemberStart(
+		MemberStatus HeaderParser::ClassifyMemberStart
+		(
 			size_t& typeStart,
 			size_t end,
 			const std::vector<Attribute>& pending,
@@ -2230,7 +2234,8 @@ namespace metagen
 
 		// Initializer start: first top-level '=' or '{' (outside template angle brackets), or `end` when there is none.
 		// Reports and returns false for several members in one declaration and for bit-fields.
-		bool HeaderParser::FindDeclaratorEnd(
+		bool HeaderParser::FindDeclaratorEnd
+		(
 			size_t begin,
 			size_t end,
 			const TypeDeclaration& declaration,
@@ -2341,7 +2346,8 @@ namespace metagen
 
 		// C array suffix `name[N]` ending at `nameIndex` (the ']'): stores the count and moves `nameIndex` to the name token.
 		// Reports and returns false for unbalanced, multi-dimensional and unsized arrays.
-		bool HeaderParser::ReadArraySuffix(
+		bool HeaderParser::ReadArraySuffix
+		(
 			size_t typeStart,
 			size_t& nameIndex,
 			FieldDeclaration& field,
@@ -2398,7 +2404,8 @@ namespace metagen
 
 		// Finds the member name just before the initializer (and the array suffix) and stores name and line in `field`.
 		// Reports and returns false when the declaration does not read as `Type m_Name`.
-		bool HeaderParser::ReadDeclaratorName(
+		bool HeaderParser::ReadDeclaratorName
+		(
 			size_t typeStart,
 			size_t end,
 			size_t declaratorEnd,
@@ -2421,7 +2428,9 @@ namespace metagen
 				}
 			}
 
-			if (nameIndex < typeStart || nameIndex >= end || m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER ||
+			if (nameIndex < typeStart ||
+				nameIndex >= end ||
+				m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER ||
 				nameIndex == typeStart)
 			{
 				ReportError
@@ -2440,7 +2449,8 @@ namespace metagen
 		}
 
 		// Rejects pointer, reference and const/volatile members in the type part; false after reporting.
-		bool HeaderParser::CheckQualifiers(
+		bool HeaderParser::CheckQualifiers
+		(
 			size_t typeStart,
 			size_t nameIndex,
 			const FieldDeclaration& field,
@@ -2478,7 +2488,8 @@ namespace metagen
 		}
 
 		// `std::array<T, N>` (typeBegin..typeEnd): the last top-level comma separates the element type and the count.
-		bool HeaderParser::ReadStdArray(
+		bool HeaderParser::ReadStdArray
+		(
 			const Token* typeBegin,
 			const Token* typeEnd,
 			FieldDeclaration& field,
@@ -2526,7 +2537,8 @@ namespace metagen
 
 		// Reads the member type (tokens typeStart..nameIndex-1) into `field`: std::vector / std::array containers, a
 		// META_PROPERTY(type = ...) override, and rejects other templates. False after reporting.
-		bool HeaderParser::ReadFieldType(
+		bool HeaderParser::ReadFieldType
+		(
 			size_t typeStart,
 			size_t nameIndex,
 			const std::vector<Attribute>& pending,
@@ -2598,7 +2610,8 @@ namespace metagen
 		}
 
 		// Returns false when the declaration is not a data member (static, using, nested type, ...).
-		bool HeaderParser::ParseMember(
+		bool HeaderParser::ParseMember
+		(
 			size_t begin,
 			size_t end,
 			const std::vector<Attribute>& pending,

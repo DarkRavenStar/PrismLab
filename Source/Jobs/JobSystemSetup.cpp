@@ -365,7 +365,8 @@ namespace jobs
 	// The overflow, blocking and background lanes. Only a system with worker threads has them.
 	// Not analysed: this runs inside CreateJobSystem before any worker or blocking thread exists, so the lanes' rings are set
 	// with no lock held.
-	static void CreateLanes(
+	static void CreateLanes
+	(
 		jobs::JobSystem& system,
 		const JobSystemDesc& desc,
 		const core::Allocator& allocator,
@@ -408,7 +409,8 @@ namespace jobs
 	}
 
 	// Both tables and counts exist before any thread reads them.
-	static void StartWorkerThreads(
+	static void StartWorkerThreads
+	(
 		jobs::JobSystem& system,
 		const JobSystemDesc& desc,
 		const core::Allocator& allocator,
@@ -597,8 +599,11 @@ namespace jobs
 		}
 
 		BlockingJobQueue& lane = *system.m_BlockingLane;
-		core::StdVector<jobs::Counter*> droppedCounters{ core::StdAllocator<jobs::Counter*>(system.m_Allocator
-			) };
+		core::StdVector<jobs::Counter*> droppedCounters
+		{
+			core::StdAllocator<jobs::Counter*>(system.m_Allocator
+			),
+		};
 
 		{
 			core::MutexLock lock(lane.m_Mutex);

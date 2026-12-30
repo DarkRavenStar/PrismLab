@@ -40,11 +40,14 @@ namespace
 		std::fprintf(stderr, "[%s] %s\n", core::LogLevelName(level), message);
 #ifdef __OHOS__
 		// An app's stderr is not shown by hilog, so the line goes there too; "%{public}s" keeps it readable.
-		constexpr ::LogLevel OHOS_PRIORITIES[] = { ::LOG_DEBUG,
+		constexpr ::LogLevel OHOS_PRIORITIES[] =
+		{
+			::LOG_DEBUG,
 			::LOG_DEBUG,
 			::LOG_INFO,
 			::LOG_WARN,
-			::LOG_ERROR };
+			::LOG_ERROR,
+		};
 
 		constexpr u32 OHOS_LOG_DOMAIN = 0x0001;
 		const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
@@ -128,7 +131,8 @@ namespace core
 		va_start(args, format);
 		std::vsnprintf(line, sizeof(line), format, args);
 		va_end(args);
-		(g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink
+		(g_DefaultContext.m_Sink
+			? g_DefaultContext.m_Sink
 			: DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
 	}
 } // namespace core

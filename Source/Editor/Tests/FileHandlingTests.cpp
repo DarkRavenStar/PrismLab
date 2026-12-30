@@ -81,7 +81,8 @@ namespace
 		std::vector<std::string> m_RequestedURIs;
 	};
 
-	platform::PlatformStatus ReadPickedFile(
+	platform::PlatformStatus ReadPickedFile
+	(
 		const char* uri,
 		void* userData,
 		platform::ContentURIAppendFn append,
@@ -118,12 +119,14 @@ namespace
 
 		explicit PickedFilesRegistration(PickedFiles& files)
 		{
-			platform::SetContentURIHandler(
-			{
-				.m_Read = ReadPickedFile,
-				.m_Write = WritePickedFile,
-				.m_UserData = &files,
-			});
+			platform::SetContentURIHandler
+			(
+				{
+					.m_Read = ReadPickedFile,
+					.m_Write = WritePickedFile,
+					.m_UserData = &files,
+				}
+			);
 		}
 
 		~PickedFilesRegistration()
@@ -312,18 +315,18 @@ namespace
 			PROCESS_INFORMATION process = {};
 
 			if (CreateProcessW
-				(
-					programPath,
-					nullptr,
-					nullptr,
-					nullptr,
-					FALSE,
-					CREATE_SUSPENDED | CREATE_NO_WINDOW,
-					nullptr,
-					nullptr,
-					&startup,
-					&process
-				) != FALSE)
+			(
+				programPath,
+				nullptr,
+				nullptr,
+				nullptr,
+				FALSE,
+				CREATE_SUSPENDED | CREATE_NO_WINDOW,
+				nullptr,
+				nullptr,
+				&startup,
+				&process
+			) != FALSE)
 			{
 				CloseHandle(process.hThread);
 				m_Handle = process.hProcess;

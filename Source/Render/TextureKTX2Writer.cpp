@@ -89,7 +89,8 @@ namespace
 
 namespace render
 {
-	bool WriteKTX2(
+	bool WriteKTX2
+	(
 		u32 vkFormat,
 		u32 width,
 		u32 height,

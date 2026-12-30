@@ -215,15 +215,23 @@ namespace editor
 	{
 		{ .m_FileStem = "NodeEditorBasics", .m_MenuName = "Node editor basics" },
 		{ .m_FileStem = "BrushedCopperPBR", .m_MenuName = "Brushed copper PBR material" },
-		{ .m_FileStem = "GlossyCarPaintPBR",
-			.m_MenuName = "Glossy car paint PBR material" },
-		{ .m_FileStem = "EmissiveEnergyCorePBR",
-			.m_MenuName = "Emissive energy core PBR material" },
+		{
+			.m_FileStem = "GlossyCarPaintPBR",
+			.m_MenuName = "Glossy car paint PBR material",
+		},
+		{
+			.m_FileStem = "EmissiveEnergyCorePBR",
+			.m_MenuName = "Emissive energy core PBR material",
+		},
 		{ .m_FileStem = "MatteCeramicPBR", .m_MenuName = "Matte ceramic PBR material" },
-		{ .m_FileStem = "ProceduralAnodizedMetalPBR",
-			.m_MenuName = "Procedural anodized metal PBR material" },
-		{ .m_FileStem = "ModelViewerAndOutliner",
-			.m_MenuName = "Model Viewer, Outliner and lights" },
+		{
+			.m_FileStem = "ProceduralAnodizedMetalPBR",
+			.m_MenuName = "Procedural anodized metal PBR material",
+		},
+		{
+			.m_FileStem = "ModelViewerAndOutliner",
+			.m_MenuName = "Model Viewer, Outliner and lights",
+		},
 		{ .m_FileStem = "StressAndFrameGraph", .m_MenuName = "Renderer stress and Frame Graph" },
 		{ .m_FileStem = "CompleteFeatureShowcase", .m_MenuName = "Complete Feature Showcase" },
 		{ .m_FileStem = "AllFeatures", .m_MenuName = "Editor graph features" },

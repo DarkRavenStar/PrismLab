@@ -155,7 +155,7 @@ namespace
 		CHECK_FMT
 		(
 			model.m_Types[0].QualifiedName() == "geo::SocketType" &&
-				model.m_Types[0].m_Enumerators.size() == 3,
+			model.m_Types[0].m_Enumerators.size() == 3,
 			"%s",
 			model.m_Types[0].QualifiedName().c_str()
 		);
@@ -167,8 +167,9 @@ namespace
 
 		CHECK_FMT
 		(
-			type.m_Attributes.size() == 3 && type.m_Attributes[2].m_Key == "category" &&
-				type.m_Attributes[2].m_Value == "\"Scene\"",
+			type.m_Attributes.size() == 3 &&
+			type.m_Attributes[2].m_Key == "category" &&
+			type.m_Attributes[2].m_Value == "\"Scene\"",
 			"attrs"
 		);
 
@@ -180,15 +181,15 @@ namespace
 			CHECK_FMT
 			(
 				type.m_Fields[0].m_Attributes.size() == 3 &&
-					type.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
+				type.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
 				"m_Scale attrs"
 			);
 
 			CHECK_FMT
 			(
 				type.m_Fields[2].m_ContainerType == metagen::ContainerType::ARRAY &&
-					type.m_Fields[2].m_Type == "geo::Vec3" &&
-					type.m_Fields[2].m_CountExpression == "2",
+				type.m_Fields[2].m_Type == "geo::Vec3" &&
+				type.m_Fields[2].m_CountExpression == "2",
 				"m_Bounds: %s [%s]",
 				type.m_Fields[2].m_Type.c_str(),
 				type.m_Fields[2].m_CountExpression.c_str()
@@ -197,14 +198,14 @@ namespace
 			CHECK_FMT
 			(
 				type.m_Fields[4].m_ContainerType == metagen::ContainerType::ARRAY &&
-					type.m_Fields[4].m_CountExpression == "4",
+				type.m_Fields[4].m_CountExpression == "4",
 				"m_Weights"
 			);
 
 			CHECK_FMT
 			(
 				type.m_Fields[5].m_ContainerType == metagen::ContainerType::VECTOR &&
-					type.m_Fields[5].m_Type == "geo::SocketType",
+				type.m_Fields[5].m_Type == "geo::SocketType",
 				"m_Sockets"
 			);
 
@@ -216,7 +217,7 @@ namespace
 		CHECK_FMT
 		(
 			model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" &&
-				model.m_Types[3].m_Enumerators.size() == 2,
+			model.m_Types[3].m_Enumerators.size() == 2,
 			"Legacy"
 		);
 
@@ -230,16 +231,18 @@ namespace
 
 			CHECK_FMT
 			(
-				mix.m_Entries[1].m_Key == "inputs" && mix.m_Entries[1].m_Items.size() == 3 &&
-					mix.m_Entries[1].m_Items[0].m_Key == "factor" && mix.m_Entries[1].m_Items[0].m_Text == "float" &&
-					mix.m_Entries[1].m_Items[0].m_Default == "0.5",
+				mix.m_Entries[1].m_Key == "inputs" &&
+				mix.m_Entries[1].m_Items.size() == 3 &&
+				mix.m_Entries[1].m_Items[0].m_Key == "factor" &&
+				mix.m_Entries[1].m_Items[0].m_Text == "float" &&
+				mix.m_Entries[1].m_Items[0].m_Default == "0.5",
 				"Mix inputs"
 			);
 
 			CHECK_FMT
 			(
 				mix.m_Entries[3].m_Type == metagen::MetaValueType::STRING &&
-					mix.m_Entries[3].m_Text == "lerp(a, b, factor)",
+				mix.m_Entries[3].m_Text == "lerp(a, b, factor)",
 				"hlsl"
 			);
 
@@ -248,7 +251,7 @@ namespace
 			CHECK_FMT
 			(
 				n.m_Records[1].m_Entries[4].m_Items.size() == 3 &&
-					n.m_Records[1].m_Entries[4].m_Items[1].m_Text == "-1",
+				n.m_Records[1].m_Entries[4].m_Items[1].m_Text == "-1",
 				"tags"
 			);
 		}
@@ -372,7 +375,7 @@ namespace
 		CHECK_FMT
 		(
 			!toolscommon::IsStringPrefix("VAR", 3, isRaw) &&
-				!toolscommon::IsStringPrefix("x", 1, isRaw),
+			!toolscommon::IsStringPrefix("x", 1, isRaw),
 			"not a literal prefix"
 		);
 
@@ -452,8 +455,8 @@ namespace
 			CHECK_FMT
 			(
 				text.find("float4 m_A;") != std::string::npos &&
-					text.find("uint3 m_C;") != std::string::npos &&
-					text.find("float2 m_D;") != std::string::npos,
+				text.find("uint3 m_C;") != std::string::npos &&
+				text.find("float2 m_D;") != std::string::npos,
 				"vector type names"
 			);
 		}
@@ -480,8 +483,10 @@ namespace
 			const metagen::TypeDeclaration& s = structured.m_Types[0];
 			CHECK_FMT
 			(
-				s.m_Fields.size() == 3 && s.m_Fields[1].m_HlslOffset == 4 && s.m_Fields[2].m_HlslOffset == 16 &&
-					s.m_HlslSize == 24,
+				s.m_Fields.size() == 3 &&
+				s.m_Fields[1].m_HlslOffset == 4 &&
+				s.m_Fields[2].m_HlslOffset == 16 &&
+				s.m_HlslSize == 24,
 				"structured offsets, size %u",
 				s.m_HlslSize
 			);
@@ -500,7 +505,7 @@ namespace
 		CHECK_FMT
 		(
 			metagen::MakeIdentifier("my-file.v2") == "my_file_v2" &&
-				metagen::MakeIdentifier("2d") == "_2d",
+			metagen::MakeIdentifier("2d") == "_2d",
 			"identifier"
 		);
 	}
@@ -559,7 +564,7 @@ namespace
 			CHECK_FMT
 			(
 				tags[1]->m_Text == "meta::property[.Serialize = true, .DebugName = \"x\"]" &&
-					tags[1]->m_Line == 4,
+				tags[1]->m_Line == 4,
 				"bracket form keeps its inner ] and drops trailing spaces and \\r"
 			);
 
@@ -599,10 +604,10 @@ namespace
 		CHECK_FMT
 		(
 			plain.m_Tokens.size() > 2 &&
-				plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER &&
-				plain.m_Tokens[1].m_Text == "VAR" &&
-				plain.m_Tokens[2].m_Type == metagen::TokenType::STRING &&
-				plain.m_Tokens[2].m_Text == "\"x\"",
+			plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER &&
+			plain.m_Tokens[1].m_Text == "VAR" &&
+			plain.m_Tokens[2].m_Type == metagen::TokenType::STRING &&
+			plain.m_Tokens[2].m_Text == "\"x\"",
 			"VAR is an identifier and \"x\" a string"
 		);
 
@@ -679,7 +684,7 @@ namespace
 		CHECK_FMT
 		(
 			light.m_Fields[3].m_Attributes.size() == 1 &&
-				light.m_Fields[3].m_Attributes[0].m_Key == "transient",
+			light.m_Fields[3].m_Attributes[0].m_Key == "transient",
 			"Transient"
 		);
 
@@ -691,8 +696,9 @@ namespace
 
 		CHECK_FMT
 		(
-			constants.m_Fields.size() == 5 && constants.m_Fields[1].m_HlslOffset == 12 &&
-				constants.m_Fields[2].m_HlslOffset == 16,
+			constants.m_Fields.size() == 5 &&
+			constants.m_Fields[1].m_HlslOffset == 12 &&
+			constants.m_Fields[2].m_HlslOffset == 16,
 			"hlsl packing"
 		);
 
@@ -705,14 +711,14 @@ namespace
 		CHECK_FMT
 		(
 			constants.m_Attributes.back().m_Key == "HlslSource" &&
-				constants.m_Attributes.back().m_Value.find("float4x4 m_Transform;") != std::string::npos,
+			constants.m_Attributes.back().m_Value.find("float4x4 m_Transform;") != std::string::npos,
 			"hlsl text"
 		);
 
 		CHECK_FMT
 		(
 			model.m_Types[3].m_Name == "MacroBeside" &&
-				model.m_Types[3].m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
+			model.m_Types[3].m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
 			"macro form still works"
 		);
 
@@ -915,8 +921,10 @@ enum class Second { RED };
 
 		CHECK_FMT
 		(
-			skipped.m_Types.size() == 1 && skipped.m_Types[0].m_Fields.size() == 2 &&
-				skipped.m_Types[0].m_Fields[0].m_Name == "m_Aligned" && skipped.m_Types[0].m_Fields[1].m_Name == "m_After",
+			skipped.m_Types.size() == 1 &&
+			skipped.m_Types[0].m_Fields.size() == 2 &&
+			skipped.m_Types[0].m_Fields[0].m_Name == "m_Aligned" &&
+			skipped.m_Types[0].m_Fields[1].m_Name == "m_After",
 			"the other members are read"
 		);
 
@@ -1227,9 +1235,12 @@ enum class Second { RED };
 		fs::copy_file(goldenDirectory / "Empty.h", src / "Empty.h");
 
 		metagen::RunOptions options;
-		options.m_Inputs = { (src / "Components.h").string(),
+		options.m_Inputs =
+		{
+			(src / "Components.h").string(),
 			(src / "Nodes.meta").string(),
-			(src / "Empty.h").string() };
+			(src / "Empty.h").string(),
+		};
 
 		options.m_OutputDirectory = out.string();
 		options.m_Target = "drv";
@@ -1249,8 +1260,9 @@ enum class Second { RED };
 
 		CHECK_FMT
 		(
-			fs::exists(out / "Components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
-				fs::exists(out / "drv.stamp"),
+			fs::exists(out / "Components.meta.cpp") &&
+			fs::exists(out / "drv.registry.meta.cpp") &&
+			fs::exists(out / "drv.stamp"),
 			"outputs"
 		);
 
@@ -1276,8 +1288,10 @@ enum class Second { RED };
 		metagen::RunStats touched;
 		CHECK_FMT
 		(
-			metagen::Run(options, touched) == 0 && touched.m_ParsedCount == 0 && touched.m_WrittenCount == 0 &&
-				touched.m_CacheHits == 3,
+			metagen::Run(options, touched) == 0 &&
+			touched.m_ParsedCount == 0 &&
+			touched.m_WrittenCount == 0 &&
+			touched.m_CacheHits == 3,
 			"touched: parsed %u written %u",
 			touched.m_ParsedCount,
 			touched.m_WrittenCount
@@ -1494,7 +1508,7 @@ enum class Second { RED };
 		CHECK_FMT
 		(
 			metagen::Run(options, disagreed) == 2 &&
-				!fs::exists(root / "out_wrong" / "graph_Types.meta.cpp"),
+			!fs::exists(root / "out_wrong" / "graph_Types.meta.cpp"),
 			"wrong name"
 		);
 
