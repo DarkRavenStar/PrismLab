@@ -1,6 +1,6 @@
 # Getting started
 
-The Windows editor archive holds the editor, the samples, the command line tool and the programs for developers.
+The editor archives for Windows and Linux hold the editor, the samples, the command line tool and the programs for developers.
 The tools archives for Windows and Linux hold programs for developers; if you have one of those, only the last section applies to you.
 
 ## Build it yourself instead
@@ -14,6 +14,16 @@ It shows what is missing, asks before it installs anything, then builds the edit
 
 Unzip the editor archive and double-click `PrismLabEditor.exe`.
 The editor needs nothing else installed; keep the DLLs next to the program.
+
+On Ubuntu 24.04, unpack the archive and start the editor in a terminal:
+
+```bash
+tar -xzf PrismLabEditor-Linux-x64.tar.gz
+cd PrismLabEditor-Linux-x64
+./PrismLabEditor
+```
+
+It needs a graphics driver with Vulkan 1.3; `README.txt` in the archive names the package.
 
 The programs are not signed, so Windows may show **Windows protected your PC** the first time.
 Choose **More info**, then **Run anyway**.
@@ -64,7 +74,7 @@ To run it, open File Explorer in the editor folder, right-click an empty area, c
 
 ## Where settings and autosaves go
 
-The editor keeps its files in your per-user preferences folder; on Windows this is `%APPDATA%\PrismLab\PrismLab\`.
+The editor keeps its files in your per-user preferences folder; on Windows this is `%APPDATA%\PrismLab\PrismLab\`, on Linux `~/.local/share/PrismLab/PrismLab/`.
 The folder holds `settings.json` (written when you close the editor), the autosaves (**File > Autosave**, every 2 minutes by default, only while there are unsaved changes), the window layout `imgui.ini`, crash reports (`PrismLabEditor-Crash-*.dmp`), the Outliner's `scene.json` and some caches.
 The editor writes no log file: the Log panel shows the last 400 messages of the run, including the name of each autosave file.
 

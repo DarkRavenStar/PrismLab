@@ -34,10 +34,11 @@ The finished programs are on the [Releases page](https://github.com/DarkRavenSta
 
 - `PrismLabEditor-Win-x64.zip`: the editor for Windows, with samples and the developer tools.
   Unzip it and double-click `PrismLabEditor.exe`; it needs nothing else installed.
+- `PrismLabEditor-Linux-x64.tar.gz`: the editor for Ubuntu 24.04, with samples and the developer tools.
+  Unpack it and run `./PrismLabEditor`; it needs a graphics driver with Vulkan 1.3.
 - `PrismLabTools-Win-x64.zip` and `PrismLabTools-Linux-x64.tar.gz`: only the code generator, the formatter and the lint program.
 - `PrismLabEditor-Android-arm64.zip`, `PrismLabEditor-Android-x64.zip` and `PrismLabEditor-OpenHarmony-x64.zip`: the editor for phones and emulators ([what has run where](Docs/PLATFORM_STATUS.md)).
   The `README.txt` in each one says how to install it.
-- On Linux, [build the editor from source](#build-from-source).
 
 [Docs/GettingStarted.md](Docs/GettingStarted.md) shows the first steps, and what to do when Windows warns about the unsigned program.
 

@@ -66,9 +66,9 @@ jobs:
                       Dist/*.vsix
                       Dist/SHA256SUMS.txt
 
-    linux-tools:
-        runs-on: ubuntu-24.04
-        timeout-minutes: 60
+    linux-x64:
+        runs-on: ubuntu-24.04 # pinned: the editor needs the glibc of the system it is built on, or a newer one
+        timeout-minutes: 90
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
@@ -80,9 +80,23 @@ jobs:
             - name: Install build dependencies
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y cmake ninja-build g++
-            - name: Package and smoke test (tools only)
-              run: python -IB Tools/PackageRelease.py --out Dist --tools-only --smoke-test --sums-name SHA256SUMS-linux.txt
+                  sudo apt-get install -y cmake ninja-build g++ libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+                      libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev \
+                      libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev mesa-vulkan-drivers
+            # DXC compiles the shaders of the editor package. The checksum is the one GitHub shows for this file
+            # (https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.8.2505.1).
+            - name: DXC
+              env:
+                  DXC_URL: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/linux_dxc_2025_07_14.x86_64.tar.gz
+                  DXC_SHA256: f2213da1fc99dc8778c8823078e16ba97c7f80f86a1d4520ab1adf4b462bc48c
+              run: |
+                  curl --fail --location --retry 3 --output "$RUNNER_TEMP/dxc.tar.gz" "$DXC_URL"
+                  echo "$DXC_SHA256  $RUNNER_TEMP/dxc.tar.gz" | sha256sum --check
+                  mkdir "$RUNNER_TEMP/dxc"
+                  tar -xzf "$RUNNER_TEMP/dxc.tar.gz" -C "$RUNNER_TEMP/dxc"
+                  echo "PRISMLAB_DXC=$RUNNER_TEMP/dxc/bin/dxc" >> "$GITHUB_ENV"
+            - name: Package and smoke test
+              run: python -IB Tools/PackageRelease.py --out Dist --smoke-test --sums-name SHA256SUMS-linux.txt
             - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: prismlab-linux-x64
@@ -93,7 +107,7 @@ jobs:
     # The only job that may write to the repository; it runs no code of the repository.
     draft-release:
         if: startsWith(github.ref, 'refs/tags/v')
-        needs: [windows-x64, linux-tools]
+        needs: [windows-x64, linux-x64]
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         permissions:

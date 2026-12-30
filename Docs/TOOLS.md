@@ -317,7 +317,7 @@ Ten of the rules also run in CTest, as `prismlab_check_<name>` with the names `l
 - `CompileShaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
   DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, [Source/Material/ShaderService.cpp](../Source/Material/ShaderService.cpp)): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`Check.py --require dxc` sets it).
-- `PackageRelease.py`: builds and packages the Windows editor and tools archives, or the Linux tools archive; writes `SHA256SUMS.txt` and can unpack and smoke-test the release.
+- `PackageRelease.py`: builds and packages the editor and tools archives of Windows or of Linux; writes `SHA256SUMS.txt` and can unpack and smoke-test the release.
   The Windows release includes the saved documents from [Samples/](../Samples), [Docs/GettingStarted.md](GettingStarted.md), and a versioned VS Code extension `.vsix`.
 - `IncludeOrder.py`: the include rule `[header.incl.order]` of [Docs/Style/CodingStandard.h](Style/CodingStandard.h).
   It quotes project, third-party and [Tools/Common](../Tools/Common) headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).

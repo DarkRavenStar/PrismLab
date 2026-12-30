@@ -375,8 +375,8 @@ GitHub Actions runs the workflows in [.github/workflows/](../.github/workflows).
   - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckRepository.py --rule links`.
   - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
-  - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
-    The Windows job installs a pinned Vulkan SDK first, because the editor package holds the compiled shaders; without DXC the script stops before it builds.
+  - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and on Ubuntu 24.04 (`linux-x64` job).
+    The editor packages hold the compiled shaders, so the Windows job installs a pinned Vulkan SDK first and the Linux job a pinned DXC; without DXC the script stops before it builds.
   - Every run keeps the archives, the VS Code extension file (`.vsix`) and the checksum files as workflow artifacts.
     A run for a tag also makes a draft GitHub Release with them (`draft-release` job); when the tag has a release already, its files stay as they are.
 
@@ -404,11 +404,14 @@ The archives:
 - `PrismLabEditor-Win-x64.zip`:
   everything that the tools archive holds, and `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs; packing stops without them), `Fonts/`, `Tours/`, compiled `Shaders/`, [Assets/](../Assets), [Examples/](../Examples), `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
 - `PrismLabTools-Linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
+- `PrismLabEditor-Linux-x64.tar.gz`:
+  the three tools, `PrismLabEditor`, `PrismLabCLI` and the folders of the Windows editor archive, with the Vulkan shaders only.
+  It holds no shader compiler; the built-in glslang compiles live materials.
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
   On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`.
 
-Both zips also contain [GettingStarted.md](GettingStarted.md), and the editor zip contains [Samples/](../Samples).
+All four also contain [GettingStarted.md](GettingStarted.md), and the two editor archives contain [Samples/](../Samples).
 That folder may hold only `.prismdoc` files; another file there, such as the `.undo` that `--save-document` writes, stops the packing.
 
 Packaging rules:
@@ -419,6 +422,7 @@ Packaging rules:
 - A program whose file name differs from the expected one only in upper and lower case stops the packing.
 - It fails when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
+- The Linux editor may need only the C library of the system; SDL opens X11, Wayland, Vulkan and sound itself. The packager stops when the program needs another library.
 - The Windows programs link the dynamic C runtime; the Linux tools are linked statically.
   The packager puts the runtime DLLs of Visual Studio (`VC/Redist`) beside them, so users install nothing; it stops when one is missing.
 

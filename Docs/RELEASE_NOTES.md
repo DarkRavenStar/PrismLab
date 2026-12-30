@@ -50,7 +50,7 @@ Start with the [README](../README.md) or the [videos](Videos.md); [PLATFORM_STAT
 
 ### Known limits
 
-- The packaged editor is for Windows x64, Android and OpenHarmony/HarmonyOS x86_64; on Linux, build it from source.
+- The packaged editor is for Windows x64, Ubuntu 24.04 x64, Android and OpenHarmony/HarmonyOS x86_64.
   The Android and OpenHarmony/HarmonyOS packages carry a development signature. The OpenHarmony/HarmonyOS package has run only in the emulator, and there is none for OpenHarmony/HarmonyOS on Arm.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
 - On Linux, scrolling with two fingers on a touchpad zooms the graph instead of moving it, and a touchpad pinch does nothing. The mouse and the mini-map work.

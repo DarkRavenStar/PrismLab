@@ -3,7 +3,7 @@
 """Usage:
   python -IB Tools/PackageRelease.py --out Dist --smoke-test
   python -IB Tools/PackageRelease.py --out Dist --skip-build        pack what is already built (Release)
-  python -IB Tools/PackageRelease.py --out Dist --tools-only        only the tools archive (the Linux release job)
+  python -IB Tools/PackageRelease.py --out Dist --tools-only        only the tools archive
   python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
 
 Options:
@@ -31,7 +31,13 @@ Windows x64 writes:
 
 Linux x64 writes:
   <out>/PrismLabTools-Linux-x64.tar.gz
-      The same three tools and files. The editor is Windows only here.
+      The same three tools and files.
+
+  <out>/PrismLabEditor-Linux-x64.tar.gz
+      All of that, and PrismLabEditor, PrismLabCLI and the folders and samples of the Windows archive.
+      It holds no shader compiler: the editor compiles live materials with the glslang that is built in.
+      The .dxil shaders stay out, because only Direct3D 12 reads them.
+      It is built on the system that it is for: Ubuntu 24.04 (Docs/BUILDING.md lists the packages, PRISMLAB_DXC names DXC).
 
 Both write:
   <out>/SHA256SUMS.txt
@@ -43,6 +49,10 @@ Licences:
   Packing fails when one of them is missing.
 
 Runtime files:
+  The Linux editor may need only the libraries of LINUX_SYSTEM_LIBRARIES, which every system has.
+      SDL opens X11, Wayland, Vulkan and the sound libraries itself, when they are there.
+      Packing fails when the program needs another one.
+
   The C++ runtime of Visual Studio (msvcp140.dll, vcruntime140.dll, ...) is packed beside the Windows programs that import it.
       A new PC does not have it.
       Packing fails when Visual Studio lacks one of these files, or clang-format.
@@ -52,7 +62,7 @@ Runtime files:
 Builds:
   The builds are the repository's own, all Release and incremental (a second run builds nothing):
       - Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders, with tests off.
-      - The msvc-release preset of the root for the editor.
+      - The editor: the msvc-release preset of the root on Windows, Build/LinuxRelease with GCC on Linux.
 
   On Windows they run through Tools/Toolchains.py, which finds Visual Studio.
   A tool is packed only when it was built from the sources of this checkout:
@@ -83,7 +93,7 @@ Smoke test:
 
   Also checked:
       Each archive must carry a non-empty GettingStarted.md.
-      The editor archive is checked together with its .vsix.
+      The Windows editor archive is checked together with its .vsix.
 
 Exit code:
   - 0: packed, and the smoke test passed.
@@ -202,6 +212,21 @@ TOOLS = (  # (folder below the root, Windows preset, program); Linux configures 
 )
 
 LINUX_BUILD_FOLDER = "Build/LinuxRelease"
+# The options of the linux-gcc preset, as a Release build. GCC's own libraries are linked in, so that the program needs those of
+# LINUX_SYSTEM_LIBRARIES only.
+LINUX_EDITOR_OPTIONS = (
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_C_COMPILER=gcc",
+    "-DCMAKE_CXX_COMPILER=g++",
+    "-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++",
+    "-DSDL_X11_XTEST=OFF",
+    "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
+    "-DPRISMLAB_REQUIRE_DXC=ON",
+)
+LINUX_EDITOR_TARGETS = ("PrismLabEditor", "PrismLabCLI", "PrismLabRender", "prismlab_render_shaders")
+LINUX_SYSTEM_LIBRARIES = ("libc.so.6", "libm.so.6", "ld-linux-x86-64.so.2")
+NEEDED_LIBRARY = re.compile(r"\(NEEDED\)[^\[]*\[([^\]]+)\]")  # a line of `readelf --dynamic`
+DIRECT3D_SHADER_SUFFIX = ".dxil"
 SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
 # The shipped editor leaves out --selftest and the --demo scripts (Source/Editor/SelfTestDisabled.cpp).
 EDITOR_OPTIONS = ("-DENGINE_EDITOR_SELFTEST=OFF",)
@@ -319,6 +344,12 @@ def build_all(tools_only):
 
             run([npm, "ci", "--ignore-scripts"], EXTENSION_FOLDER)
             run([npm, "run", "package"], EXTENSION_FOLDER)
+        else:
+            build = ROOT / LINUX_BUILD_FOLDER
+            run(["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", *LINUX_EDITOR_OPTIONS, *EDITOR_OPTIONS], ROOT)
+            run(["cmake", "--build", build, "--target", *LINUX_EDITOR_TARGETS], ROOT)
+
+            return
 
         try:
             run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
@@ -395,15 +426,16 @@ def find_tool(folder, program, windows_preset, root=ROOT):
 
 
 def editor_bin_dir():
-    """Folder of the Release editor build: Build/MSVC/Bin/Release (CMAKE_RUNTIME_OUTPUT_DIRECTORY of the root CMakeLists.txt)."""
+    """Folder of the Release editor build: Bin/Release of Build/MSVC on Windows, of LINUX_BUILD_FOLDER elsewhere
+    (CMAKE_RUNTIME_OUTPUT_DIRECTORY of the root CMakeLists.txt)."""
 
-    folder = ROOT / "Build" / "MSVC" / "Bin" / "Release"
+    folder = ROOT / ("Build/MSVC" if IS_WINDOWS else LINUX_BUILD_FOLDER) / "Bin" / "Release"
 
     if is_debug_path(folder):
         raise PackagingError(f"{folder} is a Debug path")
 
     if not program_in(folder, "PrismLabEditor" + EXE):
-        raise PackagingError(f"{folder / ('PrismLabEditor' + EXE)} not found: build the msvc-release preset or run without --skip-build")
+        raise PackagingError(f"{folder / ('PrismLabEditor' + EXE)} not found: build the Release editor or run without --skip-build")
 
     return folder
 
@@ -551,6 +583,26 @@ It needs `CodeFormat.exe` and `clang-format.exe`: put this folder on PATH, or se
 `codeformat.clangFormatPath` to their full paths.
 """
 
+EDITOR_README_LINUX = """PrismLab editor {version} (linux-x64, built and tested on Ubuntu 24.04)
+
+PrismLabEditor       the node-graph material editor (SDL3 + ImGui)   start it in a terminal: ./PrismLabEditor   (--help lists the options)
+PrismLabCLI          the command line tool (headless)                ./PrismLabCLI --version
+PrismLabLint CodeFormat Metagen    programs for developers of PrismLab: lint, formatter, code generator (each has --help)
+Assets/ Examples/     sample models, environments and .mtlx materials
+Samples/              saved material documents
+GettingStarted.md     a short guide to using the editor
+Fonts/ Tours/ Shaders/   read by the editor from beside the program; keep them next to it
+
+Unpack:  tar -xzf PrismLabEditor-Linux-x64.tar.gz
+The editor needs glibc 2.38 or newer (Ubuntu 24.04 has 2.39), and a graphics driver with Vulkan 1.3 for its 3D pictures.
+On a new Ubuntu the driver comes with:  sudo apt-get install mesa-vulkan-drivers   (NVIDIA: the NVIDIA driver)
+Check the editor without a window:  ./PrismLabEditor --smoke --scene material
+CodeFormat also needs clang-format on PATH.
+LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the libraries, fonts and assets it includes,
+licences/ holds the licence texts of the libraries and fonts.
+Check the download, beside the archive:  sha256sum -c {sums}
+"""
+
 
 def tools_readme(version, platform, sums_name):
     """README.txt of the tools archive of `platform` (win-x64 or linux-x64), whose checksums are in `sums_name`."""
@@ -561,6 +613,15 @@ def tools_readme(version, platform, sums_name):
     return template.format(
         version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name, extension_version=extension_version()
     )
+
+
+def editor_readme(version, sums_name):
+    """README.txt of the editor archive of this system."""
+
+    if IS_WINDOWS:
+        return EDITOR_README.format(version=version, extension_version=extension_version())
+
+    return EDITOR_README_LINUX.format(version=version, sums=sums_name)
 
 
 def notice_files():
@@ -790,19 +851,29 @@ def refuse_build_paths(program, root=None):
         raise PackagingError(f"{program.name} names the folder it was built from, {len(found)} path(s), first: {found[0]}")
 
 
-def editor_entries(extension):
-    top = f"PrismLabEditor-{ARCHIVE_PLATFORM}"
-    bin_dir = editor_bin_dir()
-    entries = {}
+def needed_libraries(program):
+    """The shared libraries the Linux `program` names in its dynamic section."""
 
-    for program in ("PrismLabEditor", "PrismLabCLI"):
-        path = program_in(bin_dir, program + EXE)
+    command = ["readelf", "--dynamic", "--wide", str(program)]
+    listed = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
 
-        if not path:
-            raise PackagingError(f"{bin_dir / (program + EXE)} not found")
+    if listed.returncode != 0:
+        raise PackagingError(f"{program}: {listed.stderr.strip()}")
 
-        refuse_build_paths(path)
-        entries[f"{top}/{path.name}"] = path
+    return NEEDED_LIBRARY.findall(listed.stdout)
+
+
+def refuse_other_libraries(program):
+    """Raises PackagingError when the Linux `program` needs a library that not every system has."""
+
+    others = sorted(set(needed_libraries(program)) - set(LINUX_SYSTEM_LIBRARIES))
+
+    if others:
+        raise PackagingError(f"{program.name} needs {', '.join(others)}: link it in, or open it at run time as SDL does")
+
+
+def add_shader_compiler(entries, top, bin_dir):
+    """Add the DLLs of SHADER_DLLS below `top`, from `bin_dir` or the SDKs (Windows)."""
 
     packed, left_out = split_runtime_dlls(bin_dir)
 
@@ -821,12 +892,40 @@ def editor_entries(extension):
             else:
                 raise PackagingError(f"{name} is not in the build or the SDKs: install the Vulkan SDK and the Windows SDK")
 
+
+def editor_entries(extension):
+    top = f"PrismLabEditor-{ARCHIVE_PLATFORM}"
+    bin_dir = editor_bin_dir()
+    entries = {}
+
+    for program in ("PrismLabEditor", "PrismLabCLI"):
+        path = program_in(bin_dir, program + EXE)
+
+        if not path:
+            raise PackagingError(f"{bin_dir / (program + EXE)} not found")
+
+        refuse_build_paths(path)
+
+        if not IS_WINDOWS:
+            refuse_other_libraries(path)
+
+        entries[f"{top}/{path.name}"] = path
+
+    if IS_WINDOWS:
+        add_shader_compiler(entries, top, bin_dir)
+
     add_tools(entries, top, extension)
-    add_cpp_runtime(entries, top, cpp_runtime_folder(Toolchains.find_visual_studio()))
+
+    if IS_WINDOWS:
+        add_cpp_runtime(entries, top, cpp_runtime_folder(Toolchains.find_visual_studio()))
+
     refuse_old_folder_names(bin_dir)
 
     for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):  # Fonts, Tours, Shaders: whatever the build put beside the exe
         add_tree(entries, sub, f"{top}/{sub.name}")
+
+    if not IS_WINDOWS:
+        entries = {name: path for name, path in entries.items() if not name.endswith(DIRECT3D_SHADER_SUFFIX)}
 
     for folder in ("Assets", "Examples"):
         add_tree(entries, ROOT / folder, f"{top}/{folder}")
@@ -840,7 +939,7 @@ def editor_entries(extension):
 
     if not any(name.startswith(prefix) and name.endswith(SHADER_BLOB_SUFFIXES) for name in entries):
         raise PackagingError(
-            f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'Shaders'}: build the msvc-release preset "
+            f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'Shaders'}: build the Release editor "
             "(shader compilation needs the Vulkan SDK or dxc); raw HLSL sources are never substituted"
         )
 
@@ -848,7 +947,7 @@ def editor_entries(extension):
 
 
 def archive_mode(name):
-    executable_names = {program + EXE for _, _, program in TOOLS} | {"PrismLabEditor.exe", "PrismLabCLI.exe", CLANG_FORMAT}
+    executable_names = {program + EXE for _, _, program in TOOLS} | {"PrismLabEditor" + EXE, "PrismLabCLI" + EXE, CLANG_FORMAT}
 
     return 0o755 if Path(name).name in executable_names else 0o644
 
@@ -933,6 +1032,15 @@ def write_tar(archive, top, entries, readme):
                     info.mode = 0o644
                     info.size = len(data)
                     packed.addfile(info, io.BytesIO(data))
+
+
+def write_archive(out, top, entries, readme):
+    """Write <out>/<top> as a .zip on Windows, as a .tar.gz elsewhere (a zip loses the right to run a program there); its path."""
+
+    archive = out / (top + (".zip" if IS_WINDOWS else ".tar.gz"))
+    (write_zip if IS_WINDOWS else write_tar)(archive, top, entries, readme)
+
+    return archive
 
 
 def sha256_of(path):
@@ -1054,7 +1162,7 @@ def smoke_test(archives, extension=None, run_program=run_captured):
 
         say(f"smoke test folder: {scratch}")
 
-        if "editor" in archives and extension is None:
+        if IS_WINDOWS and "editor" in archives and extension is None:
             raise PackagingError("smoke: the editor archive is checked with its VS Code extension, none was given")
 
         if extension is not None:
@@ -1353,6 +1461,65 @@ def selftest_runtime(expect):
                 expect("packing stops without the shader compiler", raises_packaging_error(editor_entries, extension))
 
 
+def selftest_linux_editor(expect):
+    """The Linux editor: its build, the libraries it may need, what its archive holds, and its readme. Runs on every system."""
+
+    commands = []
+    parts = {"IS_WINDOWS": False, "EXE": "", "ARCHIVE_PLATFORM": "Linux-x64"}
+
+    with mock.patch.dict(globals(), parts, run=lambda command, _cwd: commands.append(command), require_shader_compiler=lambda: None):
+        build_all(tools_only=False)
+
+    expect("the Linux editor is configured without its self-test", set(EDITOR_OPTIONS + LINUX_EDITOR_OPTIONS) <= set(commands[-2]))
+    expect("the Linux editor is built last, with its shaders", commands[-1][-len(LINUX_EDITOR_TARGETS) :] == [*LINUX_EDITOR_TARGETS])
+
+    listing = " 0x01 (NEEDED)             Shared library: [libm.so.6]\n 0x01 (NEEDED) Shared library: [libSDL3.so.0]\n 0x0e (SONAME) [x]\n"
+
+    with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, listing, "")):
+        expect("the needed libraries are read", needed_libraries(Path("PrismLabEditor")) == ["libm.so.6", "libSDL3.so.0"])
+
+        try:
+            refuse_other_libraries(Path("PrismLabEditor"))
+            expect("a program that needs SDL as a library is not packed", False)
+        except PackagingError as error:
+            expect("the message names only the other library", "libSDL3" in str(error) and "libm" not in str(error))
+
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        shaders = base / "Bin" / "Shaders"
+        shaders.mkdir(parents=True)
+
+        for name in ("A.VSMain.spv", "A.VSMain.dxil"):
+            (shaders / name).write_bytes(b"x")
+
+        parts |= {
+            "editor_bin_dir": lambda: base / "Bin",
+            "program_in": lambda folder, name: folder / name,
+            "refuse_build_paths": lambda _program: None,
+            "refuse_other_libraries": lambda _program: None,
+            "find_tool": lambda _folder, name, _preset: base / name,
+            "refuse_other_sources": lambda *_arguments: None,
+            "add_notices": lambda *_arguments: None,
+            "add_samples": lambda *_arguments: None,
+        }
+
+        with mock.patch.dict(globals(), parts):
+            top, entries = editor_entries(None)
+            readme = editor_readme("1.2.3", "SUMS-linux.txt")
+            program_mode = archive_mode(f"{top}/PrismLabEditor")
+
+    names = {name.removeprefix(top + "/") for name in entries}
+    expect("the Linux editor archive has its name", top == "PrismLabEditor-Linux-x64")
+    expect("it holds the programs", {"PrismLabEditor", "PrismLabCLI", "PrismLabLint", "CodeFormat", "Metagen"} <= names)
+    expect(
+        "it holds the Vulkan shaders, not those of Direct3D 12", [n for n in names if n.startswith("Shaders/")] == ["Shaders/A.VSMain.spv"]
+    )
+    expect("it holds nothing of Windows", not any(name.endswith((".dll", ".exe", ".vsix")) for name in names))
+    expect("the editor may be run", program_mode == 0o755)
+    expect("the Linux editor readme names its own checksum file", "sha256sum -c SUMS-linux.txt" in readme)
+    expect("the Linux editor readme names no Windows program", not any(name in readme for name in (".exe", ".dll", "Get-FileHash")))
+
+
 def fake_archives(base, sample_names, has_guide=True):
     """The archives of a release as zips of empty programs, with the licence files, the guide and the named samples."""
 
@@ -1414,7 +1581,8 @@ def selftest_smoke(expect):
         write_fake_vsix(extension, "1.0.0")
         archives = fake_archives(base, names)
         expect("a release whose samples open passes", not raises_packaging_error(smoke_test, archives, extension, runner()))
-        expect("the editor archive without its extension fails", raises_packaging_error(smoke_test, archives, None, runner()))
+        without_extension = raises_packaging_error(smoke_test, archives, None, runner())
+        expect("the editor archive needs its extension on Windows only", without_extension == IS_WINDOWS)
         expect("one sample failing fails", raises_packaging_error(smoke_test, archives, extension, runner({names[1]: 1})))
 
         expect(
@@ -1667,6 +1835,7 @@ def selftest():
         except PackagingError as error:
             expect("the message names the .undo file", ".undo" in str(error))
 
+    selftest_linux_editor(expect)
     selftest_guide(expect)
     selftest_sample_paths(expect)
     selftest_extension(expect)
@@ -1769,7 +1938,7 @@ def main():
     parser = argparse.ArgumentParser(description="Build the Release programs and pack the user archives (see the top of this file).")
     parser.add_argument("--out", default="Dist", help="output folder (default Dist, git-ignored)")
     parser.add_argument("--skip-build", action="store_true", help="pack the existing Release builds without building")
-    parser.add_argument("--tools-only", action="store_true", help="only the tools archive (always so on Linux)")
+    parser.add_argument("--tools-only", action="store_true", help="only the tools archive")
     parser.add_argument("--smoke-test", action="store_true", help="unpack into a clean temp folder and run the programs from there")
     parser.add_argument("--sums-name", default="SHA256SUMS.txt", help="checksum file name (default SHA256SUMS.txt)")
     parser.add_argument("--selftest", action="store_true", help="check the helpers; builds nothing")
@@ -1778,7 +1947,7 @@ def main():
     if arguments.selftest:
         return selftest()
 
-    tools_only = arguments.tools_only or not IS_WINDOWS
+    tools_only = arguments.tools_only
     out = Path(arguments.out)
     out = out if out.is_absolute() else ROOT / out
 
@@ -1790,37 +1959,25 @@ def main():
         archives = {}
         extension = None
 
-        if not tools_only:
+        if IS_WINDOWS and not tools_only:
             extension = pack_extension(out)
             validate_extension(extension)
 
         top, entries = tools_entries(extension)
         readme = tools_readme(tool_common.project_version(), PLATFORM, arguments.sums_name)
 
-        if IS_WINDOWS:
-            archives["tools"] = out / f"{top}.zip"
-            write_zip(archives["tools"], top, entries, readme)
-        else:
-            archives["tools"] = out / f"{top}.tar.gz"
-            write_tar(archives["tools"], top, entries, readme)
+        archives["tools"] = write_archive(out, top, entries, readme)
 
         if not tools_only:
             top, entries = editor_entries(extension)
-            archives["editor"] = out / f"{top}.zip"
-
-            write_zip(
-                archives["editor"],
-                top,
-                entries,
-                EDITOR_README.format(version=tool_common.project_version(), extension_version=extension_version()),
-            )
+            archives["editor"] = write_archive(out, top, entries, editor_readme(tool_common.project_version(), arguments.sums_name))
 
         for path in archives.values():
             say(f"wrote {path}  ({path.stat().st_size / 1e6:.1f} MB)")
 
         checksum_files = [*archives.values()]
 
-        if not tools_only:
+        if extension is not None:
             checksum_files.append(extension)
 
         for line in write_sums(out, checksum_files, arguments.sums_name):

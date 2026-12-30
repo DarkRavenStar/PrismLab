@@ -46,7 +46,8 @@ The release is checked with these compilers and systems:
 
 - The `linux-gcc` preset is checked with GCC 13.3.
 - The GPU tests are skipped, because WSL offers no GPU.
-- The editor has not been run on a native Linux desktop.
+- The release package was started on a clean Ubuntu 24.04 with Mesa's software Vulkan driver: every sample opens, and the window draws the node graph and the previews on native Vulkan.
+- The editor has not been run on a native Linux desktop, or on a graphics card under Linux.
 
 ## Android
 
