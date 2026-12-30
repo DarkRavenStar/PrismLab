@@ -772,7 +772,8 @@ class SetupTests(unittest.TestCase):
 
     def test_the_building_page_names_the_same_linux_packages(self):
         page = (setup.ROOT / "Docs" / "BUILDING.md").read_text(encoding="utf-8")
-        command = page.split("sudo apt-get install ", 1)[1].split("\ncmake", 1)[0]
+        first = setup.APT_PACKAGES[0]
+        command = first + page.split("sudo apt-get install " + first, 1)[1].split("\ncmake", 1)[0]
         self.assertEqual(command.replace("\\", " ").split(), setup.APT_PACKAGES)
 
 

@@ -3,6 +3,11 @@
 # Arguments go to Tools/Setup.py; ./Setup.sh --check only looks.
 cd "$(dirname "$0")" || exit 1
 
+# Git Bash on Windows: the Windows setup is Setup.bat.
+case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) exec ./Setup.bat "$@" ;;
+esac
+
 new_enough() {
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null
 }

@@ -18,7 +18,7 @@ Pictures that show what to expect are in [Docs/Screenshots](Screenshots); they m
    ```
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `compile_commands.json` in the repository root ([.clangd](../.clangd) sets `CompilationDatabase: .`).
-   The first build task or F5 writes it when it is missing; run `prismlab: generate compile_commands.json` to write it again.
+   A build task or F5 writes it when it is missing or older than a CMake file; run `prismlab: generate compile_commands.json` to write it again.
    The task `prismlab: ensure compile_commands.json` also writes it when the folder opens, if automatic tasks are allowed (**Tasks: Manage Automatic Tasks**).
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed, and every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
@@ -51,7 +51,7 @@ Run each task and check that it does the same as the command beside it.
 | `prismlab: deps init` | `python -IB Tools/Deps.py init` |
 | `prismlab: toolchains` | `python -IB Tools/Toolchains.py list` |
 | `window: configure` | `python -IB Tools/Toolchains.py run window -- cmake --preset window` |
-| `prismlab: ensure compile_commands.json` (runs when the folder opens, if automatic tasks are allowed), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-missing`, `python -IB Tools/GenCompileCommands.py` |
+| `prismlab: ensure compile_commands.json` (runs when the folder opens, if automatic tasks are allowed), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-stale`, `python -IB Tools/GenCompileCommands.py` |
 | `window: build` | `python -IB Tools/RunEditor.py --preset window` (fetches missing submodules, configures if needed, builds) |
 | `window: test` (builds first) | `python -IB Tools/Toolchains.py run window -- ctest --preset window` |
 | `window: run editor` (builds first) | starts `Build\Window\Bin\Debug\PrismLabEditor.exe` |
@@ -60,6 +60,8 @@ Run each task and check that it does the same as the command beside it.
 | `msvc: test` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc` |
 | `msvc: build (release)` | `python -IB Tools/RunEditor.py --release` |
 | `msvc: test (release)` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure` |
+| `linux-gcc: build` (Linux) | `python3 -IB Tools/RunEditor.py --preset linux-gcc` |
+| `linux-gcc: test` (Linux, builds first) | `python3 -IB Tools/Toolchains.py run linux-gcc -- ctest --preset linux-gcc` |
 | `clang-cl: build` | `python -IB Tools/RunEditor.py --preset clang-cl` |
 | `prismlab: lint` | `python -IB Tools/Lint.py` |
 | `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all` | `python -IB Tools/Format.py` with `--file <file>`, `--all --check`, `--all` |
@@ -104,6 +106,7 @@ Other flags (`--avd`, `--args`, `--size`, `--touch`, `--gpu`) have no task; add 
 Each entry builds first, and the build configures the tree when it has to.
 The `gdb` entries need `gdb` on PATH (it comes with MinGW-w64).
 The `cppvsdbg` entries use the Visual Studio debugger.
+The `linux-gcc` entries run on Linux only and need `gdb` (`sudo apt-get install gdb`); the others run on Windows only.
 
 | Entry | Program started | Builds with |
 |---|---|---|
@@ -114,6 +117,7 @@ The `cppvsdbg` entries use the Visual Studio debugger.
 | `window: tests (gdb)` | `PrismLabTests.exe` | `window: build` |
 | `msvc: cli --version (cppvsdbg)` | `PrismLabCLI.exe --version` | `msvc: build` |
 | `msvc: tests (cppvsdbg)` | `PrismLabTests.exe` | `msvc: build` |
+| `linux-gcc: editor (gdb)`, `linux-gcc: tests (gdb)` | `PrismLabEditor`, `PrismLabTests` of the `linux-gcc` build | `linux-gcc: build` |
 
 ## 3. One command for everything
 

@@ -180,7 +180,7 @@ The VS Code tasks `prismlab: format active file` and `prismlab: format all` run 
 
 The repository includes VS Code tasks and launch configurations in [.vscode/](../.vscode) (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-extensions-tasks-and-debugging) lists them.
 [.clangd](../.clangd) reads `compile_commands.json` from the repository root (`CompilationDatabase: .`).
-`python -IB Tools/GenCompileCommands.py` writes it without creating a build folder; `--preset <preset>` or `--from-build <folder>` take the commands from a preset or an existing build, and the VS Code task *ensure compile_commands.json* runs it with `--if-missing` when the folder opens.
+`python -IB Tools/GenCompileCommands.py` writes it without creating a build folder; `--preset <preset>` or `--from-build <folder>` take the commands from a preset or an existing build, and the VS Code task *ensure compile_commands.json* runs it with `--if-stale` when the folder opens: it writes the file only when it is missing or older than a CMake file.
 Restart clangd after the file changes.
 
 ## PrismLabCLI --cache-lines

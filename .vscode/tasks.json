@@ -18,7 +18,9 @@
         {
             "label": "prismlab: ensure compile_commands.json",
             "type": "shell",
-            "command": "python -IB Tools/GenCompileCommands.py --if-missing",
+            // Writes the file when it is missing or older than a CMake file (after a pull that adds source files).
+            "command": "python -IB Tools/GenCompileCommands.py --if-stale",
+            "linux": { "command": "python3 -IB Tools/GenCompileCommands.py --if-stale" },
             "runOptions": {
                 "runOn": "folderOpen"
             },
@@ -51,6 +53,7 @@
             "label": "prismlab: generate compile_commands.json",
             "type": "shell",
             "command": "python -IB Tools/GenCompileCommands.py",
+            "linux": { "command": "python3 -IB Tools/GenCompileCommands.py" },
             "problemMatcher": []
         },
         {
@@ -90,19 +93,39 @@
             "command": "python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc",
             "problemMatcher": []
         },
-        // The default build task (Ctrl+Shift+B) builds what the first launch configuration (F5) starts: the msvc Debug tree on
-        // Windows, the linux-gcc tree on Linux (Tools/RunEditor.py picks the preset).
+        // The default build task (Ctrl+Shift+B) builds the msvc Debug tree on Windows and the linux-gcc tree on Linux
+        // (Tools/RunEditor.py picks the preset): what `msvc: editor (Debug)` and `linux-gcc: editor (gdb)` in launch.json start.
         {
             "label": "msvc: build",
             "type": "shell",
             "command": "python -IB Tools/RunEditor.py",
+            "linux": { "command": "python3 -IB Tools/RunEditor.py" },
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
             "problemMatcher": [
-                "$msCompile"
+                "$msCompile",
+                "$gcc"
             ]
+        },
+        // Ubuntu installs Python as python3; a plain `python` exists there only with the package python-is-python3.
+        {
+            "label": "linux-gcc: build",
+            "type": "shell",
+            "command": "python3 -IB Tools/RunEditor.py --preset linux-gcc",
+            "group": "build",
+            "problemMatcher": [
+                "$gcc"
+            ]
+        },
+        {
+            "label": "linux-gcc: test",
+            "type": "shell",
+            "command": "python3 -IB Tools/Toolchains.py run linux-gcc -- ctest --preset linux-gcc",
+            "group": "test",
+            "dependsOn": "linux-gcc: build",
+            "problemMatcher": []
         },
         {
             "label": "clang-cl: build",

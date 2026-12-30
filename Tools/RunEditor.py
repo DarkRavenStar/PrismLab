@@ -5,7 +5,7 @@ Usage: python -IB Tools/RunEditor.py [--release] [--run] [--preset NAME]
 --preset picks another compiler: clang-cl (Windows, Debug only) or window (MinGW, Debug only); the default is the one below.
 Fetches the submodules and configures the preset when they are missing, then builds: on Windows the msvc preset through
 Tools/Toolchains.py (Debug, or Release with --release), on Linux the linux-gcc preset. After the build it writes
-compile_commands.json at the repository root when that is missing. --run starts the editor afterwards."""
+compile_commands.json at the repository root when that is missing or older than a CMake file. --run starts the editor afterwards."""
 
 import argparse
 import importlib.util
@@ -61,9 +61,9 @@ def main():
     in_toolchain("cmake", "--build", "--preset", build_preset)
 
     # IntelliSense reads compile_commands.json at the repository root. VS Code runs the folder-open task that writes it only
-    # when automatic tasks are allowed (off by default), so the first build writes it too.
+    # when automatic tasks are allowed (off by default), so a build writes it too.
     if (build / "compile_commands.json").is_file():
-        call([sys.executable, "-IB", ROOT / "Tools" / "GenCompileCommands.py", "--if-missing", "--from-build", build])
+        call([sys.executable, "-IB", ROOT / "Tools" / "GenCompileCommands.py", "--if-stale", "--from-build", build])
 
     if options.run:
         configuration = "Release" if PRESET == "msvc" and options.release else "Debug"

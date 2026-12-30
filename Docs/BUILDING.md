@@ -103,6 +103,7 @@ A normal build, which includes the tests, still compiles metagen.
 3. Run the task `prismlab: toolchains` (Terminal > Run Task) to see which compilers were found.
 4. Press F5.
    On Windows this runs the launch configuration `msvc: editor (Debug)`: it fetches missing submodules, configures and builds the `msvc` preset, then starts the editor in the debugger.
+   On Linux, install gdb (`sudo apt-get install gdb`) and pick `linux-gcc: editor (gdb)` once in *Run and Debug*; F5 then starts it.
 
 You do not need a Visual Studio developer prompt.
 The `msvc`, `clang-cl` and `window` tasks run their commands through [Tools/Toolchains.py](../Tools/Toolchains.py), directly or through [Tools/RunEditor.py](../Tools/RunEditor.py).
@@ -113,7 +114,7 @@ Other useful entries:
 - Launch configurations: `msvc: editor (Release)`, `clang-cl: editor (Debug)`, and `window: editor (gdb)` for the MinGW build (needs `gdb` on `PATH`).
 - Tasks, for example `msvc: test`, `msvc: build (release)` and `prismlab: lint`.
 - Code completion:
-  clangd reads `compile_commands.json` at the repository root; the first build through `Tools/RunEditor.py` (every `msvc`, `clang-cl` and `window` build task and F5) writes it, and so does the task `prismlab: generate compile_commands.json`.
+  clangd reads `compile_commands.json` at the repository root; the first build through `Tools/RunEditor.py` (every `msvc`, `clang-cl`, `window` and `linux-gcc` build task and F5) writes it, a later build writes it again when a CMake file is newer, and so does the task `prismlab: generate compile_commands.json`.
 
 On Linux, or without VS Code, the same one-step build and start is:
 
@@ -532,7 +533,8 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
 ### What both editors share
 
 - Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [.clangd](../.clangd).
-  Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build, and fetches the submodules first when they are missing.
+  Run the task `prismlab: generate compile_commands.json` once after cloning; it needs no build, and fetches the submodules first when they are missing.
+  After a pull or a change that adds source files the list is too old: a build, or opening the folder in VS Code, writes it again when a CMake file is newer.
 - Every build task calls [Tools/RunEditor.py](../Tools/RunEditor.py) or [Tools/Toolchains.py](../Tools/Toolchains.py), the same commands as in the sections above.
   You do not need a Visual Studio developer prompt.
 - The repository style is [.clang-format](../.clang-format) followed by [.codeformat](../.codeformat); [Tools/Format.py](../Tools/Format.py) runs both, the same way [Tools/Check.py](../Tools/Check.py) checks them.
@@ -553,7 +555,7 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
    If you dismissed the prompt, run the task `prismlab: install recommended extensions` (*Terminal > Run Task*), or open the Extensions view and search `@recommended`.
    - **clangd** (`llvm-vs-code-extensions.vscode-clangd`): completion, hover and diagnostics.
    - **C/C++** (`ms-vscode.cpptools`):
-     the debuggers (`cppvsdbg` for Visual Studio builds, `cppdbg` with gdb for MinGW builds).
+     the debuggers (`cppvsdbg` for Visual Studio builds, `cppdbg` with gdb for MinGW and Linux builds).
      Its own IntelliSense is turned off in [.vscode/settings.json](../.vscode/settings.json) so it does not fight clangd.
    - **CMake Tools** (`ms-vscode.cmake-tools`):
      the CMake presets in the status bar.
@@ -573,15 +575,19 @@ They hold no machine-specific paths, because the Python tools find compilers, SD
 - The other launch configurations, in the *Run and Debug* list:
   - `msvc: editor (Release)`, `msvc: tests (cppvsdbg)`, `msvc: cli --version (cppvsdbg)`;
   - `clang-cl: editor (Debug)`;
-  - `window: editor (gdb)`, `window: editor --smoke (gdb)`, `window: tests (gdb)` for the MinGW build (needs `gdb` on `PATH`, or `miDebuggerPath` in your user settings).
-- **Ctrl+Shift+B** runs the default build task, `msvc: build`, which builds what F5 starts; *Tasks: Run Test Task* runs `msvc: test`.
+  - `window: editor (gdb)`, `window: editor --smoke (gdb)`, `window: tests (gdb)` for the MinGW build (needs `gdb` on `PATH`, or `miDebuggerPath` in your user settings);
+  - `linux-gcc: editor (gdb)`, `linux-gcc: tests (gdb)` on Linux (needs `gdb`: `sudo apt-get install gdb`).
+- **Ctrl+Shift+B** runs the default build task, `msvc: build`, which builds what F5 starts on Windows; *Tasks: Run Test Task* runs `msvc: test`.
 - Every build task and every launch configuration fetches missing submodules and configures first, so each works on a fresh clone.
 - On Linux, `msvc: build` builds the `linux-gcc` preset (`Tools/RunEditor.py` picks it).
-  The other `msvc`, `clang-cl` and `window` tasks and all the launch configurations are Windows only.
+  The other `msvc`, `clang-cl` and `window` tasks and launch configurations are Windows only; the `linux-gcc` ones are Linux only.
+  The build tasks and the two `compile_commands.json` tasks call `python3` on Linux; the other tasks call `python`, which Ubuntu has after `sudo apt-get install python-is-python3`.
+- On Windows the tasks run in the default terminal of VS Code: Command Prompt, PowerShell and Git Bash all work.
 - The tasks, by group (*Terminal > Run Task*):
   - Setup: `prismlab: deps init`, `prismlab: toolchains`, `prismlab: generate compile_commands.json`, `prismlab: install recommended extensions`, `prismlab: build and install the formatter extension`.
   - Windows, Visual Studio: `msvc: configure`, `msvc: build`, `msvc: build (release)`, `msvc: test`, `msvc: test (release)`, `clang-cl: build`.
   - Windows, MinGW-w64: `window: configure`, `window: build`, `window: test`, `window: run editor`.
+  - Linux: `linux-gcc: build`, `linux-gcc: test`.
   - Checks: `prismlab: check (window)`, `prismlab: check (all compilers)`, `prismlab: lint`.
   - Formatting: `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all`.
   - Android: `android: doctor`, `android: build (x86_64)`, `android: build (arm64-v8a)`, `android: run headless`, `android: render checks`, `android: show emulator`, `android: stop emulator`.

@@ -10,6 +10,7 @@
 #   python -IB Tools/GenCompileCommands.py                  # out-of-tree configure (msvc on Windows, else linux-gcc)
 #   python -IB Tools/GenCompileCommands.py --preset window  # explicit CMake preset
 #   python -IB Tools/GenCompileCommands.py --from-build Build/MSVC
+#   python -IB Tools/GenCompileCommands.py --if-stale       # does nothing while the file is newer than every CMake file
 #   python -IB Tools/GenCompileCommands.py --selftest
 import sys
 
@@ -38,6 +39,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # clangd takes the target from its own build when the command names none: Visual Studio's 32-bit clangd (VC/Tools/Llvm/bin)
 # then reads 64-bit code as 32-bit and reports errors no compiler does. The compiler's folder names the real target.
 COMPILER_WITH_TARGET = re.compile(r'^(.*?[\\/](x64|arm64)[\\/](?:bin[\\/])?(?:cl|clang-cl)\.exe"?)(?=\s)', re.IGNORECASE)
+SKIPPED_FOLDERS = {"Build", "Dist", "ThirdParty", "node_modules", ".git"}  # their CMake files are generated or not ours
 TARGET_TRIPLES = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}
 
 
@@ -81,6 +83,42 @@ def CopyDatabase(sourceDir: pathlib.Path, destination: pathlib.Path) -> int:
     return 0
 
 
+def IsStale(database: pathlib.Path, root: pathlib.Path) -> bool:
+    """True when the database is missing or older than a CMake file of this repository. Every source file is listed in a
+    CMakeLists.txt, so a pull that adds, moves or removes one changes a CMake file too."""
+
+    if not database.is_file():
+        return True
+
+    written = database.stat().st_mtime
+
+    for folder, subfolders, files in os.walk(root):
+        subfolders[:] = [name for name in subfolders if name not in SKIPPED_FOLDERS]
+
+        for name in files:
+            if name in ("CMakeLists.txt", "CMakePresets.json") or name.endswith(".cmake"):
+                if os.path.getmtime(os.path.join(folder, name)) > written:
+                    return True
+
+    return False
+
+
+def TestIsStale(folder: pathlib.Path) -> bool:
+    cmake_file = folder / "Source" / "Core" / "CMakeLists.txt"
+    cmake_file.parent.mkdir(parents=True)
+    cmake_file.write_text("", encoding="utf-8")
+    database = folder / "compile_commands.json"
+    missing = IsStale(database, folder)
+    database.write_text("[]", encoding="utf-8")
+    os.utime(cmake_file, (1000, 1000))
+    os.utime(database, (2000, 2000))
+    newer = IsStale(database, folder)
+    os.utime(cmake_file, (3000, 3000))
+    older = IsStale(database, folder)
+
+    return missing and not newer and older
+
+
 def RunSelfTest() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmpPath = pathlib.Path(tmp)
@@ -113,6 +151,11 @@ def RunSelfTest() -> int:
 
             return 1
 
+        if not TestIsStale(tmpPath / "checkout"):
+            print("gen_compile_commands selftest: --if-stale judges the age wrong", file=sys.stderr)
+
+            return 1
+
         if CopyDatabase(tmpPath / "missing", dst) == 0:
             print("gen_compile_commands selftest: missing source should fail", file=sys.stderr)
 
@@ -129,7 +172,9 @@ def Main(argv: list[str]) -> int:
     parser.add_argument("--build-dir", default="", help="Out-of-tree CMake configure directory")
     parser.add_argument("--from-build", default="", help="Copy compile_commands.json from an existing build folder")
     parser.add_argument(
-        "--if-missing", action="store_true", help="Exit 0 immediately if compile_commands.json already exists at the repo root"
+        "--if-stale",
+        action="store_true",
+        help="Do nothing when compile_commands.json at the repo root is newer than every CMake file of the repository",
     )
     parser.add_argument("--selftest", action="store_true", help="Run self-test and exit")
     args, extra = parser.parse_known_args(argv)
@@ -139,7 +184,7 @@ def Main(argv: list[str]) -> int:
 
     destination = ROOT / "compile_commands.json"
 
-    if args.if_missing and destination.is_file():
+    if args.if_stale and not IsStale(destination, ROOT):
         return 0
 
     if args.from_build:

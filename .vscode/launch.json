@@ -1,6 +1,7 @@
 {
     // window tree: gdb from MinGW-w64 (needs gdb on PATH, or set miDebuggerPath in your user settings).
     // msvc and clang-cl trees: the Visual Studio debugger (cppvsdbg).
+    // linux-gcc tree: gdb on Linux (sudo apt-get install gdb). Pick the entry once in Run and Debug; F5 then starts it again.
     "version": "0.2.0",
     "configurations": [
         {
@@ -80,6 +81,26 @@
             "args": [],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "msvc: build"
+        },
+        {
+            "name": "linux-gcc: editor (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/Build/LinuxGCC/Bin/Debug/PrismLabEditor",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "preLaunchTask": "linux-gcc: build"
+        },
+        {
+            "name": "linux-gcc: tests (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/Build/LinuxGCC/Bin/Debug/PrismLabTests",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "preLaunchTask": "linux-gcc: build"
         }
     ]
 }
