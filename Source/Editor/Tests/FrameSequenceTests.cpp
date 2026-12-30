@@ -7,7 +7,6 @@
 #include <fstream>
 #include <iterator>
 #include <string>
-#include <vector>
 
 #include "SDL3/SDL.h"
 #include "doctest/doctest.h"

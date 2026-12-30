@@ -8,7 +8,6 @@
 #include <cstring>
 
 #include "Core/Assert.h"
-#include "Core/BinnedHeap.h"
 #include "Core/Log.h"
 #include "Core/StdAllocator.h"
 #include "Core/VirtualMemory.h"

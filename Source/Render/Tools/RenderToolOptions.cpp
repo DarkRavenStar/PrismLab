@@ -11,8 +11,6 @@
 
 #include "Render/Device.h"
 #include "Render/ImageDecode.h"
-#include "Render/MaterialPreview.h"
-#include "Render/Renderer.h"
 #include "Render/Tools/RenderToolParts.h"
 
 namespace

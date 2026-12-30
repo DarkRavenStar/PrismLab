@@ -48,14 +48,14 @@ namespace
 
 		static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
 		{
-			{ "MaterialX (*.mtlx)", "mtlx" },
+			{ .name = "MaterialX (*.mtlx)", .pattern = "mtlx" },
 		};
 
 		static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 		{
 			{
-				"PrismLab document (*.prismdoc)",
-				editor::DOCUMENT_FILE_EXTENSION,
+				.name = "PrismLab document (*.prismdoc)",
+				.pattern = editor::DOCUMENT_FILE_EXTENSION,
 			},
 		};
 

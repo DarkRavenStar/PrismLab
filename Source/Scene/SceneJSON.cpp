@@ -3,7 +3,6 @@
 
 #include "SceneJSON.h"
 
-#include <cstdio>
 #include <utility>
 #include <vector>
 

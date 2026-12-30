@@ -35,7 +35,6 @@
 #include "Render/IBL.h"
 #include "Render/ModelImages.h"
 #include "Render/ModelShowcase.h"
-#include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 
 namespace rg = render;

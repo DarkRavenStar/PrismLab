@@ -12,7 +12,6 @@
 #include "Editor/EditorHostParts.h"
 #include "Editor/RendererChoice.h"
 #include "Jobs/JobSystem.h"
-#include "Profile/Profile.h"
 #include "Reflect/ProfileStats.h"
 
 namespace

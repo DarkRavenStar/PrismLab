@@ -4,8 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <limits>
 
 #include "SDL3/SDL.h"
 #include "imgui.h"
@@ -19,7 +17,6 @@
 #include "Editor/DocumentRecovery.h"
 #include "Editor/EditorHostParts.h"
 #include "Editor/RendererChoice.h"
-#include "Editor/VulkanDeviceLoss.h"
 #include "Profile/Profile.h"
 #include "Render/RenderSystems.h"
 

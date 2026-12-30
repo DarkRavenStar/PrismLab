@@ -4,7 +4,6 @@
 
 #include "UI/Theme.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <iterator>
 

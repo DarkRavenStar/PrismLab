@@ -364,7 +364,12 @@ namespace render
 					: 0u,
 				.imageType = VK_IMAGE_TYPE_2D,
 				.format = render::vulkan::ToVulkanFormat(desc.m_Format),
-				.extent = { desc.m_Width, desc.m_Height, 1 },
+				.extent =
+				{
+					.width = desc.m_Width,
+					.height = desc.m_Height,
+					.depth = 1,
+				},
 				.mipLevels = std::max(1u, desc.m_MipLevels),
 				.arrayLayers = isCube ? 6u : 1u,
 				.samples = ToVulkanSampleCount(desc.m_SampleCount),

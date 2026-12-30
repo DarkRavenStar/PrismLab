@@ -4,7 +4,7 @@
 
 #include "Core/VirtualMemory.h"
 
-#include <cstddef>
+#include <cstddef> // IWYU pragma: keep, used on Linux and Android
 #include <cstdint>
 
 #include "Core/Allocator.h"

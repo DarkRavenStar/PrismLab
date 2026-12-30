@@ -10,7 +10,6 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
-#include <string>
 
 #include "doctest/doctest.h"
 

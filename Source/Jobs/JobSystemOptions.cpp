@@ -2,7 +2,6 @@
 // The default job policy, the names of the policy's methods, and parsing and writing a policy as text.
 
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

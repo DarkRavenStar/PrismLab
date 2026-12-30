@@ -13,7 +13,6 @@
 #include "Editor/Workspace.h"
 #include "Editor/WorkspaceParts.h"
 #include "UI/Inspector.h"
-#include "UI/Theme.h"
 #include "UI/Tooltip.h"
 
 namespace

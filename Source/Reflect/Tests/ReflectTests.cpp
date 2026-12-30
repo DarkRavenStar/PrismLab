@@ -3,14 +3,13 @@
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <limits>
-#include <ostream> // doctest prints std::string_view operands through std::ostream; MSVC needs the complete type
+#include <ostream> // IWYU pragma: keep, doctest prints std::string_view operands through it; MSVC needs the complete type
 
 #include "doctest/doctest.h"
 
@@ -18,7 +17,6 @@
 #include "ReflectCommentTagTypes.h"
 #include "ReflectTestTypes.h"
 
-#include "Profile/Profile.h"
 #include "Reflect/CommandLine.h"
 #include "Reflect/JSON.h"
 #include "Reflect/ProfileStats.h"

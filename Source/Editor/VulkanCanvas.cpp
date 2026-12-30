@@ -616,22 +616,22 @@ namespace
 		const TableView views[editor::VULKAN_CANVAS_TABLE_COUNT] =
 		{
 			{
-				scene.m_Nodes.m_Records.data(),
-				ui::NODE_GPU_BYTES,
-				static_cast<u32>(scene.m_Nodes.m_Records.size()),
-				&scene.m_Nodes.m_Pending[renderer.m_FrameSlot],
+				.m_Data = scene.m_Nodes.m_Records.data(),
+				.m_RecordBytes = ui::NODE_GPU_BYTES,
+				.m_Count = static_cast<u32>(scene.m_Nodes.m_Records.size()),
+				.m_Pending = &scene.m_Nodes.m_Pending[renderer.m_FrameSlot],
 			},
 			{
-				scene.m_Wires.m_Records.data(),
-				ui::WIRE_GPU_BYTES,
-				static_cast<u32>(scene.m_Wires.m_Records.size()),
-				&scene.m_Wires.m_Pending[renderer.m_FrameSlot],
+				.m_Data = scene.m_Wires.m_Records.data(),
+				.m_RecordBytes = ui::WIRE_GPU_BYTES,
+				.m_Count = static_cast<u32>(scene.m_Wires.m_Records.size()),
+				.m_Pending = &scene.m_Wires.m_Pending[renderer.m_FrameSlot],
 			},
 			{
-				scene.m_Pins.m_Records.data(),
-				ui::PIN_GPU_BYTES,
-				static_cast<u32>(scene.m_Pins.m_Records.size()),
-				&scene.m_Pins.m_Pending[renderer.m_FrameSlot],
+				.m_Data = scene.m_Pins.m_Records.data(),
+				.m_RecordBytes = ui::PIN_GPU_BYTES,
+				.m_Count = static_cast<u32>(scene.m_Pins.m_Records.size()),
+				.m_Pending = &scene.m_Pins.m_Pending[renderer.m_FrameSlot],
 			},
 		};
 
@@ -683,8 +683,8 @@ namespace
 		const f32 maxY = std::clamp((command->ClipRect.w - offset.y) * scale.y, minY, framebufferHeight);
 		const VkRect2D scissor =
 		{
-			.offset = { static_cast<i32>(minX), static_cast<i32>(minY) },
-			.extent = { static_cast<u32>(maxX - minX), static_cast<u32>(maxY - minY) },
+			.offset = { .x = static_cast<i32>(minX), .y = static_cast<i32>(minY) },
+			.extent = { .width = static_cast<u32>(maxX - minX), .height = static_cast<u32>(maxY - minY) },
 		};
 
 		vkCmdSetScissor(commandBuffer, 0, 1, &scissor);

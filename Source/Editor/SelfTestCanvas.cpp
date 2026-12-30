@@ -16,7 +16,6 @@
 #include "Editor/NodeClipboard.h"
 #include "Editor/SelfTestParts.h"
 #include "Editor/Tour.h"
-#include "Reflect/Registry.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 

@@ -14,8 +14,6 @@
 #include <filesystem>
 #include <random>
 #include <string>
-#include <thread>
-#include <utility>
 #include <vector>
 
 #include <CppScan.h>

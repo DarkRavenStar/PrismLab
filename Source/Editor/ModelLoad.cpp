@@ -6,7 +6,7 @@
 #include <new>
 
 #include "Editor/BundledModel.h"
-#include "Render/ModelViewer.h"
+#include "Render/Renderer.h"
 
 namespace
 {

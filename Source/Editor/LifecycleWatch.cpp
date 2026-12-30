@@ -3,7 +3,7 @@
 
 #include "Editor/LifecycleWatch.h"
 
-#include "Platform/PlatformConfig.h"
+#include "Platform/PlatformConfig.h" // IWYU pragma: keep, PLATFORM_IS_LINUX
 
 #if defined(_WIN32)
 #include <windows.h>

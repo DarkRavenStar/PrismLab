@@ -5,8 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
-#include <new>
-#include <ostream> // doctest prints std::string_view operands through std::ostream
+#include <ostream> // IWYU pragma: keep, doctest prints std::string_view operands through std::ostream
 #include <string>
 #include <vector>
 

@@ -340,7 +340,7 @@ namespace metagen
 			return model;
 		}
 
-		TableParser parser{ lex.m_Tokens, model };
+		TableParser parser{ .m_Tokens = lex.m_Tokens, .m_Model = model };
 		parser.Run();
 		ValidateRecordSchemas(model);
 

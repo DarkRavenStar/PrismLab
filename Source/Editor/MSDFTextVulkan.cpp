@@ -120,7 +120,12 @@ namespace
 			.imageType = VK_IMAGE_TYPE_2D,
 			// linear RGBA8, like the SDL texture: the field distances are data, not colours
 			.format = VK_FORMAT_R8G8B8A8_UNORM,
-			.extent = { width, height, 1 },
+			.extent =
+			{
+				.width = width,
+				.height = height,
+				.depth = 1,
+			},
 			.mipLevels = 1,
 			.arrayLayers = 1,
 			.samples = VK_SAMPLE_COUNT_1_BIT,
@@ -159,7 +164,14 @@ namespace
 			.image = text.m_Image,
 			.viewType = VK_IMAGE_VIEW_TYPE_2D,
 			.format = imageInfo.format,
-			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+			.subresourceRange =
+			{
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.baseMipLevel = 0,
+				.levelCount = 1,
+				.baseArrayLayer = 0,
+				.layerCount = 1,
+			},
 		};
 
 		return vkCreateImageView(handles.m_Device, &viewInfo, handles.m_AllocationCallbacks, &text.m_ImageView) == VK_SUCCESS;
@@ -179,7 +191,14 @@ namespace
 			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
 			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
 			.image = image,
-			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+			.subresourceRange =
+			{
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.baseMipLevel = 0,
+				.levelCount = 1,
+				.baseArrayLayer = 0,
+				.layerCount = 1,
+			},
 		};
 	}
 
@@ -199,8 +218,19 @@ namespace
 
 		const VkBufferImageCopy region =
 		{
-			.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-			.imageExtent = { width, height, 1 },
+			.imageSubresource =
+			{
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.mipLevel = 0,
+				.baseArrayLayer = 0,
+				.layerCount = 1,
+			},
+			.imageExtent =
+			{
+				.width = width,
+				.height = height,
+				.depth = 1,
+			},
 		};
 
 		vkCmdCopyBufferToImage(commands, staging, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
@@ -398,8 +428,8 @@ namespace
 
 		const VkDescriptorPoolSize sizes[] =
 		{
-			{ VK_DESCRIPTOR_TYPE_SAMPLER, 1 },
-			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 },
+			{ .type = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = 1 },
+			{ .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1 },
 		};
 
 		const VkDescriptorPoolCreateInfo poolInfo =

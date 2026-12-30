@@ -78,14 +78,14 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2891) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2871) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2901) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2881) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed.
   Templates, base classes and nested tagged types are rejected; [Tools/Metagen/Tests/Malformed](../../Tools/Metagen/Tests/Malformed) has a test file for each.
-- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L247) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L278) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L246) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L277) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L178) writes the compile-time check of comment tags.
-- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L202) is the GPU layout check:
+- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L177) writes the compile-time check of comment tags.
+- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L201) is the GPU layout check:
   for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
   [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling.
 
@@ -102,7 +102,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`Registry`](../../Source/Reflect/Registry.h#L163) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L191) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L194) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L342) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L617), a function with no ImGui call, so it is tested without a window.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L616), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L47)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it

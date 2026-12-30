@@ -22,7 +22,7 @@ Two renderers sit behind the same `Device` API.
 
 - **Path A, the model viewer.**
   It draws one imported model with textures, lights and shadows.
-  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L345) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L581) (draw one frame).
+  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L345) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L580) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2385).
@@ -266,7 +266,7 @@ At 1,000,000 instances on the stress scene (Release build, MSVC) the frame wall 
 
 The model viewer culls and sorts a few hundred draws, not millions of rows, so it does this on the CPU.
 [`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L509) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L548)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
-[`ChooseDrawRange`](../Source/Render/ModelViewerPasses.cpp#L36) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
+[`ChooseDrawRange`](../Source/Render/ModelViewerPasses.cpp#L35) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
 
 ## 5. The frame graph
 
@@ -326,10 +326,10 @@ flowchart TD
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
-[`ViewerRender`](../Source/Render/ModelViewer.cpp#L581) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewerPasses.cpp#L193) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewerPasses.cpp#L941), [`AddTransmissionPasses`](../Source/Render/ModelViewerPostPasses.cpp#L366) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewerPasses.cpp#L964) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewerPostPasses.cpp#L456), [`AddCompositePasses`](../Source/Render/ModelViewerPostPasses.cpp#L509) and a readback pass when pixels are asked for.
+[`ViewerRender`](../Source/Render/ModelViewer.cpp#L580) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewerPasses.cpp#L192) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewerPasses.cpp#L940), [`AddTransmissionPasses`](../Source/Render/ModelViewerPostPasses.cpp#L366) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewerPasses.cpp#L963) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewerPostPasses.cpp#L456), [`AddCompositePasses`](../Source/Render/ModelViewerPostPasses.cpp#L509) and a readback pass when pixels are asked for.
 The passes draw in linear HDR light, and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L142)) writes the 8-bit colour target.
 The HDR format is [`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU.
-[`FinishFrame`](../Source/Render/ModelViewer.cpp#L42) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
+[`FinishFrame`](../Source/Render/ModelViewer.cpp#L41) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
 
 Store operations matter on a tile-based GPU (common on phones).
 There, a depth buffer that nothing samples later never needs to leave the small on-chip tile memory, and the frame graph knows that only because every pass declared its reads.
@@ -342,8 +342,8 @@ A **backend** is the code that turns `Device` calls into one graphics API.
 - **Native Vulkan** is our own Vulkan 1.3 backend in [Source/Render/Vulkan](../Source/Render/Vulkan) (recording is in [VulkanCommands.cpp](../Source/Render/Vulkan/VulkanCommands.cpp), start-up in [VulkanDeviceCreate.cpp](../Source/Render/Vulkan/VulkanDeviceCreate.cpp)).
 - **SDL GPU** is the graphics layer of the SDL library, which runs on Direct3D 12 or Vulkan.
 
-[`CreateDevice`](../Source/Render/DeviceCreate.cpp#L676) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/DeviceCreate.cpp#L421)).
-When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/DeviceCreate.cpp#L724) instead of falling back.
+[`CreateDevice`](../Source/Render/DeviceCreate.cpp#L675) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/DeviceCreate.cpp#L420)).
+When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/DeviceCreate.cpp#L723) instead of falling back.
 [`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDeviceCreate.cpp#L821) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDeviceSelect.cpp#L524): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
 Everything else is an optional capability **tier** with a fallback ([the tier list](../Source/Render/Device.h#L345)), and `--disable-tier` forces the fallback so tests can compare both.
 
@@ -352,9 +352,9 @@ Everything else is an optional capability **tier** with a fallback ([the tier li
 | Step | SDL GPU | Native Vulkan |
 | --- | --- | --- |
 | begin | [`BeginFrame`](../Source/Render/Device.cpp#L194) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanFrames.cpp#L517) waits for the frame slot's earlier frame and resets its pools and rings |
-| upload | [`FlushUploads`](../Source/Render/DeviceTransfers.cpp#L279) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/DeviceTransfers.cpp#L305)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanTransfers.cpp#L136) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) |
-| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L407) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L1197) |
-| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L659) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L1564) |
+| upload | [`FlushUploads`](../Source/Render/DeviceTransfers.cpp#L279) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/DeviceTransfers.cpp#L305)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanTransfers.cpp#L141) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) |
+| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L407) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L1194) |
+| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L659) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L1561) |
 | end | [`EndFrame`](../Source/Render/Device.cpp#L265) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanFrames.cpp#L630) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanFrames.cpp#L129) |
 
 Copy commands are not allowed inside a render pass, so uploads are recorded between passes, and the frame graph has an `Uploads` transfer pass first.
@@ -365,23 +365,23 @@ Every upload goes through a ring: a fixed staging buffer of [`UPLOAD_RING_BYTES`
 [`UploadToBuffer`](../Source/Render/DeviceTransfers.cpp#L467) splits large data into chunks, [`BeginUploadToBuffer`](../Source/Render/DeviceTransfers.cpp#L319) hands out space in the ring, and when it is full [`RecycleUploadRing`](../Source/Render/DeviceTransfers.cpp#L25) submits what was recorded and starts over.
 
 **Binding resources.**
-Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L613)).
+Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L610)).
 A **descriptor set** tells Vulkan which buffers and textures a shader sees.
-**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L1248) once.
+**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L1245) once.
 That heap holds [`BINDLESS_TEXTURE_CAPACITY`](../Source/Render/Device.h#L85) sampled images, the same number of samplers and of storage buffers, [partially bound and update-after-bind](../Source/Render/Vulkan/VulkanDeviceCreate.cpp#L71).
 Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanResources.cpp#L185) when it is created.
-Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L107) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L1534)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
+Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L107) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L1531)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
 [`PushConstants`](../Source/Render/Device.cpp#L610) works only on native Vulkan with the bindless tier.
 
 **Barriers.**
 Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L597)); `PRISMLAB_PLANNED_BARRIERS=0` turns them off.
 [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanPlannedBarriers.cpp#L353) records exactly the transitions the frame graph planned, as `vkCmdPipelineBarrier2` calls batched per pass, and none when nothing is needed.
-Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L1128), a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) that waits for everything.
+Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L1125), a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) that waits for everything.
 SDL GPU places its own barriers.
 In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 %.
 
 **Differences to remember.**
-The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L1162), so one shader serves both backends.
+The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L1159), so one shader serves both backends.
 SDL GPU has [no count buffer](../Source/Render/Device.cpp#L586), so it submits the maximum draw count and the unused indirect draws carry zero instances.
 [Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene.
 
@@ -424,8 +424,8 @@ Path A passes separate normal rows (the inverse transpose) instead.
 **Generated structs.**
 Five C++ structs in `RenderTables.h` and [`DrawIndexedArguments`](../Source/Render/Device.h#L840) in `Device.h` are tagged `.Hlsl = true`.
 **metagen**, our code generator, writes them as HLSL into `GpuStructs.generated.hlsli` ([the build](../Source/Render/CMakeLists.txt#L44)), and the shaders `#include` it instead of keeping their own copy.
-[`GpuRecordStructsComeFromTheGeneratedInclude`](../Source/Render/Tests/GPULayoutTests.cpp#L214) checks the sizes, that the generated text declares each struct, and that no shader declares its own copy.
-[`BindlessShaderReadsTheTablesAtTheSharedOffsets`](../Source/Render/Tests/GPULayoutTests.cpp#L122) checks that the bindless shaders state no byte offset of their own.
+[`GpuRecordStructsComeFromTheGeneratedInclude`](../Source/Render/Tests/GPULayoutTests.cpp#L213) checks the sizes, that the generated text declares each struct, and that no shader declares its own copy.
+[`BindlessShaderReadsTheTablesAtTheSharedOffsets`](../Source/Render/Tests/GPULayoutTests.cpp#L121) checks that the bindless shaders state no byte offset of their own.
 A few uniform blocks are still written twice, once in C++ and once in HLSL, for example [`GPUCullParameters`](../Source/Render/GPUCuller.h#L125) and [`CullParameters`](../Source/Render/Shaders/Cull.hlsl#L70); the C++ side asserts the size, and both sides must change together.
 
 ```mermaid
@@ -445,12 +445,12 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L265) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderToolStress.cpp#L700)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderToolStress.cpp#L699)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2080) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2134).
-  [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1266) records the whole UI, with the panel as an image, into a swapchain image.
-  [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1835) then hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1855).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2084) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2138).
+  [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1270) records the whole UI, with the panel as an image, into a swapchain image.
+  [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1839) then hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1859).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L830) and the stress panel wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)).
   When the devices differ, they read the pixels back and upload them instead ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L390)).

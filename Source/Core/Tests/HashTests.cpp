@@ -8,7 +8,6 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/Assert.h"
 #include "Core/Hash.h"
 
 TEST_CASE("Fnv1a32KnownVectors")

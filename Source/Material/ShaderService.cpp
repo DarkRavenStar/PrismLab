@@ -5,7 +5,6 @@
 
 #include "Material/ShaderService.h"
 
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -15,7 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <random>
-#include <sstream>
+#include <sstream> // IWYU pragma: keep, used on Linux
 #include <string>
 #include <tuple>
 #include <vector>
@@ -221,7 +220,13 @@ namespace
 			AppendQuotedArgument(commandLine, WideFromUTF8(a));
 		}
 
-		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+		SECURITY_ATTRIBUTES inherit
+		{
+			.nLength = sizeof(SECURITY_ATTRIBUTES),
+			.lpSecurityDescriptor = nullptr,
+			.bInheritHandle = TRUE,
+		};
+
 		HANDLE nullDevice = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 
 		const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;

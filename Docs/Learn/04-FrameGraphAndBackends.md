@@ -90,7 +90,7 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L282) values (a read of something nobody wrote, an out-of-memory), never as an exception.
 Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L467)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
-The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L59) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
+The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L58) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
 
 ### Memory and barriers: what the plan buys
 
@@ -124,7 +124,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L888) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L60)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2385) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L581).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2385) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L580).
 
 ### One `Device`, two backends
 
@@ -132,7 +132,7 @@ Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2385)
 [`Device`](../../Source/Render/Device.h#L512) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-DODTablesAndHandles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/DeviceCreate.cpp#L676) tries native Vulkan first:
+[`CreateDevice`](../../Source/Render/DeviceCreate.cpp#L675) tries native Vulkan first:
 [CreateVulkanDevice](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
 [`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L447) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.

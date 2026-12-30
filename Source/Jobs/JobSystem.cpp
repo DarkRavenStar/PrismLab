@@ -48,7 +48,6 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
-#include <mutex>
 #include <new>
 #include <thread>
 

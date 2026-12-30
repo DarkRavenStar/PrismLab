@@ -6,9 +6,9 @@
 
 #if JOBS_HAS_FIBERS
 
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
+#include <cstddef> // IWYU pragma: keep, used outside Windows
+#include <cstdint> // IWYU pragma: keep, used outside Windows
+#include <cstdlib> // IWYU pragma: keep, used outside Windows
 
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 #include "sanitizer/common_interface_defs.h"

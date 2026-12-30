@@ -11,7 +11,6 @@
 #include "Editor/EditorHostSupport.h"
 #include "Editor/UIScale.h"
 #include "Reflect/CommandLine.h"
-#include "UI/Canvas.h"
 
 namespace
 {

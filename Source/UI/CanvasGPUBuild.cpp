@@ -317,19 +317,19 @@ namespace ui
 
 		if (isSelected)
 		{
-			outline = { ThemeColor(ColorRole::SELECTION), EMPHASIS_WIDTH };
+			outline = { .m_Color = ThemeColor(ColorRole::SELECTION), .m_Width = EMPHASIS_WIDTH };
 		}
 		else if (node.m_Flags & NODE_ERROR)
 		{
-			outline = { ThemeColor(ColorRole::STATUS_ERROR), EMPHASIS_WIDTH };
+			outline = { .m_Color = ThemeColor(ColorRole::STATUS_ERROR), .m_Width = EMPHASIS_WIDTH };
 		}
 		else if (node.m_Flags & NODE_ACTIVE)
 		{
-			outline = { ThemeColor(ColorRole::ACTIVE_NODE), EMPHASIS_WIDTH };
+			outline = { .m_Color = ThemeColor(ColorRole::ACTIVE_NODE), .m_Width = EMPHASIS_WIDTH };
 		}
 		else if (node.m_Flags & NODE_SEARCH_MATCH)
 		{
-			outline = { ThemeColor(ColorRole::ACCENT), EMPHASIS_WIDTH };
+			outline = { .m_Color = ThemeColor(ColorRole::ACCENT), .m_Width = EMPHASIS_WIDTH };
 		}
 		else if (isHovered)
 		{

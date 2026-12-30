@@ -684,7 +684,13 @@ namespace metagen
 					continue;
 				}
 
-				ListWriter lists{ result.m_Tables, prefix, counter };
+				ListWriter lists
+				{
+					.m_Text = result.m_Tables,
+					.m_Prefix = prefix,
+					.m_Counter = counter,
+				};
+
 				rows += EmitRecordRow(lists, schema, record, sourcePath) + " },\n";
 				++rowCount;
 			}
@@ -698,7 +704,15 @@ namespace metagen
 			result.m_Tables += "const " + schema.m_Row + " " + table + "[] = {\n" + rows + "};\n";
 			result.m_Tables +=
 				"#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n";
-			result.m_Registrations.push_back({ schema.m_Kind, table, rowCount, schema.m_Row });
+			result.m_Registrations.push_back
+			(
+				{
+					.m_Kind = schema.m_Kind,
+					.m_Table = table,
+					.m_Count = rowCount,
+					.m_RowType = schema.m_Row,
+				}
+			);
 		}
 	} // namespace
 

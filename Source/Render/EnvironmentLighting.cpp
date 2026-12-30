@@ -2,7 +2,6 @@
 
 #include "EnvironmentLighting.h"
 
-#include <cmath>
 #include <vector>
 
 #include "Core/Log.h"

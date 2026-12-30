@@ -391,7 +391,13 @@ namespace editor
 			return false;
 		}
 
-		const BackendBinding binding = { reinterpret_cast<ImTextureID>(host.m_Texture), BeginMSDF, EndMSDF };
+		const BackendBinding binding =
+		{
+			.m_Texture = reinterpret_cast<ImTextureID>(host.m_Texture),
+			.m_Begin = BeginMSDF,
+			.m_End = EndMSDF,
+		};
+
 		ConnectBuiltFonts(host, style, isBuilt, binding);
 
 		host.m_IsActive = true;
@@ -431,9 +437,9 @@ namespace editor
 		// the reset callback is the backend's own; its ImGui context and Vulkan backend are alive here
 		const BackendBinding binding =
 		{
-			reinterpret_cast<ImTextureID>(host.m_Vulkan.m_AtlasDescriptor),
-			BeginMSDFVulkan,
-			ImGui::GetPlatformIO().DrawCallback_ResetRenderState,
+			.m_Texture = reinterpret_cast<ImTextureID>(host.m_Vulkan.m_AtlasDescriptor),
+			.m_Begin = BeginMSDFVulkan,
+			.m_End = ImGui::GetPlatformIO().DrawCallback_ResetRenderState,
 		};
 
 		ConnectBuiltFonts(host, style, isBuilt, binding);

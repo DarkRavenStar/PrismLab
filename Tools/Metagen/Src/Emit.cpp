@@ -10,7 +10,6 @@
 //   - Every `writer << ...;` statement below writes at most one generated line and ends it with "\n".
 //   - So the shape of the output can be read straight from the source.
 #include <cstdio>
-#include <set>
 
 #include "Metagen.h"
 

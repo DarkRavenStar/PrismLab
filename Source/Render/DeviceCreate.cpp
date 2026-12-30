@@ -3,7 +3,6 @@
 // of the chosen device, and the handle pools.
 
 #include <algorithm>
-#include <cstdint>
 #include <cstring>
 
 #include "SDL3/SDL.h"

@@ -14,11 +14,11 @@
 #include "Platform/FileWatcher.h"
 
 #include <cstring>
-#include <memory>
+#include <memory> // IWYU pragma: keep, used outside Windows
 #include <new>
-#include <string>
-#include <utility>
-#include <vector>
+#include <string> // IWYU pragma: keep, used outside Windows
+#include <utility> // IWYU pragma: keep, used outside Windows
+#include <vector> // IWYU pragma: keep, used outside Windows
 
 #include "Core/Array.h"
 #include "Platform/LastErrorStatus.h"

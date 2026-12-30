@@ -7,7 +7,7 @@
 #include "Platform/CrashHandler.h"
 
 #include <atomic>
-#include <cstring>
+#include <cstring> // IWYU pragma: keep, used outside Windows
 #include <new>
 
 #include "Platform/WidePath.h"

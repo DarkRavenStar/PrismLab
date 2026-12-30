@@ -13,7 +13,6 @@
 
 #include "Core/Hash.h"
 #include "Editor/NodeSettingsInspector.h"
-#include "Jobs/JobSystem.h"
 #include "Platform/ContentURI.h"
 #include "Platform/FilePath.h"
 #include "Reflect/Registry.h"

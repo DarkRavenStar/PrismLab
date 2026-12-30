@@ -32,7 +32,6 @@
 #include "GPUTestSupport.h"
 
 #include "Core/Arena.h"
-#include "Core/Log.h"
 #include "Core/TrackingAllocator.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
@@ -51,7 +50,6 @@
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 #include "Render/Tangents.h"
-#include "Render/UI/SDLTextureUpload.h"
 #include "Test/RandomSource.h"
 
 // 1 where the build has to make the shader blobs and has DXC (Tests/CMakeLists.txt, PRISMLAB_REQUIRE_DXC).
@@ -375,102 +373,102 @@ namespace
 		const MathNodeInputs rows[MATH_NODE_COUNT] =
 		{
 			{
-				.m_Node="Absolute",
-				.m_InputCount=1,
+				.m_Node = "Absolute",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-0.75f },
+					{ .x = -0.75f },
 				},
 			},
 			{
-				.m_Node="Maximum",
-				.m_InputCount=2,
+				.m_Node = "Maximum",
+				.m_InputCount = 2,
 				.m_Inputs=
 				{
-					{ .x=-0.5f },
-					{ .x=0.25f },
+					{ .x = -0.5f },
+					{ .x = 0.25f },
 				},
 			},
 			{
-				.m_Node="SquareRoot",
-				.m_InputCount=1,
+				.m_Node = "SquareRoot",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-4.0f },
+					{ .x = -4.0f },
 				},
 			},
 			{
-				.m_Node="Minimum",
-				.m_InputCount=2,
+				.m_Node = "Minimum",
+				.m_InputCount = 2,
 				.m_Inputs=
 				{
-					{ .x=-0.5f },
-					{ .x=0.25f },
+					{ .x = -0.5f },
+					{ .x = 0.25f },
 				},
 			},
 			{
-				.m_Node="Sine",
-				.m_InputCount=1,
+				.m_Node = "Sine",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-1.0f },
+					{ .x = -1.0f },
 				},
 			},
 			{
-				.m_Node="Cosine",
-				.m_InputCount=1,
+				.m_Node = "Cosine",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-1.0f },
+					{ .x = -1.0f },
 				},
 			},
 			{
-				.m_Node="Floor",
-				.m_InputCount=1,
+				.m_Node = "Floor",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-1.5f },
+					{ .x = -1.5f },
 				},
 			},
 			{
-				.m_Node="Fraction",
-				.m_InputCount=1,
+				.m_Node = "Fraction",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
-					{ .x=-1.25f },
+					{ .x = -1.25f },
 				},
 			},
 			{
-				.m_Node="SmoothStep",
-				.m_InputCount=3,
+				.m_Node = "SmoothStep",
+				.m_InputCount = 3,
 				.m_Inputs=
 				{
-					{ .x=-0.5f },
-					{ .x=-1.0f },
-					{ .x=1.0f },
+					{ .x = -0.5f },
+					{ .x = -1.0f },
+					{ .x = 1.0f },
 				},
 			},
 			{
-				.m_Node="Remap",
-				.m_InputCount=5,
+				.m_Node = "Remap",
+				.m_InputCount = 5,
 				.m_Inputs=
 				{
-					{ .x=-0.5f },
-					{ .x=-1.0f },
-					{ .x=1.0f },
-					{ .x=0.0f },
-					{ .x=1.0f },
+					{ .x = -0.5f },
+					{ .x = -1.0f },
+					{ .x = 1.0f },
+					{ .x = 0.0f },
+					{ .x = 1.0f },
 				},
 			},
 			{
-				.m_Node="Length",
-				.m_InputCount=1,
+				.m_Node = "Length",
+				.m_InputCount = 1,
 				.m_Inputs=
 				{
 					{
-						.x=-3.0f,
-						.y=0.0f,
-						.z=-4.0f,
+						.x = -3.0f,
+						.y = 0.0f,
+						.z = -4.0f,
 					},
 				},
 			},
@@ -486,71 +484,71 @@ namespace
 		const MathNodeInputs rows[MATH_NODE_COUNT] =
 		{
 			{
-				.m_Node="Absolute",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Absolute",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Maximum",
-				.m_InputCount=2,
-				.m_Inputs={},
+				.m_Node = "Maximum",
+				.m_InputCount = 2,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="SquareRoot",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "SquareRoot",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Minimum",
-				.m_InputCount=2,
-				.m_Inputs={},
+				.m_Node = "Minimum",
+				.m_InputCount = 2,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Sine",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Sine",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Cosine",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Cosine",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Floor",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Floor",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="Fraction",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Fraction",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 			{
-				.m_Node="SmoothStep",
-				.m_InputCount=3,
+				.m_Node = "SmoothStep",
+				.m_InputCount = 3,
 				.m_Inputs=
 				{
-					{ .x=0.0f },
-					{ .x=0.0f },
-					{ .x=0.0f },
+					{ .x = 0.0f },
+					{ .x = 0.0f },
+					{ .x = 0.0f },
 				},
 			},
 			{
-				.m_Node="Remap",
-				.m_InputCount=5,
+				.m_Node = "Remap",
+				.m_InputCount = 5,
 				.m_Inputs=
 				{
-					{ .x=0.0f },
-					{ .x=0.0f },
-					{ .x=0.0f },
-					{ .x=0.25f },
-					{ .x=0.75f },
+					{ .x = 0.0f },
+					{ .x = 0.0f },
+					{ .x = 0.0f },
+					{ .x = 0.25f },
+					{ .x = 0.75f },
 				},
 			},
 			{
-				.m_Node="Length",
-				.m_InputCount=1,
-				.m_Inputs={},
+				.m_Node = "Length",
+				.m_InputCount = 1,
+				.m_Inputs = {},
 			},
 		};
 

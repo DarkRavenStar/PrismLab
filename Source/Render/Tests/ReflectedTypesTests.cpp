@@ -7,11 +7,7 @@
 #include "doctest/doctest.h"
 
 #include "Reflect/Registry.h"
-#include "Render/Cull.h"
-#include "Render/FrameGraph/FrameGraph.h"
-#include "Render/Lights.h"
 #include "Render/RenderReflection.h"
-#include "Render/StressScene.h"
 
 TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 {

@@ -613,370 +613,370 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 	const Case cases[] =
 	{
 		{
-			.m_Node="Absolute",
-			.m_InputCount=1,
+			.m_Node = "Absolute",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-0.75f },
+				{ .x = -0.75f },
 			},
-			.m_Expected=0.75f,
+			.m_Expected = 0.75f,
 		},
 		{
-			.m_Node="Absolute",
-			.m_InputCount=1,
+			.m_Node = "Absolute",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Absolute",
-			.m_InputCount=1,
+			.m_Node = "Absolute",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=2.0f },
+				{ .x = 2.0f },
 			},
-			.m_Expected=2.0f,
+			.m_Expected = 2.0f,
 		},
 		{
-			.m_Node="Minimum",
-			.m_InputCount=2,
+			.m_Node = "Minimum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=-0.5f },
-				{ .x=0.25f },
+				{ .x = -0.5f },
+				{ .x = 0.25f },
 			},
-			.m_Expected=-0.5f,
+			.m_Expected = -0.5f,
 		},
 		{
-			.m_Node="Minimum",
-			.m_InputCount=2,
+			.m_Node = "Minimum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=-2.0f },
+				{ .x = 0.0f },
+				{ .x = -2.0f },
 			},
-			.m_Expected=-2.0f,
+			.m_Expected = -2.0f,
 		},
 		{
-			.m_Node="Minimum",
-			.m_InputCount=2,
+			.m_Node = "Minimum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Maximum",
-			.m_InputCount=2,
+			.m_Node = "Maximum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=-0.5f },
-				{ .x=0.25f },
+				{ .x = -0.5f },
+				{ .x = 0.25f },
 			},
-			.m_Expected=0.25f,
+			.m_Expected = 0.25f,
 		},
 		{
-			.m_Node="Maximum",
-			.m_InputCount=2,
+			.m_Node = "Maximum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=-3.0f },
-				{ .x=-2.0f },
+				{ .x = -3.0f },
+				{ .x = -2.0f },
 			},
-			.m_Expected=-2.0f,
+			.m_Expected = -2.0f,
 		},
 		{
-			.m_Node="Maximum",
-			.m_InputCount=2,
+			.m_Node = "Maximum",
+			.m_InputCount = 2,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="SquareRoot",
-			.m_InputCount=1,
+			.m_Node = "SquareRoot",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=4.0f },
+				{ .x = 4.0f },
 			},
-			.m_Expected=2.0f,
+			.m_Expected = 2.0f,
 		},
 		{
-			.m_Node="SquareRoot",
-			.m_InputCount=1,
+			.m_Node = "SquareRoot",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="SquareRoot",
-			.m_InputCount=1,
+			.m_Node = "SquareRoot",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-4.0f },
+				{ .x = -4.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Sine",
-			.m_InputCount=1,
+			.m_Node = "Sine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Sine",
-			.m_InputCount=1,
+			.m_Node = "Sine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-1.0f },
+				{ .x = -1.0f },
 			},
-			.m_Expected=-0.84147098f,
+			.m_Expected = -0.84147098f,
 		},
 		{
-			.m_Node="Sine",
-			.m_InputCount=1,
+			.m_Node = "Sine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=1.5707964f },
+				{ .x = 1.5707964f },
 			},
-			.m_Expected=1.0f,
+			.m_Expected = 1.0f,
 		},
 		{
-			.m_Node="Cosine",
-			.m_InputCount=1,
+			.m_Node = "Cosine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=1.0f,
+			.m_Expected = 1.0f,
 		},
 		{
-			.m_Node="Cosine",
-			.m_InputCount=1,
+			.m_Node = "Cosine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-1.0f },
+				{ .x = -1.0f },
 			},
-			.m_Expected=0.54030231f,
+			.m_Expected = 0.54030231f,
 		},
 		{
-			.m_Node="Cosine",
-			.m_InputCount=1,
+			.m_Node = "Cosine",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=3.1415927f },
+				{ .x = 3.1415927f },
 			},
-			.m_Expected=-1.0f,
+			.m_Expected = -1.0f,
 		},
 		{
-			.m_Node="Floor",
-			.m_InputCount=1,
+			.m_Node = "Floor",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=1.5f },
+				{ .x = 1.5f },
 			},
-			.m_Expected=1.0f,
+			.m_Expected = 1.0f,
 		},
 		{
-			.m_Node="Floor",
-			.m_InputCount=1,
+			.m_Node = "Floor",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Floor",
-			.m_InputCount=1,
+			.m_Node = "Floor",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-1.5f },
+				{ .x = -1.5f },
 			},
-			.m_Expected=-2.0f,
+			.m_Expected = -2.0f,
 		},
 		{
-			.m_Node="Fraction",
-			.m_InputCount=1,
+			.m_Node = "Fraction",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=1.25f },
+				{ .x = 1.25f },
 			},
-			.m_Expected=0.25f,
+			.m_Expected = 0.25f,
 		},
 		{
-			.m_Node="Fraction",
-			.m_InputCount=1,
+			.m_Node = "Fraction",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Fraction",
-			.m_InputCount=1,
+			.m_Node = "Fraction",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
-				{ .x=-1.25f },
+				{ .x = -1.25f },
 			},
-			.m_Expected=0.75f,
+			.m_Expected = 0.75f,
 		},
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=0.5f },
-				{ .x=0.0f },
-				{ .x=1.0f },
+				{ .x = 0.5f },
+				{ .x = 0.0f },
+				{ .x = 1.0f },
 			},
-			.m_Expected=0.5f,
+			.m_Expected = 0.5f,
 		},
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=-0.5f },
-				{ .x=-1.0f },
-				{ .x=1.0f },
+				{ .x = -0.5f },
+				{ .x = -1.0f },
+				{ .x = 1.0f },
 			},
-			.m_Expected=0.15625f,
+			.m_Expected = 0.15625f,
 		},
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=-2.0f },
-				{ .x=-1.0f },
-				{ .x=1.0f },
+				{ .x = -2.0f },
+				{ .x = -1.0f },
+				{ .x = 1.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=0.0f },
-				{ .x=0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
 			},
-			.m_Expected=1.0f,
+			.m_Expected = 1.0f,
 		}, // equal edges: a step
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=1.0f },
-				{ .x=-1.0f },
+				{ .x = 0.0f },
+				{ .x = 1.0f },
+				{ .x = -1.0f },
 			},
-			.m_Expected=1.0f,
+			.m_Expected = 1.0f,
 		}, // reversed edges: the upper edge wins
 		{
-			.m_Node="SmoothStep",
-			.m_InputCount=3,
+			.m_Node = "SmoothStep",
+			.m_InputCount = 3,
 			.m_Inputs=
 			{
-				{ .x=-2.0f },
-				{ .x=1.0f },
-				{ .x=-1.0f },
+				{ .x = -2.0f },
+				{ .x = 1.0f },
+				{ .x = -1.0f },
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 		{
-			.m_Node="Remap",
-			.m_InputCount=5,
+			.m_Node = "Remap",
+			.m_InputCount = 5,
 			.m_Inputs=
 			{
-				{ .x=0.5f },
-				{ .x=0.0f },
-				{ .x=1.0f },
-				{ .x=2.0f },
-				{ .x=4.0f },
+				{ .x = 0.5f },
+				{ .x = 0.0f },
+				{ .x = 1.0f },
+				{ .x = 2.0f },
+				{ .x = 4.0f },
 			},
-			.m_Expected=3.0f,
+			.m_Expected = 3.0f,
 		},
 		{
-			.m_Node="Remap",
-			.m_InputCount=5,
+			.m_Node = "Remap",
+			.m_InputCount = 5,
 			.m_Inputs=
 			{
-				{ .x=-0.5f },
-				{ .x=-1.0f },
-				{ .x=1.0f },
-				{ .x=0.0f },
-				{ .x=1.0f },
+				{ .x = -0.5f },
+				{ .x = -1.0f },
+				{ .x = 1.0f },
+				{ .x = 0.0f },
+				{ .x = 1.0f },
 			},
-			.m_Expected=0.25f,
+			.m_Expected = 0.25f,
 		},
 		{
-			.m_Node="Remap",
-			.m_InputCount=5,
+			.m_Node = "Remap",
+			.m_InputCount = 5,
 			.m_Inputs=
 			{
-				{ .x=0.0f },
-				{ .x=0.0f },
-				{ .x=0.0f },
-				{ .x=0.25f },
-				{ .x=0.75f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.0f },
+				{ .x = 0.25f },
+				{ .x = 0.75f },
 			},
-			.m_Expected=0.25f,
+			.m_Expected = 0.25f,
 		}, // empty source range
 		{
-			.m_Node="Remap",
-			.m_InputCount=5,
+			.m_Node = "Remap",
+			.m_InputCount = 5,
 			.m_Inputs=
 			{
-				{ .x=-1.0f },
-				{ .x=0.0f },
-				{ .x=1.0f },
-				{ .x=0.0f },
-				{ .x=2.0f },
+				{ .x = -1.0f },
+				{ .x = 0.0f },
+				{ .x = 1.0f },
+				{ .x = 0.0f },
+				{ .x = 2.0f },
 			},
-			.m_Expected=-2.0f,
+			.m_Expected = -2.0f,
 		}, // not clamped
 		{
-			.m_Node="Length",
-			.m_InputCount=1,
+			.m_Node = "Length",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
 				{
-					.x=-3.0f,
-					.y=0.0f,
-					.z=-4.0f,
+					.x = -3.0f,
+					.y = 0.0f,
+					.z = -4.0f,
 				},
 			},
-			.m_Expected=5.0f,
+			.m_Expected = 5.0f,
 		},
 		{
-			.m_Node="Length",
-			.m_InputCount=1,
+			.m_Node = "Length",
+			.m_InputCount = 1,
 			.m_Inputs=
 			{
 				{
-					.x=0.0f,
-					.y=0.0f,
-					.z=0.0f,
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
 				},
 			},
-			.m_Expected=0.0f,
+			.m_Expected = 0.0f,
 		},
 	};
 

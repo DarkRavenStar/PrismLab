@@ -32,7 +32,6 @@
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "Test/RandomSource.h"
-#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 namespace

@@ -9,9 +9,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/SelfTestParts.h"
-#include "Reflect/Registry.h"
 #include "Scene/SceneJSON.h"
-#include "UI/Canvas.h"
 #include "UI/Theme.h"
 
 namespace

@@ -130,9 +130,9 @@ namespace
 
 		const VkDescriptorPoolSize sizes[3] =
 		{
-			{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, render::BINDLESS_TEXTURE_CAPACITY },
-			{ VK_DESCRIPTOR_TYPE_SAMPLER, render::BINDLESS_TEXTURE_CAPACITY },
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, render::BINDLESS_BUFFER_CAPACITY },
+			{ .type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY },
+			{ .type = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY },
+			{ .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = render::BINDLESS_BUFFER_CAPACITY },
 		};
 
 		const VkDescriptorPoolCreateInfo poolInfo =

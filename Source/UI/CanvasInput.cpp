@@ -3,7 +3,6 @@
 // the popup of a typed value or a colour, and the key shortcuts. DrawCanvas (CanvasDraw.cpp) calls these before it draws.
 
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

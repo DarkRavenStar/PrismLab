@@ -24,13 +24,33 @@ namespace
 
 	static_assert(offsetof(ImDrawVert, uv) == VERTEX_UV_OFFSET && offsetof(ImDrawVert, col) == VERTEX_COLOR_OFFSET);
 
-	const VkVertexInputBindingDescription VERTEX_BINDING = { 0, sizeof(ImDrawVert), VK_VERTEX_INPUT_RATE_VERTEX };
+	const VkVertexInputBindingDescription VERTEX_BINDING =
+	{
+		.binding = 0,
+		.stride = sizeof(ImDrawVert),
+		.inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+	};
 
 	const VkVertexInputAttributeDescription VERTEX_ATTRIBUTES[3] =
 	{
-		{ 0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(ImDrawVert, pos) },
-		{ 1, 0, VK_FORMAT_R32G32_SFLOAT, VERTEX_UV_OFFSET },
-		{ 2, 0, VK_FORMAT_R8G8B8A8_UNORM, VERTEX_COLOR_OFFSET },
+		{
+			.location = 0,
+			.binding = 0,
+			.format = VK_FORMAT_R32G32_SFLOAT,
+			.offset = offsetof(ImDrawVert, pos),
+		},
+		{
+			.location = 1,
+			.binding = 0,
+			.format = VK_FORMAT_R32G32_SFLOAT,
+			.offset = VERTEX_UV_OFFSET,
+		},
+		{
+			.location = 2,
+			.binding = 0,
+			.format = VK_FORMAT_R8G8B8A8_UNORM,
+			.offset = VERTEX_COLOR_OFFSET,
+		},
 	};
 
 	const VkPipelineVertexInputStateCreateInfo VERTEX_INPUT =

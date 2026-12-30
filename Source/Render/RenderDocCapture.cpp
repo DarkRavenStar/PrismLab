@@ -3,8 +3,6 @@
 
 #include "Render/RenderDocCapture.h"
 
-#include <cstring>
-
 #include "SDL3/SDL.h"
 
 #include "renderdoc_app.h"

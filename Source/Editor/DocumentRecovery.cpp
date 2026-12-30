@@ -3,7 +3,6 @@
 #include "Editor/DocumentRecovery.h"
 
 #include <algorithm>
-#include <cstring>
 #include <filesystem>
 #include <system_error>
 #include <utility>

@@ -45,7 +45,6 @@
 #include "Editor/BundledModel.h"
 #include "Editor/Document.h"
 #include "Editor/EditorGPU.h"
-#include "Editor/FileHandling.h"
 #include "Editor/ModelViewerGPU.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"

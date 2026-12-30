@@ -31,7 +31,6 @@
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWrite.h"
 #include "Render/MipFilter.h"
-#include "Render/ModelViewer.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
 #include "Render/TextureKTX2Writer.h"

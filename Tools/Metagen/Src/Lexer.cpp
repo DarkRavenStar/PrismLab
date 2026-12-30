@@ -495,10 +495,16 @@ namespace metagen
 		text.remove_prefix(toolscommon::ByteOrderMarkLength(text));
 		TokenScanner scanner
 		{
-			Cursor{ text.data(), text.data(), text.data() + text.size(), text.data() },
-			LexResult{},
-			hashIsPunctuation,
-			commentTags,
+			.m_Cursor = Cursor
+			{
+				.m_Begin = text.data(),
+				.m_Position = text.data(),
+				.m_End = text.data() + text.size(),
+				.m_LineStart = text.data(),
+			},
+			.m_Result = LexResult{},
+			.m_HashIsPunctuation = hashIsPunctuation,
+			.m_CommentTags = commentTags,
 		};
 
 		scanner.m_Result.m_Tokens.reserve(text.size() / 6 + 8);

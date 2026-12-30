@@ -7,7 +7,6 @@
 #include <array>
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <cstring>
 
 #include "Core/Hash.h"
@@ -18,7 +17,6 @@
 #include "Profile/Profile.h"
 #include "Reflect/Registry.h"
 #include "UI/Canvas.h"
-#include "UI/Theme.h"
 
 namespace
 {

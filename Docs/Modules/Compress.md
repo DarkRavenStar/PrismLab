@@ -108,7 +108,7 @@ flowchart TD
 ## Where it is used
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob:
-the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L747-L755)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1427-L1436)).
+the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L752-L760)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1432-L1441)).
 A file that is not a valid frame (an uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
 The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
 For a large asset, pass `m_Jobs`.

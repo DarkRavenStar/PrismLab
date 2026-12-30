@@ -7,7 +7,6 @@
 #include "SDL3/SDL.h"
 
 #include "Core/Hash.h"
-#include "Core/Log.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 

@@ -14,9 +14,7 @@
 //   - They are fixed; PRISMLAB_RANDOM_MATERIAL_SEEDS=<count> runs more of them.
 //   - PRISMLAB_RANDOM_MATERIAL_FIRST_SEED=<seed> starts elsewhere.
 
-#include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <string>
 #include <vector>
 

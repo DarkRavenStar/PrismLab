@@ -1,7 +1,6 @@
 // Source/Editor/EditorHostWindow.cpp
 // The editor host's window, Dear ImGui set-up, fonts, UI scale, crash handler, settings and preferences.
 
-#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>

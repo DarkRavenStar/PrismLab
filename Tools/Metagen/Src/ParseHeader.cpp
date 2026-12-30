@@ -1167,7 +1167,12 @@ namespace metagen
 			declaration.m_RecordType = parsed.m_Name == "struct" ? DeclarationType::STRUCT : DeclarationType::ENUM;
 			declaration.m_Line = tag.m_Line;
 			declaration.m_Attributes = DesignatorsToAttributes(parsed.m_Designators);
-			declaration.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, tag.m_Line });
+			declaration.m_TagChecks.push_back(TagCheck
+			{
+				.m_Type = parsed.m_Type,
+				.m_Designators = parsed.m_Designators,
+				.m_Line = tag.m_Line,
+			});
 
 			FinishTaggedDeclaration(tag, "meta::" + parsed.m_Name, declaration);
 		}
@@ -1601,7 +1606,12 @@ namespace metagen
 				pending.m_Attributes.push_back(std::move(attribute));
 			}
 
-			pending.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, token.m_Line });
+			pending.m_TagChecks.push_back(TagCheck
+			{
+				.m_Type = parsed.m_Type,
+				.m_Designators = parsed.m_Designators,
+				.m_Line = token.m_Line,
+			});
 
 			pending.m_HasTag = true;
 			pending.m_Tag = &token;
@@ -2917,7 +2927,7 @@ namespace metagen
 		}
 
 		RemoveMemberAnnotations(lex.m_Tokens);
-		HeaderParser parser{ lex.m_Tokens, model };
+		HeaderParser parser{ .m_Tokens = lex.m_Tokens, .m_Model = model };
 		parser.Run();
 
 		return model;

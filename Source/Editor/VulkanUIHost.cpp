@@ -5,8 +5,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
-#include <type_traits>
 #include <utility>
 
 #include "SDL3/SDL.h"
@@ -15,7 +13,6 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
 
-#include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Editor/RetiredDescriptorAge.h"
 #include "Editor/Screenshot.h"
@@ -126,7 +123,9 @@ namespace
 			}
 		}
 
-		return formats.empty() ? VkSurfaceFormatKHR{ VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR } : formats[0];
+		return formats.empty()
+			? VkSurfaceFormatKHR{ .format = VK_FORMAT_B8G8R8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR }
+			: formats[0];
 	}
 
 	VkPresentModeKHR PickPresentMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool disableVSync)
@@ -354,10 +353,10 @@ namespace
 				.format = host.m_SwapchainFormat,
 				.components =
 				{
-					VK_COMPONENT_SWIZZLE_IDENTITY,
-					VK_COMPONENT_SWIZZLE_IDENTITY,
-					VK_COMPONENT_SWIZZLE_IDENTITY,
-					VK_COMPONENT_SWIZZLE_IDENTITY,
+					.r = VK_COMPONENT_SWIZZLE_IDENTITY,
+					.g = VK_COMPONENT_SWIZZLE_IDENTITY,
+					.b = VK_COMPONENT_SWIZZLE_IDENTITY,
+					.a = VK_COMPONENT_SWIZZLE_IDENTITY,
 				},
 				.subresourceRange =
 				{
@@ -497,7 +496,7 @@ namespace
 
 	VkExtent2D ExtentOf(editor::PixelSize size)
 	{
-		return { size.m_Width, size.m_Height };
+		return { .width = size.m_Width, .height = size.m_Height };
 	}
 
 	// A phone in landscape reports a quarter turn: the UI keeps the window's size and the swapchain image takes the native
@@ -943,7 +942,12 @@ namespace
 				.baseArrayLayer = 0,
 				.layerCount = 1,
 			},
-			.imageExtent = { extent.width, extent.height, 1 },
+			.imageExtent =
+			{
+				.width = extent.width,
+				.height = extent.height,
+				.depth = 1,
+			},
 		};
 
 		vkCmdCopyImageToBuffer(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
@@ -1320,8 +1324,8 @@ namespace
 			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
 			.renderArea =
 			{
-				{ 0, 0 },
-				host.m_Extent,
+				.offset = { .x = 0, .y = 0 },
+				.extent = host.m_Extent,
 			},
 			.layerCount = 1,
 			.colorAttachmentCount = 1,

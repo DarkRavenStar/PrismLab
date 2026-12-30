@@ -14,3 +14,9 @@ CompileFlags:
 ---
 Diagnostics:
   UnusedIncludes: Strict
+  Includes:
+    # clangd calls these unused although they are needed: SDL.h only includes other headers, ft2build.h is used through
+    # macros, and <new> is what placement new needs.
+    IgnoreHeader: [SDL3/SDL\.h, ft2build\.h, new]
+  # Vulkan structs name the fields they set; the rest (pNext, flags) is zero on purpose.
+  Suppress: [-Wmissing-designated-field-initializers]

@@ -201,7 +201,7 @@ namespace
 
 			for (u32 nodeIndex = 0; nodeIndex < snapshot.m_Nodes.size(); ++nodeIndex)
 			{
-				m_Entries.push_back({ snapshot.m_Nodes[nodeIndex].m_Key, nodeIndex });
+				m_Entries.push_back({ .m_Key = snapshot.m_Nodes[nodeIndex].m_Key, .m_Index = nodeIndex });
 			}
 
 			std::sort
@@ -369,7 +369,7 @@ namespace
 
 		for (u32 index = 0; index < before.m_Frames.size(); ++index)
 		{
-			beforeEntries.push_back({ HashFrame(before.m_Frames[index]), index });
+			beforeEntries.push_back({ .m_Hash = HashFrame(before.m_Frames[index]), .m_Index = index });
 		}
 
 		std::sort

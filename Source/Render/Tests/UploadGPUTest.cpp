@@ -20,7 +20,6 @@
 
 #include "Render/Device.h"
 #include "Render/IBL.h" // CUBE_FACE_COUNT
-#include "Render/TextureUploadRegions.h"
 
 namespace
 {

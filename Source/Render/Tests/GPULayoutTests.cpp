@@ -12,7 +12,6 @@
 #include <cctype>
 #include <cstdio>
 #include <string>
-#include <vector>
 
 #include "doctest/doctest.h"
 

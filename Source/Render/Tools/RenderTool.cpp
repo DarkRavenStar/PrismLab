@@ -123,7 +123,6 @@
 
 #include "SDL3/SDL.h"
 
-#include "GPUTestSupport.h"
 #ifdef __ANDROID__
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
 // Java host calls (Tools/Android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
@@ -133,7 +132,6 @@
 #define SDL_MAIN_HANDLED
 #include "SDL3/SDL_main.h"
 #endif
-#include "Core/Log.h"
 #include "Platform/ProcessArguments.h"
 #include "Render/Device.h"
 #include "Render/RenderDocCapture.h"

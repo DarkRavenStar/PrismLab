@@ -383,104 +383,104 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=0,
-					.z=-2,
+					.x = 0,
+					.y = 0,
+					.z = -2,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=true,
+			.m_IsInside = true,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=-5,
-					.y=0,
-					.z=-2,
+					.x = -5,
+					.y = 0,
+					.z = -2,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=false,
+			.m_IsInside = false,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=0,
-					.z=-0.5f,
+					.x = 0,
+					.y = 0,
+					.z = -0.5f,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=false,
+			.m_IsInside = false,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=0,
-					.z=-0.95f,
+					.x = 0,
+					.y = 0,
+					.z = -0.95f,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=true,
+			.m_IsInside = true,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=0,
-					.z=-3.05f,
+					.x = 0,
+					.y = 0,
+					.z = -3.05f,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=true,
+			.m_IsInside = true,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=0,
-					.z=-3.5f,
+					.x = 0,
+					.y = 0,
+					.z = -3.5f,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=false,
+			.m_IsInside = false,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=0,
-					.y=5,
-					.z=-2,
+					.x = 0,
+					.y = 5,
+					.z = -2,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=false,
+			.m_IsInside = false,
 		},
 		{
 			.m_Sphere=
 			{
 				.m_Center=
 				{
-					.x=1.9f,
-					.y=0,
-					.z=-2,
+					.x = 1.9f,
+					.y = 0,
+					.z = -2,
 				},
-				.m_Radius=0.1f,
+				.m_Radius = 0.1f,
 			},
-			.m_IsInside=true,
+			.m_IsInside = true,
 		},
 	};
 

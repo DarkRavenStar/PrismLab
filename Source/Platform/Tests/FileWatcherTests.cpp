@@ -17,7 +17,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWatcher.h"
-#include "Test/TestSkip.h"
+#include "Test/TestSkip.h" // IWYU pragma: keep, used outside Windows
 
 #if PLATFORM_HAS_LINUX_KERNEL
 #include <unistd.h>

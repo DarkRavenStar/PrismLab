@@ -3,8 +3,6 @@
 
 #include "Editor/NodeSettingsInspector.h"
 
-#include "imgui.h"
-
 #include "Reflect/Registry.h"
 #include "Scene/SceneJSON.h"
 #include "UI/Canvas.h"

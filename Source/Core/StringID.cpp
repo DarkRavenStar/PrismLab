@@ -35,7 +35,10 @@ namespace
 				core::ReportStdAllocatorOutOfMemory(capacity); // aborts, like the std containers over core::StdAllocator
 			}
 
-			table.m_Chunks.push_back(core::StringChunk(chunk, core::StringChunkDeleter{ table.m_Allocator, capacity }));
+			table.m_Chunks.push_back
+			(
+				core::StringChunk(chunk, core::StringChunkDeleter{ .m_Allocator = table.m_Allocator, .m_Bytes = capacity })
+			);
 
 			table.m_ChunkUsed = 0;
 			table.m_ChunkCapacity = capacity;

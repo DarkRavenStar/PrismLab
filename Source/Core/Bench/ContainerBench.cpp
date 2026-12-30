@@ -30,7 +30,6 @@
 #include <bit>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <random>
 #include <vector>
 

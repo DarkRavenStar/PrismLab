@@ -102,7 +102,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`MaterialDescription`](../../Source/Material/MaterialX.h#L64) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
   [`BuildGraph`](../../Source/Material/MaterialX.h#L195) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../Source/Material/MaterialX.h#L180) goes the other way.
 - [`ExportMaterialX`](../../Source/Material/MaterialX.h#L114) writes it back, converting types and warning for nodes that MaterialX has no name for.
-- The editor calls it from [`ImportMaterialXText`](../../Source/Editor/MaterialXFile.cpp#L68), whose messages go to the log panel.
+- The editor calls it from [`ImportMaterialXText`](../../Source/Editor/MaterialXFile.cpp#L67), whose messages go to the log panel.
 - The tests:
   [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L770) reads a fixture from [Source/Material/Tests/Mtlx](../../Source/Material/Tests/Mtlx), and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
 

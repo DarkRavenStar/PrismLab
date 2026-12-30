@@ -9,7 +9,7 @@
 
 #include "Core/Log.h"
 #include "Render/GPUCuller.h"
-#include "Render/ShaderBlobs.h"
+#include "Render/ShaderBlobs.h" // IWYU pragma: keep, used on Android and OpenHarmony/HarmonyOS
 #include "Render/UI/SDLTextureUpload.h"
 
 namespace

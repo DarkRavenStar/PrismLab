@@ -27,7 +27,6 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 
-#include "App/Version.h"
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Core/MemoryContext.h"
@@ -864,7 +863,15 @@ namespace
 			return 1;
 		}
 
-		editor_host::HostRun host{ options, registry, editorAllocator, window, isHeadless };
+		editor_host::HostRun host
+		{
+			.m_Options = options,
+			.m_Registry = registry,
+			.m_Allocator = editorAllocator,
+			.m_Window = window,
+			.m_IsHeadless = isHeadless,
+		};
+
 		host.m_AllocationTracker = allocationTracker;
 
 		return RunWithPlatform(host);

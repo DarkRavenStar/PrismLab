@@ -11,7 +11,6 @@
 #include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
-#include "Profile/Profile.h"
 #include "Render/Cull.h"
 #include "Render/Device.h"
 #include "Render/FrameGraph/FrameGraph.h"

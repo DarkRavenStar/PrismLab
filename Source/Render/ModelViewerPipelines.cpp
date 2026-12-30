@@ -3,10 +3,8 @@
 // of the pass behind glass.
 
 #include <cstddef>
-#include <cstdint>
 
 #include "PackedVertex.h"
-#include "ShaderBlobs.h"
 
 #include "Core/Log.h"
 #include "Render/ModelViewerParts.h"

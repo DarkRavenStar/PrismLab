@@ -3,13 +3,11 @@
 // then the loader's fuzz function gets that seed, cut short at fixed places and with one bit changed at fixed places.
 // A crash or a failed FUZZ_REQUIRE ends the test program.
 
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <ostream>
 #include <span>
 #include <string>
 #include <string_view>

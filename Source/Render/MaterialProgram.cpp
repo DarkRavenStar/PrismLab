@@ -4,13 +4,9 @@
 
 #include "MaterialProgram.h"
 
-#include <algorithm>
-#include <cmath>
 #include <cstring>
-#include <utility>
 
 #include "SDL3/SDL.h"
-#include "SDL3/SDL_gpu.h"
 
 #include "MaterialWrapperHLSL.h"
 #include "Mesh.h"

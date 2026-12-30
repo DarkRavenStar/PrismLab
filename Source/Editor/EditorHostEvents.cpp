@@ -1,15 +1,15 @@
 // Source/Editor/EditorHostEvents.cpp
 // The editor host's SDL events: lifecycle, back key, touchpad wheel, and Android's system bars and content URIs.
 
-#include <algorithm>
-#include <span>
+#include <algorithm> // IWYU pragma: keep, used on Android and OpenHarmony/HarmonyOS
+#include <span> // IWYU pragma: keep, used on Android
 
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
 #include "imgui_impl_sdl3.h"
 
-#include "Core/Log.h"
+#include "Core/Log.h" // IWYU pragma: keep, used on Android
 #include "Editor/DocumentRecovery.h"
 #include "Editor/EditorHostParts.h"
 #include "Editor/UIScale.h"

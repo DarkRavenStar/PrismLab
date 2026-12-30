@@ -2,7 +2,7 @@
 // StringPool: dedupe, stable ids across growth, find without insert, empty string.
 
 #include <cstring>
-#include <ostream> // doctest prints a string_view operand through std::ostream; MSVC needs the full type
+#include <ostream> // IWYU pragma: keep, doctest prints a string_view operand through std::ostream; MSVC needs the full type
 #include <string>
 #include <vector>
 

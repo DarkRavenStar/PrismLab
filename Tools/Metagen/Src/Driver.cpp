@@ -6,15 +6,12 @@
 // unchanged file) is still a hit. Only real changes are parsed and emitted, and an output is written only when its bytes
 // differ, so the build system does not recompile an unchanged output.
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <map>
-#include <mutex>
 #include <set>
-#include <thread>
 
 #include "FileIO.h"
 #include "Metagen.h"
@@ -178,7 +175,14 @@ namespace metagen
 
 			for (const TypeDeclaration& type : model.m_Types)
 			{
-				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, HLSLSourceOf(type) });
+				job.m_NewEntry.m_Types.push_back
+				(
+					{
+						.m_QualifiedName = type.QualifiedName(),
+						.m_Line = type.m_Line,
+						.m_HlslSource = HLSLSourceOf(type),
+					}
+				);
 			}
 
 			EmitOptions emit;
@@ -269,9 +273,9 @@ namespace metagen
 			entry.m_Types.push_back
 			(
 				{
-					std::move(name),
-					declaredLine,
-					{},
+					.m_QualifiedName = std::move(name),
+					.m_Line = declaredLine,
+					.m_HlslSource = {},
 				}
 			);
 		}
@@ -320,7 +324,7 @@ namespace metagen
 				return cache;
 			}
 
-			LineReader reader{ text };
+			LineReader reader{ .m_Text = text };
 			std::string_view line;
 			char header[64];
 			std::snprintf(header, sizeof(header), "%s %016llx", CACHE_MAGIC.data(), static_cast<unsigned long long>(seed));
@@ -847,7 +851,7 @@ namespace metagen
 				{
 					if (!type.m_HlslSource.empty())
 					{
-						structs.push_back({ type.m_QualifiedName, type.m_HlslSource });
+						structs.push_back({ .m_QualifiedName = type.m_QualifiedName, .m_Source = type.m_HlslSource });
 					}
 				}
 			}

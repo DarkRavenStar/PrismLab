@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
-#include <string>
 #include <type_traits>
 
 #include "Core/Hash.h"

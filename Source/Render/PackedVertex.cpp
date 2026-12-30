@@ -7,8 +7,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "IBL.h"
 #include "PBRConstants.h"
+
+#include "Core/HalfFloat.h"
 
 namespace
 {

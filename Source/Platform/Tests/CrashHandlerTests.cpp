@@ -3,16 +3,15 @@
 // leaves. The child runs with no console window and must never show an error dialog; a dialog would hang this test.
 // Windows checks the minidump's own structure; Linux checks the text report.
 
-#include <atomic>
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
+#include <atomic> // IWYU pragma: keep, used outside Windows
+#include <chrono> // IWYU pragma: keep, used outside Windows
+#include <cstdlib> // IWYU pragma: keep, used outside Windows
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <thread>
+#include <thread> // IWYU pragma: keep, used outside Windows
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -20,7 +19,7 @@
 #include "TestFolders.h"
 
 #include "Platform/CrashHandler.h"
-#include "Test/TestSkip.h"
+#include "Test/TestSkip.h" // IWYU pragma: keep, used outside Windows
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>

@@ -466,8 +466,6 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 }
 
 #include "Reflect/Registry.h"
-#include "Render/Cull.h"
-#include "Render/Lights.h"
 #include "Render/RenderReflection.h"
 #include "UI/Inspector.h"
 

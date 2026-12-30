@@ -12,8 +12,6 @@
 
 #include "Core/Hash.h"
 #include "Editor/DocumentFile.h"
-#include "Editor/DocumentTables.h"
-#include "Graph/Graph.h"
 #include "Undo/UndoFile.h"
 #include "Undo/UndoHistory.h"
 

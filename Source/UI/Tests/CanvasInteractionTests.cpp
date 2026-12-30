@@ -2034,8 +2034,8 @@ namespace
 	}
 
 	// Distinct bodies: identical empty functions may share one address (MSVC /OPT:ICF), and the tests tell them apart by address.
-	u32 g_TestMSDFBeginCount = 0;
-	u32 g_TestMSDFEndCount = 0;
+	[[maybe_unused]] u32 g_TestMSDFBeginCount = 0;
+	[[maybe_unused]] u32 g_TestMSDFEndCount = 0;
 
 	void BeginTestMSDF(const ImDrawList*, const ImDrawCmd*)
 	{

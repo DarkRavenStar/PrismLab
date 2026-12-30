@@ -1,7 +1,6 @@
 // Source/Editor/SelfTestInspector.cpp
 // Self test cases of value editing: fields on the node cards, colours, resets and input in the Inspector.
 
-#include <cstring>
 #include <string>
 
 #include "imgui.h"

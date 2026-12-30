@@ -7,14 +7,11 @@
 
 #include "../FrameDataRing.h"
 #include "VulkanCommandsParts.h"
-#include "VulkanMemory.h"
 #include "VulkanPresentation.h"
 #include "VulkanRangeChecks.h"
 #include "VulkanTilePolicy.h"
 
-#include "Core/Assert.h"
 #include "Core/Log.h"
-#include "Profile/Profile.h"
 
 namespace
 {
@@ -1185,8 +1182,8 @@ namespace render
 				.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
 				.renderArea =
 				{
-					{ 0, 0 },
-					{ width, height },
+					.offset = { .x = 0, .y = 0 },
+					.extent = { .width = width, .height = height },
 				},
 				.layerCount = 1,
 				.colorAttachmentCount = desc.m_ColorCount,
@@ -1208,8 +1205,8 @@ namespace render
 
 			const VkRect2D scissor =
 			{
-				{ 0, 0 },
-				{ width, height },
+				.offset = { .x = 0, .y = 0 },
+				.extent = { .width = width, .height = height },
 			};
 
 			vkCmdSetViewport(vk.m_CommandBuffer, 0, 1, &viewport);

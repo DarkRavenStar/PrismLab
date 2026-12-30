@@ -6,9 +6,8 @@
 
 #include "SDL3/SDL.h"
 
-#include "Core/Log.h"
 #include "Material/ShaderService.h"
-#include "Render/ShaderBlobs.h"
+#include "Render/ShaderBlobs.h" // IWYU pragma: keep, used on Android and OpenHarmony/HarmonyOS
 #include "UI/SDLTextureUpload.h"
 
 namespace

@@ -206,9 +206,12 @@ namespace render
 		{
 			const VkDescriptorPoolSize poolSizes[] =
 			{
-				{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, render::vulkan::CACHED_DESCRIPTOR_SETS * 4 },
-				{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, render::vulkan::CACHED_DESCRIPTOR_SETS },
-				{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, render::vulkan::CACHED_DESCRIPTOR_SETS * 4 },
+				{
+					.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+					.descriptorCount = render::vulkan::CACHED_DESCRIPTOR_SETS * 4,
+				},
+				{ .type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .descriptorCount = render::vulkan::CACHED_DESCRIPTOR_SETS },
+				{ .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = render::vulkan::CACHED_DESCRIPTOR_SETS * 4 },
 			};
 
 			const VkDescriptorPoolCreateInfo info =

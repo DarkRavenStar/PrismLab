@@ -118,8 +118,13 @@ namespace render
 					.baseArrayLayer = copy.m_TextureLayer,
 					.layerCount = 1,
 				},
-				.imageOffset = { 0, static_cast<i32>(copy.m_TextureFirstRow), 0 },
-				.imageExtent = { copy.m_TextureWidth, copy.m_TextureHeight, 1 },
+				.imageOffset = { .x = 0, .y = static_cast<i32>(copy.m_TextureFirstRow), .z = 0 },
+				.imageExtent =
+				{
+					.width = copy.m_TextureWidth,
+					.height = copy.m_TextureHeight,
+					.depth = 1,
+				},
 			};
 
 			vkCmdCopyBufferToImage
@@ -262,7 +267,12 @@ namespace render
 					.baseArrayLayer = 0,
 					.layerCount = 1,
 				},
-				.imageExtent = { record->m_Width, record->m_Height, 1 },
+				.imageExtent =
+				{
+					.width = record->m_Width,
+					.height = record->m_Height,
+					.depth = 1,
+				},
 			};
 
 			vkCmdCopyImageToBuffer

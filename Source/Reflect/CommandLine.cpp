@@ -586,16 +586,16 @@ namespace
 		const reflect::TypeInfo& type = *field.m_Type;
 		TextConversion conversion =
 		{
-			found,
-			type,
-			text,
-			std::string(text),
-			std::string("value for ") + field.m_Name + ": ",
-			problem,
-			false,
-			0.0,
-			false,
-			0.0,
+			.m_Found = found,
+			.m_Type = type,
+			.m_Text = text,
+			.m_ValueText = std::string(text),
+			.m_Label = std::string("value for ") + field.m_Name + ": ",
+			.m_Problem = problem,
+			.m_HasMinimum = false,
+			.m_Minimum = 0.0,
+			.m_HasMaximum = false,
+			.m_Maximum = 0.0,
 		};
 
 		conversion.m_HasMinimum = AttributeNumber(field, "min", &conversion.m_Minimum);

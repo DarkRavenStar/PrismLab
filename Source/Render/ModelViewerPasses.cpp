@@ -3,7 +3,6 @@
 // per batch when a camera pass records its draws.
 
 #include <cmath>
-#include <cstdint>
 #include <cstring>
 #include <vector>
 

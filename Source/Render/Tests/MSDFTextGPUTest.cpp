@@ -15,7 +15,6 @@
 // [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU, or no shaders where the build is allowed to lack them)
 
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

@@ -4,12 +4,9 @@
 #include "Editor/FrameGraphPanel.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 
 #include "imgui.h"
-
-#include "imgui_internal.h"
 
 #include "Editor/DocumentEditConstants.h"
 #include "UI/Theme.h"

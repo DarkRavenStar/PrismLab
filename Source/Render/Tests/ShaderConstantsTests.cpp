@@ -9,7 +9,6 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/BasicTypes.h"
 #include "Render/GPUCuller.h"
 #include "Render/Occlusion.h"
 #include "Render/RenderTables.h"

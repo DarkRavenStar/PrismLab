@@ -8,15 +8,15 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
+#include <filesystem> // IWYU pragma: keep, used outside Windows
 #include <string>
 #include <string_view>
-#include <system_error>
+#include <system_error> // IWYU pragma: keep, used outside Windows
 #include <vector>
 
 #include "Core/Log.h"
 #include "Platform/ContentURI.h"
-#include "Platform/FilePath.h"
+#include "Platform/FilePath.h" // IWYU pragma: keep, used outside Windows
 #include "Platform/FileRead.h"
 #include "Platform/ProcessNumber.h"
 #include "Platform/WidePath.h"

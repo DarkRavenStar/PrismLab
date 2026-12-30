@@ -1,6 +1,5 @@
 // Tools/Metagen/Src/Main.cpp
 // metagen command line. Every option and usage: Docs/Metagen/README.md.
-#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
